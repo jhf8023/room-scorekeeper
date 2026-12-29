@@ -714,11 +714,11 @@
       let confirmCb = null;
       let chartInstance = null;
 
-      let mqttClient = null;
-      let brokerIdx = 0;
+      let mqttConns = [];
+      let connectionGen = 0;
       let syncState = 'connecting';
-      let connectFallbackTimer = null;
       let mqttLoadPromise = null;
+      const seenEventKeys = new Set();
       const MQTT_CDNS = [
         'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js',
         'https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js',
@@ -869,12 +869,20 @@
       function applyRemoteEvent(ev) {
         const s = state.currentSession;
         if (!ev || !ev.type) return;
+        const evId = ev.player ? ev.player.id : (ev.round ? ev.round.id : (ev.roundId || (ev.archive ? ev.archive.id : '')));
+        const evKey = `${s.roomCode}:${ev.type}:${ev.ts || ''}:${evId}`;
+        if (seenEventKeys.has(evKey)) return;
+        seenEventKeys.add(evKey);
+        if (seenEventKeys.size > 300) seenEventKeys.clear();
+
         if (ev.type === 'SEAT_JOIN' && ev.player) {
+          const prev = s.players.find(p => p.id === ev.player.id);
+          const changed = !prev || prev.name !== ev.player.name || (ev.player.updatedAt || 0) > (prev.updatedAt || 0);
           s.players = mergePlayers(s.players, [ev.player], s.deletedPlayerIds);
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal();
           renderAll();
-          showToast(`${ev.player.name} 已入座`);
+          if (changed) showToast(`${ev.player.name} 已入座`);
         } else if (ev.type === 'ADD_ROUND' && ev.round) {
           const delSet = new Set(s.deletedRoundIds || []);
           if (!delSet.has(ev.round.id) && !s.rounds.some(r => r.id === ev.round.id)) {
@@ -888,7 +896,7 @@
           }
         } else if (ev.type === 'EDIT_ROUND' && ev.round) {
           const idx = s.rounds.findIndex(r => r.id === ev.round.id);
-          if (idx !== -1) {
+          if (idx !== -1 && (ev.round.editedAt || 0) > (s.rounds[idx].editedAt || 0)) {
             s.rounds[idx] = ev.round;
             s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
             saveLocal();
@@ -898,12 +906,13 @@
         } else if (ev.type === 'DELETE_ROUND' && ev.roundId) {
           if (!s.deletedRoundIds) s.deletedRoundIds = [];
           if (!s.deletedRoundIds.includes(ev.roundId)) s.deletedRoundIds.push(ev.roundId);
+          const had = s.rounds.some(r => r.id === ev.roundId);
           s.rounds = s.rounds.filter(r => r.id !== ev.roundId);
           s.lastActivityAt = s.rounds.length ? new Date(s.rounds[s.rounds.length - 1].timestamp).getTime() : null;
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal();
           renderAll();
-          showToast('本轮记录已撤销');
+          if (had) showToast('本轮记录已撤销');
         } else if (ev.type === 'ARCHIVE' && ev.archive && ev.nextSession) {
           if (!state.archives.some(a => a.id === ev.archive.id)) state.archives.unshift(ev.archive);
           if ((Number(ev.nextSession.sessionEpoch) || 0) <= (Number(s.sessionEpoch) || 0)) {
@@ -921,16 +930,25 @@
         }
       }
 
+      function refreshSyncState() {
+        const onlineCnt = mqttConns.filter(c => c.status === 'online').length;
+        const connectingCnt = mqttConns.filter(c => c.status === 'connecting').length;
+        if (onlineCnt > 0) syncState = 'online';
+        else if (connectingCnt > 0 || mqttLoadPromise) syncState = 'connecting';
+        else syncState = 'offline';
+        updateSyncIndicator();
+      }
+
       function updateSyncIndicator() {
         const dot = document.getElementById('syncStatusDot');
         const label = document.getElementById('syncStatusLabel');
         const detail = document.getElementById('roomSyncDetail');
-        const chTag = brokerIdx % BROKERS.length === 0 ? '' : '（备用线路）';
+        const onlineCnt = mqttConns.filter(c => c.status === 'online').length;
         if (syncState === 'online') {
           dot.className = 'w-2 h-2 rounded-full bg-emerald-500 pulse-dot shrink-0';
           label.textContent = '实时在线';
           label.className = 'text-xs font-semibold text-emerald-600';
-          if (detail) { detail.textContent = `加密通道已连接${chTag}，全房实时同步`; detail.className = 'text-xs text-emerald-600 font-semibold'; }
+          if (detail) { detail.textContent = `加密通道已连接（${onlineCnt}/${BROKERS.length} 线路），全房实时同步`; detail.className = 'text-xs text-emerald-600 font-semibold'; }
         } else if (syncState === 'connecting') {
           dot.className = 'w-2 h-2 rounded-full bg-amber-400 pulse-dot shrink-0';
           label.textContent = '连接中 · 重试';
@@ -944,17 +962,22 @@
         }
       }
 
+      function closeAllMqttConns() {
+        mqttConns.forEach(c => {
+          try { if (c.client) c.client.end(true); } catch (e) {}
+        });
+        mqttConns = [];
+      }
+
       function connectRealtimeRoom(roomCode, roomPin) {
-        clearTimeout(connectFallbackTimer);
-        if (mqttClient) {
-          try { mqttClient.end(true); } catch (e) {}
-          mqttClient = null;
-        }
+        const myGen = ++connectionGen;
+        closeAllMqttConns();
         syncUrlBar(roomCode, roomPin);
         if (typeof window.mqtt === 'undefined') {
           syncState = 'connecting';
           updateSyncIndicator();
           ensureMqttLoaded().then((loaded) => {
+            if (myGen !== connectionGen) return;
             if (loaded && state.currentSession.roomCode === roomCode && (state.currentSession.roomPin || '') === (roomPin || '')) {
               connectRealtimeRoom(roomCode, roomPin);
             } else if (!loaded) {
@@ -965,88 +988,81 @@
           return;
         }
 
-        syncState = 'connecting';
-        updateSyncIndicator();
-
         const tk = roomTopicKey(roomCode, roomPin);
-        const brokerUrl = BROKERS[brokerIdx % BROKERS.length];
         const topicState = `${TOPIC_PREFIX}${tk}/state`;
         const topicEvent = `${TOPIC_PREFIX}${tk}/event`;
 
-        try {
-          const client = window.mqtt.connect(brokerUrl, {
-            clientId: CLIENT_ID + '_' + Math.random().toString(36).slice(2, 5),
-            clean: true,
-            connectTimeout: 8500,
-            reconnectPeriod: 3500,
-            keepalive: 25
-          });
-          mqttClient = client;
+        mqttConns = BROKERS.map((brokerUrl, idx) => {
+          const entry = { url: brokerUrl, client: null, status: 'connecting' };
+          try {
+            const client = window.mqtt.connect(brokerUrl, {
+              clientId: `${CLIENT_ID}_${idx}_` + Math.random().toString(36).slice(2, 5),
+              clean: true,
+              connectTimeout: 8500,
+              reconnectPeriod: 3500,
+              keepalive: 25
+            });
+            entry.client = client;
 
-          connectFallbackTimer = setTimeout(() => {
-            if (mqttClient === client && !client.connected) {
-              brokerIdx = (brokerIdx + 1) % BROKERS.length;
-              connectRealtimeRoom(roomCode, roomPin);
-            }
-          }, 10000);
+            client.on('connect', () => {
+              if (myGen !== connectionGen) return;
+              entry.status = 'online';
+              refreshSyncState();
+              client.subscribe([topicState, topicEvent], { qos: 1 }, () => {
+                if (myGen !== connectionGen) return;
+                try {
+                  client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: Date.now() } }), { qos: 1, retain: false });
+                } catch (e) {}
+                if (state.currentSession.players.length > 0 || state.currentSession.rounds.length > 0 || state.currentSession.updatedAt > 0) {
+                  publishSnapshotToConn(entry);
+                }
+              });
+            });
 
-          client.on('connect', () => {
-            if (mqttClient !== client) return;
-            clearTimeout(connectFallbackTimer);
-            syncState = 'online';
-            updateSyncIndicator();
-            client.subscribe([topicState, topicEvent], { qos: 1 }, () => {
+            client.on('message', (topic, payload) => {
+              if (myGen !== connectionGen) return;
               try {
-                client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: Date.now() } }), { qos: 1, retain: false });
+                const msg = JSON.parse(payload.toString());
+                if (!msg || msg.sender === CLIENT_ID) return;
+                if (topic === topicState && msg.session) {
+                  applyRemoteSession(msg.session, true);
+                } else if (topic === topicEvent && msg.event) {
+                  if (msg.event.type === 'SYNC_REQ') {
+                    if (state.currentSession.players.length > 0 || state.currentSession.rounds.length > 0 || state.currentSession.updatedAt > 0) {
+                      publishSnapshotToConn(entry);
+                    }
+                  } else {
+                    applyRemoteEvent(msg.event);
+                  }
+                }
               } catch (e) {}
-              if (state.currentSession.players.length > 0 || state.currentSession.rounds.length > 0 || state.currentSession.updatedAt > 0) {
-                publishRoomSnapshot();
+            });
+
+            client.on('reconnect', () => {
+              if (myGen !== connectionGen) return;
+              entry.status = 'connecting';
+              refreshSyncState();
+            });
+            client.on('offline', () => {
+              if (myGen !== connectionGen) return;
+              entry.status = 'offline';
+              refreshSyncState();
+            });
+            client.on('close', () => {
+              if (myGen !== connectionGen) return;
+              if (!client.connected) {
+                entry.status = 'offline';
+                refreshSyncState();
               }
             });
-          });
+            client.on('error', () => {});
+          } catch (e) {
+            entry.status = 'offline';
+          }
+          return entry;
+        });
 
-          client.on('message', (topic, payload) => {
-            if (mqttClient !== client) return;
-            try {
-              const msg = JSON.parse(payload.toString());
-              if (!msg || msg.sender === CLIENT_ID) return;
-              if (topic === topicState && msg.session) {
-                applyRemoteSession(msg.session, true);
-              } else if (topic === topicEvent && msg.event) {
-                if (msg.event.type === 'SYNC_REQ') {
-                  if (state.currentSession.players.length > 0 || state.currentSession.rounds.length > 0 || state.currentSession.updatedAt > 0) {
-                    publishRoomSnapshot();
-                  }
-                } else {
-                  applyRemoteEvent(msg.event);
-                }
-              }
-            } catch (e) {}
-          });
-
-          client.on('reconnect', () => {
-            if (mqttClient !== client) return;
-            syncState = 'connecting';
-            updateSyncIndicator();
-          });
-
-          client.on('offline', () => {
-            if (mqttClient !== client) return;
-            syncState = 'offline';
-            updateSyncIndicator();
-          });
-          client.on('close', () => {
-            if (mqttClient !== client) return;
-            if (!client.connected && syncState === 'online') {
-              syncState = 'offline';
-              updateSyncIndicator();
-            }
-          });
-          client.on('error', () => {});
-        } catch (e) {
-          syncState = 'offline';
-          updateSyncIndicator();
-        }
+        refreshSyncState();
       }
 
       function forceSyncRoom(manual = false) {
@@ -1054,22 +1070,22 @@
         const tk = roomTopicKey(s.roomCode, s.roomPin);
         const topicState = `${TOPIC_PREFIX}${tk}/state`;
         const topicEvent = `${TOPIC_PREFIX}${tk}/event`;
-        if (typeof window.mqtt === 'undefined' || !mqttClient || !mqttClient.connected) {
-          if (manual) {
-            brokerIdx = 0;
-            showToast('正在重连实时通道...');
-          }
+        const onlineConns = mqttConns.filter(c => c.client && c.client.connected);
+        if (typeof window.mqtt === 'undefined' || onlineConns.length === 0) {
+          if (manual) showToast('正在重连实时通道...');
           connectRealtimeRoom(s.roomCode, s.roomPin);
           return;
         }
         try {
-          mqttClient.subscribe([topicState, topicEvent], { qos: 1 }, () => {
-            try {
-              mqttClient.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: Date.now() } }), { qos: 1, retain: false });
-            } catch (e) {}
-            if (s.players.length > 0 || s.rounds.length > 0 || s.updatedAt > 0) {
-              publishRoomSnapshot();
-            }
+          onlineConns.forEach(entry => {
+            entry.client.subscribe([topicState, topicEvent], { qos: 1 }, () => {
+              try {
+                entry.client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: Date.now() } }), { qos: 1, retain: false });
+              } catch (e) {}
+              if (s.players.length > 0 || s.rounds.length > 0 || s.updatedAt > 0) {
+                publishSnapshotToConn(entry);
+              }
+            });
           });
           if (manual) showToast('已发送同步请求', 'success');
         } catch (e) {
@@ -1077,29 +1093,39 @@
         }
       }
 
-      function publishRoomSnapshot() {
-        saveLocal();
-        if (!mqttClient || !mqttClient.connected) return;
+      function publishSnapshotToConn(entry) {
+        if (!entry || !entry.client || !entry.client.connected) return;
         const tk = roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
         try {
           const payload = {
             ...state.currentSession,
             lastArchive: state.archives[0] || null
           };
-          mqttClient.publish(`${TOPIC_PREFIX}${tk}/state`, JSON.stringify({ sender: CLIENT_ID, session: payload }), { qos: 1, retain: true });
+          entry.client.publish(`${TOPIC_PREFIX}${tk}/state`, JSON.stringify({ sender: CLIENT_ID, session: payload }), { qos: 1, retain: true });
         } catch (e) {}
+      }
+
+      function publishRoomSnapshot() {
+        saveLocal();
+        mqttConns.forEach(entry => publishSnapshotToConn(entry));
       }
 
       function publishRoomEvent(eventObj) {
         state.currentSession.updatedAt = Date.now();
         saveLocal();
-        if (!mqttClient || !mqttClient.connected) return;
         const tk = roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
-        try {
-          mqttClient.publish(`${TOPIC_PREFIX}${tk}/event`, JSON.stringify({ sender: CLIENT_ID, event: eventObj }), { qos: 1, retain: false });
-          const payload = { ...state.currentSession, lastArchive: state.archives[0] || null };
-          mqttClient.publish(`${TOPIC_PREFIX}${tk}/state`, JSON.stringify({ sender: CLIENT_ID, session: payload }), { qos: 1, retain: true });
-        } catch (e) {}
+        const evStr = JSON.stringify({ sender: CLIENT_ID, event: eventObj });
+        const stStr = JSON.stringify({
+          sender: CLIENT_ID,
+          session: { ...state.currentSession, lastArchive: state.archives[0] || null }
+        });
+        mqttConns.forEach(entry => {
+          if (!entry.client || !entry.client.connected) return;
+          try {
+            entry.client.publish(`${TOPIC_PREFIX}${tk}/event`, evStr, { qos: 1, retain: false });
+            entry.client.publish(`${TOPIC_PREFIX}${tk}/state`, stStr, { qos: 1, retain: true });
+          } catch (e) {}
+        });
       }
 
       // ================= 30s EDIT WINDOW & 1h AUTO-ARCHIVE =================
