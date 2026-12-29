@@ -267,7 +267,7 @@
             class="w-full px-3.5 py-2.5 text-base font-bold rounded-xl border border-slate-200 focus:outline-none focus:border-slate-900">
         </div>
         <div id="existingSeatsPicker" class="hidden space-y-1.5">
-          <div class="text-xs font-medium text-slate-500">或直接切换回已有座位：</div>
+          <div class="text-xs font-medium text-slate-500">已有座位（点名称切换，点 × 移除）：</div>
           <div id="existingSeatsList" class="flex flex-wrap gap-1.5"></div>
         </div>
         <button id="confirmSeatBtn" class="w-full min-h-[46px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition-colors">
@@ -869,7 +869,7 @@
       function applyRemoteEvent(ev) {
         const s = state.currentSession;
         if (!ev || !ev.type) return;
-        const evId = ev.player ? ev.player.id : (ev.round ? ev.round.id : (ev.roundId || (ev.archive ? ev.archive.id : '')));
+        const evId = ev.player ? ev.player.id : (ev.playerId || (ev.round ? ev.round.id : (ev.roundId || (ev.archive ? ev.archive.id : ''))));
         const evKey = `${s.roomCode}:${ev.type}:${ev.ts || ''}:${evId}`;
         if (seenEventKeys.has(evKey)) return;
         seenEventKeys.add(evKey);
@@ -913,6 +913,19 @@
           saveLocal();
           renderAll();
           if (had) showToast('本轮记录已撤销');
+        } else if (ev.type === 'DELETE_PLAYER' && ev.playerId) {
+          if (!s.deletedPlayerIds) s.deletedPlayerIds = [];
+          if (!s.deletedPlayerIds.includes(ev.playerId)) s.deletedPlayerIds.push(ev.playerId);
+          const target = s.players.find(p => p.id === ev.playerId);
+          s.players = s.players.filter(p => p.id !== ev.playerId);
+          if (mySeatId === ev.playerId) {
+            mySeatId = null;
+            saveMySeatId(s.roomCode, s.roomPin, null);
+          }
+          s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+          saveLocal();
+          renderAll();
+          if (target) showToast(`已移除座位「${target.name}」`);
         } else if (ev.type === 'ARCHIVE' && ev.archive && ev.nextSession) {
           if (!state.archives.some(a => a.id === ev.archive.id)) state.archives.unshift(ev.archive);
           if ((Number(ev.nextSession.sessionEpoch) || 0) <= (Number(s.sessionEpoch) || 0)) {
@@ -1747,9 +1760,12 @@
         if (s.players.length > 0) {
           pickerWrap.classList.remove('hidden');
           pickerList.innerHTML = s.players.map(p => `
-            <button type="button" data-claim-seat="${p.id}" class="px-2.5 py-1 rounded-lg text-xs font-semibold border ${p.id === mySeatId ? 'bg-slate-900 border-slate-900 text-white' : 'bg-slate-50 border-slate-200 text-slate-700'}">
-              ${escapeHtml(p.name)}
-            </button>
+            <div class="inline-flex items-center rounded-lg border overflow-hidden ${p.id === mySeatId ? 'bg-slate-900 border-slate-900 text-white' : 'bg-slate-50 border-slate-200 text-slate-700'}">
+              <button type="button" data-claim-seat="${p.id}" class="pl-2.5 pr-1.5 py-1 text-xs font-semibold">
+                ${escapeHtml(p.name)}
+              </button>
+              <button type="button" data-remove-seat="${p.id}" title="移除座位" class="px-1.5 py-1 text-xs font-bold ${p.id === mySeatId ? 'text-slate-300 hover:text-white' : 'text-slate-400 hover:text-rose-600'} border-l ${p.id === mySeatId ? 'border-slate-700' : 'border-slate-200'}">×</button>
+            </div>
           `).join('');
         } else {
           pickerWrap.classList.add('hidden');
@@ -1777,7 +1793,7 @@
             return;
           }
           // Check if same name already exists — reclaim cleanly instead of duplicating
-          const sameName = s.players.find(p => p.name === name);
+          const sameName = s.players.find(p => (p.name || '').trim().toLowerCase() === name.toLowerCase());
           if (sameName) {
             mySeatId = sameName.id;
             saveMySeatId(s.roomCode, s.roomPin, mySeatId);
@@ -2145,6 +2161,31 @@
       document.getElementById('takeSeatBtn').addEventListener('click', openSeatModal);
       document.getElementById('confirmSeatBtn').addEventListener('click', confirmTakeSeat);
       document.getElementById('existingSeatsList').addEventListener('click', e => {
+        const rm = e.target.closest('[data-remove-seat]');
+        if (rm) {
+          const pid = rm.dataset.removeSeat;
+          const s = state.currentSession;
+          const target = s.players.find(x => x.id === pid);
+          if (!target) return;
+          const hasRounds = (s.rounds || []).some(r => r.entries && r.entries[pid] && (r.entries[pid].raw !== 0 || r.entries[pid].fee !== 0));
+          const tip = hasRounds
+            ? `「${target.name}」在本场已有记分记录，移除后历史轮次仍保留其分数，但不再出现在当前座位列表中。`
+            : `将「${target.name}」从当前房间座位列表中移除，并同步给房间内所有设备。`;
+          askConfirm(`移除座位「${target.name}」？`, tip, () => {
+            if (!s.deletedPlayerIds) s.deletedPlayerIds = [];
+            if (!s.deletedPlayerIds.includes(pid)) s.deletedPlayerIds.push(pid);
+            s.players = s.players.filter(x => x.id !== pid);
+            if (mySeatId === pid) {
+              mySeatId = null;
+              saveMySeatId(s.roomCode, s.roomPin, null);
+            }
+            publishRoomEvent({ type: 'DELETE_PLAYER', playerId: pid, ts: Date.now() });
+            renderAll();
+            if (!document.getElementById('seatModal').classList.contains('hidden')) openSeatModal();
+            showToast(`已移除座位「${target.name}」`);
+          });
+          return;
+        }
         const b = e.target.closest('[data-claim-seat]');
         if (!b) return;
         const pid = b.dataset.claimSeat;
