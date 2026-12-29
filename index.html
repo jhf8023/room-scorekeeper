@@ -673,12 +673,21 @@
       let initialPin = urlParams.pin;
       if (!initialCode) {
         try {
-          initialCode = localStorage.getItem(STORAGE_PREFIX + 'last_code') || '8842';
+          const savedCode = localStorage.getItem(STORAGE_PREFIX + 'last_code');
           const savedPin = localStorage.getItem(STORAGE_PREFIX + 'last_pin');
-          initialPin = savedPin !== null ? savedPin : '6688';
+          if (savedCode) {
+            initialCode = savedCode;
+            initialPin = savedPin !== null ? savedPin : '';
+          } else {
+            // 首次裸开链接：随机生成新房间号和密码，避免所有人撞进同一个默认房
+            initialCode = randDigits(4);
+            initialPin = randDigits(4);
+            localStorage.setItem(STORAGE_PREFIX + 'last_code', initialCode);
+            localStorage.setItem(STORAGE_PREFIX + 'last_pin', initialPin);
+          }
         } catch (e) {
-          initialCode = '8842';
-          initialPin = '6688';
+          initialCode = randDigits(4);
+          initialPin = randDigits(4);
         }
       } else if (!initialPin) {
         try {
