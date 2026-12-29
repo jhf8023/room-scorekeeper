@@ -1,0 +1,2370 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>计分侠 — 团队桌面活动记分工具</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: rgba(15, 23, 42, 0.08);
+    }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background-color: var(--bg);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      font-size: 15px;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    input[type=number] { -moz-appearance: textfield; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    .fade-in { animation: fadeIn 0.14s ease-out; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .pulse-dot { animation: pulseDot 2s infinite; }
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    .dock-bar {
+      padding-bottom: max(8px, env(safe-area-inset-bottom));
+    }
+    .h-scroll::-webkit-scrollbar { display: none; }
+    .h-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Compact Top Navigation Bar -->
+  <header class="sticky top-0 z-30 w-full bg-white/95 backdrop-blur border-b border-slate-200/80">
+    <div class="max-w-xl mx-auto px-3.5 h-12 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-base font-extrabold tracking-tight text-slate-900 whitespace-nowrap">计分侠</span>
+        <button id="openRoomModalBtn" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200/80 transition-colors min-h-[32px]">
+          <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400 pulse-dot shrink-0"></span>
+          <span id="roomCodeLabel" class="text-xs font-bold text-slate-800 tabular-nums whitespace-nowrap">#8842</span>
+          <i id="roomPinIcon" data-lucide="lock" class="w-3 h-3 text-slate-400 shrink-0"></i>
+          <i data-lucide="chevron-down" class="w-3 h-3 text-slate-400 shrink-0"></i>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="quickShareBtn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-100 min-h-[32px] whitespace-nowrap transition-colors">
+          <i data-lucide="share-2" class="w-3.5 h-3.5"></i><span>邀请</span>
+        </button>
+        <button id="openFeeModalBtn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-100 min-h-[32px] whitespace-nowrap transition-colors">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i><span>公费</span>
+        </button>
+        <button id="openReportModalBtn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-100 min-h-[32px] whitespace-nowrap transition-colors">
+          <i data-lucide="file-text" class="w-3.5 h-3.5"></i><span>战报</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content (Compact spacing, utilizes full screen height) -->
+  <main class="w-full max-w-xl mx-auto flex-1 px-3 pt-2.5 pb-20 space-y-2.5">
+
+    <!-- TAB 1: SCOREBOARD (MAIN) -->
+    <section id="tab-room" class="tab-panel space-y-2.5 fade-in">
+
+      <!-- Last Session Report (compact, auto-shown when room is fresh & has archive) -->
+      <div id="lastReportCard" class="hidden card rounded-xl p-3 space-y-2"></div>
+
+      <!-- Compact 1-Strip Summary Metrics -->
+      <button id="feeSummaryBarBtn" class="w-full text-left card rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 hover:border-slate-300 transition-colors">
+        <div class="flex items-center gap-3 min-w-0">
+          <div>
+            <div class="text-[11px] font-medium text-slate-500 flex items-center gap-1">
+              <span>公费池</span>
+              <span id="feeRateBadge" class="text-amber-700 font-semibold">20%</span>
+            </div>
+            <div class="flex items-baseline gap-1 tabular-nums">
+              <span id="heroTotalFee" class="text-xl font-extrabold text-slate-900 leading-tight">0</span>
+              <span id="heroCapText" class="text-[11px] text-slate-400">上限选填</span>
+            </div>
+          </div>
+          <div class="h-7 w-px bg-slate-200/80 shrink-0"></div>
+          <div>
+            <div class="text-[11px] font-medium text-slate-500">已记轮次</div>
+            <div class="flex items-baseline gap-0.5 tabular-nums">
+              <span id="heroRoundCount" class="text-xl font-extrabold text-slate-900 leading-tight">0</span>
+              <span class="text-[11px] text-slate-400">轮</span>
+            </div>
+          </div>
+        </div>
+        <div class="text-right shrink-0">
+          <div id="syncStatusLabel" class="text-xs font-semibold text-amber-600">连接中</div>
+          <div id="roleStatusLabel" class="text-[11px] text-slate-400 mt-0.5">围观中</div>
+        </div>
+      </button>
+
+      <!-- Progress bar when fee cap is set -->
+      <div id="heroProgressWrap" class="hidden -mt-1.5 px-1">
+        <div class="h-1 w-full bg-slate-200 rounded-full overflow-hidden">
+          <div id="heroProgressBar" class="h-full bg-amber-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Seat Control Strip -->
+      <div class="flex items-center justify-between gap-2 px-0.5">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-xs font-bold text-slate-600 shrink-0">当前座位 (<span id="seatCountLabel">0</span>)</span>
+          <span id="seatLockBadge" class="hidden px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold shrink-0">已锁座</span>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="toggleSeatLockBtn" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors">
+            锁定座位
+          </button>
+          <button id="takeSeatBtn" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition-colors">
+            我要入座
+          </button>
+        </div>
+      </div>
+
+      <!-- HORIZONTAL Scoreboard Cards Row -->
+      <div id="playerHorizontalWrap" class="w-full">
+        <!-- Rendered horizontally: responsive grid or horizontal scroll -->
+      </div>
+
+      <!-- Primary Compact Action Button -->
+      <button id="openRoundSheetBtn" class="w-full min-h-[46px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-sm shadow-sm flex items-center justify-between transition-all">
+        <span class="inline-flex items-center gap-1.5">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>整轮记分</span>
+        </span>
+        <span class="text-xs font-medium text-slate-400">填失分 · 得分自动算</span>
+      </button>
+
+      <!-- Recent Activity Feed -->
+      <div class="space-y-2 pt-0.5">
+        <div class="flex items-center justify-between px-0.5">
+          <h2 class="text-xs font-bold text-slate-500">最近记录</h2>
+          <button id="viewAllRoundsLink" class="text-xs font-semibold text-slate-700 hover:text-slate-900">全部明细</button>
+        </div>
+        <div id="recentFeedList" class="space-y-1.5"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DETAILS -->
+    <section id="tab-rounds" class="tab-panel hidden space-y-3 fade-in">
+      <div class="flex items-center justify-between px-0.5">
+        <div>
+          <h2 class="text-base font-extrabold text-slate-900">本场明细</h2>
+          <p class="text-[11px] text-slate-500">提交后 30 秒内可改，超时自动锁定</p>
+        </div>
+        <button id="exportCsvBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 transition-colors">导出 CSV</button>
+      </div>
+      <div id="allRoundsList" class="space-y-1.5"></div>
+    </section>
+
+    <!-- TAB 3: STATS & ARCHIVES -->
+    <section id="tab-stats" class="tab-panel hidden space-y-3 fade-in">
+      <div class="flex items-center justify-between gap-2">
+        <div class="inline-flex rounded-lg bg-slate-200/70 p-0.5 text-xs font-semibold">
+          <button data-stats-scope="current" class="stats-scope-btn px-3 py-1.5 rounded-md bg-white text-slate-900 shadow-xs">本场</button>
+          <button data-stats-scope="all" class="stats-scope-btn px-3 py-1.5 rounded-md text-slate-600">历史总榜</button>
+        </div>
+        <button id="archiveSessionBtn" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors">
+          <i data-lucide="archive" class="w-3.5 h-3.5"></i>存档开新场
+        </button>
+      </div>
+
+      <div class="card rounded-xl p-3">
+        <div class="flex items-center justify-between mb-2">
+          <h3 id="chartTitle" class="text-xs font-bold text-slate-700">积分走势</h3>
+          <span id="chartMeta" class="text-xs font-semibold text-slate-500 tabular-nums"></span>
+        </div>
+        <div class="relative h-48">
+          <canvas id="statsChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card rounded-xl overflow-hidden">
+        <table class="w-full text-xs text-left">
+          <thead class="bg-slate-50 text-slate-500 border-b border-slate-100">
+            <tr>
+              <th class="py-2.5 px-3 font-semibold">成员</th>
+              <th class="py-2.5 px-2.5 font-semibold text-right">净分</th>
+              <th class="py-2.5 px-2.5 font-semibold text-right">公费</th>
+              <th class="py-2.5 px-3 font-semibold text-right">得/失</th>
+            </tr>
+          </thead>
+          <tbody id="statsTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+        </table>
+      </div>
+
+      <div class="space-y-2 pt-0.5">
+        <div class="flex items-center justify-between px-0.5">
+          <div>
+            <h3 class="text-xs font-bold text-slate-700">历史存档 (<span id="archivesCountText">0</span>)</h3>
+            <p class="text-[11px] text-slate-400">1 小时无新记录自动存档，保留座位与战报</p>
+          </div>
+          <div class="flex items-center gap-2 text-xs font-semibold text-slate-600">
+            <button id="exportJsonBtn" class="hover:text-slate-900">备份</button>
+            <span class="text-slate-300">|</span>
+            <label class="hover:text-slate-900 cursor-pointer">
+              导入<input id="importJsonInput" type="file" accept=".json" class="hidden">
+            </label>
+          </div>
+        </div>
+        <div id="archivesList" class="space-y-1.5"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FULL-WIDTH SOLID BOTTOM NAVIGATION BAR (Zero gap, anchored to bottom edge) -->
+  <nav class="dock-bar fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200/90 shadow-[0_-4px_16px_rgba(15,23,42,0.05)]">
+    <div class="max-w-xl mx-auto grid grid-cols-3 h-14">
+      <button data-tab="room" class="bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-900 font-bold transition-colors">
+        <i data-lucide="layout-grid" class="w-5 h-5"></i>
+        <span class="text-[11px]">记分</span>
+      </button>
+      <button data-tab="rounds" class="bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-slate-700 font-medium transition-colors">
+        <i data-lucide="clock" class="w-5 h-5"></i>
+        <span class="text-[11px]">明细</span>
+      </button>
+      <button data-tab="stats" class="bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-slate-700 font-medium transition-colors">
+        <i data-lucide="bar-chart-2" class="w-5 h-5"></i>
+        <span class="text-[11px]">统计</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- MODAL: Take a Seat ("我要入座") -->
+  <div id="seatModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md shadow-2xl overflow-hidden fade-in">
+      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 text-base">我要入座</h3>
+        <button data-close-modal="seatModal" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-4 space-y-3.5">
+        <div>
+          <label for="seatNameInput" class="block text-xs font-semibold text-slate-600 mb-1.5">填写你的昵称</label>
+          <input id="seatNameInput" type="text" maxlength="12" placeholder="例如：小王、阿明"
+            class="w-full px-3.5 py-2.5 text-base font-bold rounded-xl border border-slate-200 focus:outline-none focus:border-slate-900">
+        </div>
+        <div id="existingSeatsPicker" class="hidden space-y-1.5">
+          <div class="text-xs font-medium text-slate-500">或直接切换回已有座位：</div>
+          <div id="existingSeatsList" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <button id="confirmSeatBtn" class="w-full min-h-[46px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition-colors">
+          确认入座
+        </button>
+        <p class="text-[11px] text-slate-400 text-center">不入座也可继续在房间内实时围观</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Quick Transfer Score (Presets: 15, 30, 60, 90 + +30) -->
+  <div id="quickPayModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md shadow-2xl overflow-hidden fade-in">
+      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="quickPayTitle" class="font-bold text-slate-900 text-base">记一笔分</h3>
+        <button data-close-modal="quickPayModal" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-4 space-y-3.5">
+        <div class="text-center">
+          <label for="quickPayInput" class="block text-xs font-medium text-slate-500 mb-1">输入扣除积分</label>
+          <input id="quickPayInput" type="number" min="0" step="any" placeholder="0"
+            class="w-full text-center text-4xl font-extrabold text-rose-600 tabular-nums py-1.5 border-b border-slate-200 focus:border-slate-900 focus:outline-none">
+        </div>
+        <div class="grid grid-cols-5 gap-1.5">
+          <button type="button" data-quick-set="15" class="quick-set-btn min-h-[42px] rounded-lg bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-900 tabular-nums">15</button>
+          <button type="button" data-quick-set="30" class="quick-set-btn min-h-[42px] rounded-lg bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-900 tabular-nums">30</button>
+          <button type="button" data-quick-set="60" class="quick-set-btn min-h-[42px] rounded-lg bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-900 tabular-nums">60</button>
+          <button type="button" data-quick-set="90" class="quick-set-btn min-h-[42px] rounded-lg bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-900 tabular-nums">90</button>
+          <button type="button" data-quick-add="30" class="quick-add-btn min-h-[42px] rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold tabular-nums">+30</button>
+        </div>
+        <div id="quickPayPreview" class="rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600 text-center tabular-nums">
+          输入分值后自动计算净得与公费
+        </div>
+        <button id="confirmQuickPayBtn" class="w-full min-h-[46px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition-colors">
+          确认记录
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Full Round Entry / 30s Edit (+15, +30) -->
+  <div id="roundSheetModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in">
+      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div>
+          <h3 id="roundSheetTitle" class="font-bold text-slate-900 text-base">整轮记分</h3>
+          <p class="text-[11px] text-slate-500">选定得分方，失分方填分，得分自动算</p>
+        </div>
+        <button data-close-modal="roundSheetModal" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-3.5">
+        <div>
+          <div class="text-xs font-bold text-slate-700 mb-1.5">1. 本轮得分方</div>
+          <div id="scorerPickerGrid" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div>
+          <div class="text-xs font-bold text-slate-700 mb-1.5">2. 各成员扣除分值</div>
+          <div id="payerInputsList" class="space-y-2"></div>
+        </div>
+        <div id="autoScorerSummary" class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-0.5"></div>
+        <input id="roundSheetNote" type="text" maxlength="30" placeholder="备注（选填，如：第1轮、加时）"
+          class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-slate-900">
+      </div>
+      <div class="px-4 py-3 border-t border-slate-100 bg-slate-50 shrink-0">
+        <button id="submitRoundSheetBtn" class="w-full min-h-[46px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition-colors">
+          确认记录本轮
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Public Fee Rules (Default 20%, Cap Optional) -->
+  <div id="feeModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in">
+      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 text-base">公费分摊规则</h3>
+        <label class="inline-flex items-center gap-2 cursor-pointer">
+          <span id="feeToggleText" class="text-xs font-semibold text-slate-700">已开启</span>
+          <input id="feeEnabledToggle" type="checkbox" class="sr-only peer" checked>
+          <div class="w-10 h-5 bg-slate-200 rounded-full peer peer-checked:bg-slate-900 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5 relative"></div>
+        </label>
+      </div>
+      <div id="feeModalBody" class="p-4 overflow-y-auto space-y-3.5">
+        <div>
+          <div class="text-xs font-bold text-slate-700 mb-1.5">分摊方式</div>
+          <div class="grid grid-cols-2 gap-2" id="feeModeGroup">
+            <button type="button" data-mode="scorers_only" class="fee-mode-btn p-2.5 rounded-xl border text-left text-xs">
+              <div class="font-bold">仅得分方</div><div class="text-[11px] opacity-70">失分方不分摊</div>
+            </button>
+            <button type="button" data-mode="top_scorer" class="fee-mode-btn p-2.5 rounded-xl border text-left text-xs">
+              <div class="font-bold">仅本轮最高</div><div class="text-[11px] opacity-70">最高分方承担</div>
+            </button>
+            <button type="button" data-mode="all_members" class="fee-mode-btn p-2.5 rounded-xl border text-left text-xs">
+              <div class="font-bold">全员分摊</div><div class="text-[11px] opacity-70">按变动绝对值</div>
+            </button>
+            <button type="button" data-mode="payers_only" class="fee-mode-btn p-2.5 rounded-xl border text-left text-xs">
+              <div class="font-bold">仅失分方</div><div class="text-[11px] opacity-70">得分方不分摊</div>
+            </button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="feeRateInput" class="block text-xs font-bold text-slate-700 mb-1">公费比例 (%)</label>
+            <input id="feeRateInput" type="number" min="0" max="100" step="0.5"
+              class="w-full px-3 py-2 text-sm font-bold tabular-nums rounded-xl border border-slate-200 focus:outline-none focus:border-slate-900">
+            <div class="flex gap-1 mt-1.5">
+              <button type="button" data-rate="10" class="quick-rate-btn px-2 py-0.5 text-[11px] font-semibold rounded bg-slate-100 text-slate-700">10%</button>
+              <button type="button" data-rate="15" class="quick-rate-btn px-2 py-0.5 text-[11px] font-semibold rounded bg-slate-100 text-slate-700">15%</button>
+              <button type="button" data-rate="20" class="quick-rate-btn px-2 py-0.5 text-[11px] font-semibold rounded bg-slate-900 text-white">20%</button>
+            </div>
+          </div>
+          <div>
+            <label for="sessionCapInput" class="block text-xs font-bold text-slate-700 mb-1">本场上限（选填）</label>
+            <input id="sessionCapInput" type="number" min="0" step="1" placeholder="留空不封顶"
+              class="w-full px-3 py-2 text-sm font-bold tabular-nums rounded-xl border border-slate-200 focus:outline-none focus:border-slate-900">
+            <div class="text-[11px] text-slate-400 mt-1">满额后自动停止</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="roundCapInput" class="block text-xs font-bold text-slate-700 mb-1">单轮上限（选填）</label>
+            <input id="roundCapInput" type="number" min="0" step="1" placeholder="留空不封顶"
+              class="w-full px-3 py-2 text-sm font-bold tabular-nums rounded-xl border border-slate-200 focus:outline-none focus:border-slate-900">
+          </div>
+          <div>
+            <label for="feeRoundingSelect" class="block text-xs font-bold text-slate-700 mb-1">取整方式</label>
+            <select id="feeRoundingSelect" class="w-full px-2.5 py-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
+              <option value="round">四舍五入（整数）</option>
+              <option value="ceil">向上取整</option>
+              <option value="floor">向下取整</option>
+              <option value="decimal1">保留1位小数</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <div class="text-xs font-bold text-slate-700 mb-1.5">单独豁免公费</div>
+          <div id="exemptPlayersList" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+      <div class="px-4 py-3 border-t border-slate-100 bg-slate-50">
+        <button data-close-modal="feeModal" class="w-full min-h-[44px] rounded-xl bg-slate-900 text-white text-sm font-bold">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Room Security, PIN & Switcher -->
+  <div id="roomModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in">
+      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 text-base">房间与安全设置</h3>
+        <button data-close-modal="roomModal" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-3.5">
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-center space-y-2">
+          <div class="text-[11px] font-semibold text-slate-500">房间号 & 入房密码</div>
+          <div class="flex items-center justify-center gap-2.5">
+            <span id="roomModalCode" class="text-2xl font-extrabold text-slate-900 tracking-widest tabular-nums">8842</span>
+            <span id="roomModalPinPill" class="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 tabular-nums">密码 6688</span>
+          </div>
+          <div id="roomSyncDetail" class="text-xs text-emerald-600 font-semibold">实时通道已连接</div>
+          <div class="flex items-center justify-center gap-2 pt-1">
+            <button id="copyRoomLinkBtn" class="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold">
+              <i data-lucide="share-2" class="w-3.5 h-3.5"></i>复制邀请链接
+            </button>
+            <button id="createNewRoomBtn" class="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg bg-white border border-slate-200 text-slate-800 text-xs font-bold">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>新建空房
+            </button>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-slate-700">4位入房密码</div>
+              <div class="text-[11px] text-slate-500">隔离实时频道，陌生人猜房号进不来</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <input id="roomPinEditInput" type="text" maxlength="6" class="w-16 px-2 py-1 text-center text-xs font-bold tabular-nums rounded-lg border border-slate-200 bg-white">
+              <button id="saveRoomPinBtn" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold">更新</button>
+            </div>
+          </div>
+          <label class="flex items-center justify-between pt-2 border-t border-slate-200/70 cursor-pointer">
+            <div>
+              <div class="text-xs font-bold text-slate-700">锁定座位（仍可围观）</div>
+              <div class="text-[11px] text-slate-500">开启后禁止新成员入座，其他人可围观</div>
+            </div>
+            <input id="lockSeatsToggle" type="checkbox" class="w-4 h-4 accent-slate-900 rounded">
+          </label>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
+          <div class="text-xs font-bold text-slate-700">输入房间号 + 密码进入</div>
+          <div class="grid grid-cols-2 gap-2">
+            <input id="joinRoomCodeInput" type="text" maxlength="8" placeholder="房间号"
+              class="px-3 py-2 text-xs font-bold tabular-nums rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
+            <input id="joinRoomPinInput" type="text" maxlength="6" placeholder="入房密码"
+              class="px-3 py-2 text-xs font-bold tabular-nums rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
+          </div>
+          <button id="confirmJoinRoomBtn" class="w-full py-2 rounded-lg bg-slate-900 text-white text-xs font-bold">进入房间</button>
+        </div>
+
+        <div>
+          <label for="roomTitleInput" class="block text-xs font-bold text-slate-700 mb-1">本场名称</label>
+          <div class="flex gap-2">
+            <input id="roomTitleInput" type="text" maxlength="24" class="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-200 focus:outline-none focus:border-slate-900">
+            <button id="saveRoomTitleBtn" class="px-3.5 py-2 rounded-lg bg-slate-200 text-slate-800 text-xs font-bold">保存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Report (NO transfer plan) -->
+  <div id="reportModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in">
+      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 text-base">本场战报</h3>
+        <button data-close-modal="reportModal" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="reportBody" class="p-4 overflow-y-auto space-y-3"></div>
+      <div class="px-4 py-3 border-t border-slate-100 bg-slate-50 flex gap-2">
+        <button id="copyReportBtn" class="flex-1 min-h-[44px] rounded-xl bg-slate-900 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5">
+          <i data-lucide="copy" class="w-4 h-4"></i>复制战报
+        </button>
+        <button data-close-modal="reportModal" class="px-4 rounded-xl bg-slate-200 text-slate-700 text-sm font-bold">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Archive Detail -->
+  <div id="archiveDetailModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in">
+      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="archiveDetailTitle" class="font-bold text-slate-900 text-base truncate">历史战报</h3>
+        <button data-close-modal="archiveDetailModal" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="archiveDetailBody" class="p-4 overflow-y-auto space-y-3"></div>
+      <div class="px-4 py-3 border-t border-slate-100 bg-slate-50 flex gap-2">
+        <button id="copyArchiveBtn" class="flex-1 min-h-[44px] rounded-xl bg-slate-900 text-white text-sm font-bold">复制战报</button>
+        <button data-close-modal="archiveDetailModal" class="px-4 rounded-xl bg-slate-200 text-slate-700 text-sm font-bold">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Confirm -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full shadow-2xl overflow-hidden fade-in">
+      <div class="p-4 space-y-1.5">
+        <h3 id="confirmTitle" class="font-bold text-slate-900 text-sm">确认操作</h3>
+        <p id="confirmMsg" class="text-xs text-slate-600 leading-relaxed"></p>
+      </div>
+      <div class="px-4 py-3 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
+        <button data-close-modal="confirmModal" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">取消</button>
+        <button id="confirmOkBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toastContainer" class="fixed top-14 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    (function() {
+      const STORAGE_PREFIX = 'jfx_v7_';
+      const ARCHIVES_KEY = 'jfx_v7_archives';
+      const MY_SEAT_PREFIX = 'jfx_v7_seat_';
+      const TOPIC_PREFIX = 'jfx_sync_v7/';
+      const BROKERS = [
+        'wss://broker.emqx.io:8084/mqtt',
+        'wss://broker.hivemq.com:8884/mqtt'
+      ];
+      const EDIT_WINDOW_MS = 30 * 1000;
+      const AUTO_ARCHIVE_MS = 60 * 60 * 1000;
+
+      const COLORS = ['#1e293b', '#0f766e', '#b45309', '#be123c', '#1d4ed8', '#6d28d9', '#047857', '#c2410c'];
+      const MODE_LABELS = {
+        scorers_only: '仅得分方',
+        top_scorer: '仅本轮最高',
+        all_members: '全员分摊',
+        payers_only: '仅失分方'
+      };
+      const CLIENT_ID = 'u_' + Math.random().toString(36).slice(2, 10);
+
+      function uid(p = 'id') {
+        return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+      }
+      function randDigits(len = 4) {
+        const min = Math.pow(10, len - 1);
+        return String(Math.floor(min + Math.random() * (9 * min)));
+      }
+      function todayTitle() {
+        const d = new Date();
+        return `${d.getMonth() + 1}月${d.getDate()}日 记分场`;
+      }
+      // Read BOTH query (?room=&k=) AND hash (#room=&k=) for full WeChat/browser compatibility
+      function getUrlParams() {
+        try {
+          const qp = new URLSearchParams(window.location.search);
+          const hashStr = (window.location.hash || '').replace(/^#/, '');
+          const hp = new URLSearchParams(hashStr.includes('=') ? hashStr : '');
+          return {
+            room: (qp.get('room') || hp.get('room') || '').trim(),
+            pin: (qp.get('k') || hp.get('k') || '').trim()
+          };
+        } catch (e) { return { room: '', pin: '' }; }
+      }
+      function simpleHash(str) {
+        let h = 2166136261;
+        for (let i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return (h >>> 0).toString(36);
+      }
+      function roomTopicKey(code, pin) {
+        return `${code}_${simpleHash(`${code}:${pin || ''}`)}`;
+      }
+
+      // New room starts completely EMPTY — members click "我要入座"
+      function defaultSession(roomCode, pin) {
+        return {
+          id: `sess_${roomCode || '8842'}_0`,
+          sessionEpoch: 0,
+          roomCode: roomCode || '8842',
+          roomPin: pin !== undefined ? pin : randDigits(4),
+          seatsLocked: false,
+          title: todayTitle(),
+          updatedAt: 0,
+          createdAt: new Date().toISOString(),
+          lastActivityAt: null,
+          players: [],            // Empty by default!
+          deletedPlayerIds: [],
+          feeConfig: {
+            enabled: true,
+            rate: 20,             // Default 20%
+            sessionCap: 0,        // Optional (empty = no cap)
+            roundCap: 0,
+            mode: 'scorers_only',
+            rounding: 'round'
+          },
+          rounds: [],
+          deletedRoundIds: []
+        };
+      }
+
+      function loadRoomLocal(code, pin) {
+        const key = STORAGE_PREFIX + roomTopicKey(code, pin);
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw) {
+            const p = JSON.parse(raw);
+            if (p && Array.isArray(p.players)) {
+              if (!Array.isArray(p.deletedRoundIds)) p.deletedRoundIds = [];
+              if (!Array.isArray(p.deletedPlayerIds)) p.deletedPlayerIds = [];
+              if (!p.feeConfig) p.feeConfig = defaultSession(code, pin).feeConfig;
+              return p;
+            }
+          }
+        } catch (e) {}
+        return defaultSession(code, pin);
+      }
+
+      function loadMySeatId(code, pin) {
+        try { return localStorage.getItem(MY_SEAT_PREFIX + roomTopicKey(code, pin)) || null; } catch (e) { return null; }
+      }
+      function saveMySeatId(code, pin, seatId) {
+        try {
+          const k = MY_SEAT_PREFIX + roomTopicKey(code, pin);
+          if (seatId) localStorage.setItem(k, seatId);
+          else localStorage.removeItem(k);
+        } catch (e) {}
+      }
+
+      function loadArchivesLocal() {
+        try {
+          const raw = localStorage.getItem(ARCHIVES_KEY);
+          if (raw) {
+            const a = JSON.parse(raw);
+            if (Array.isArray(a)) return a;
+          }
+        } catch (e) {}
+        return [];
+      }
+
+      const urlParams = getUrlParams();
+      let initialCode = urlParams.room;
+      let initialPin = urlParams.pin;
+      if (!initialCode) {
+        try {
+          initialCode = localStorage.getItem(STORAGE_PREFIX + 'last_code') || '8842';
+          initialPin = localStorage.getItem(STORAGE_PREFIX + 'last_pin') || '6688';
+        } catch (e) {
+          initialCode = '8842';
+          initialPin = '6688';
+        }
+      } else if (!initialPin) {
+        try {
+          if (localStorage.getItem(STORAGE_PREFIX + 'last_code') === initialCode) {
+            initialPin = localStorage.getItem(STORAGE_PREFIX + 'last_pin') || '';
+          }
+        } catch (e) {}
+      }
+
+      function syncUrlBar(code, pin) {
+        try {
+          const params = new URLSearchParams();
+          params.set('room', code || '8842');
+          if (pin) params.set('k', pin);
+          const q = params.toString();
+          window.history.replaceState(null, '', `${window.location.pathname}?${q}#${q}`);
+        } catch (e) {}
+      }
+
+      let state = {
+        currentSession: loadRoomLocal(initialCode, initialPin),
+        archives: loadArchivesLocal()
+      };
+
+      let mySeatId = loadMySeatId(state.currentSession.roomCode, state.currentSession.roomPin);
+      let activeTab = 'room';
+      let statsScope = 'current';
+      let quickPayTargetId = null;
+      let sheetScorerId = null;
+      let sheetPayerInputs = {};
+      let editingRoundId = null;
+      let viewingArchiveId = null;
+      let confirmCb = null;
+      let chartInstance = null;
+
+      let mqttClient = null;
+      let brokerIdx = 0;
+      let syncState = 'connecting';
+      let connectFallbackTimer = null;
+
+      let bc = null;
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          bc = new BroadcastChannel('jfx_v7_bc');
+          bc.onmessage = (ev) => {
+            const curKey = roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
+            if (ev.data && ev.data.topicKey === curKey && ev.data.sender !== CLIENT_ID) {
+              applyRemoteSession(ev.data.session, false);
+            }
+          };
+        }
+      } catch (e) {}
+
+      function saveLocal() {
+        const s = state.currentSession;
+        const tk = roomTopicKey(s.roomCode, s.roomPin);
+        try {
+          localStorage.setItem(STORAGE_PREFIX + tk, JSON.stringify(s));
+          localStorage.setItem(STORAGE_PREFIX + 'last_code', s.roomCode);
+          localStorage.setItem(STORAGE_PREFIX + 'last_pin', s.roomPin || '');
+          localStorage.setItem(ARCHIVES_KEY, JSON.stringify(state.archives));
+        } catch (e) {}
+        try {
+          if (bc) bc.postMessage({ sender: CLIENT_ID, topicKey: tk, session: s });
+        } catch (e) {}
+      }
+
+      // ================= CONFLICT-FREE REALTIME MERGE (NEVER RESETS NAMES/SEATS) =================
+
+      function mergePlayers(localArr, remoteArr, delIds) {
+        const delSet = new Set(delIds || []);
+        const map = new Map();
+        (localArr || []).forEach(p => {
+          if (p && p.id && !delSet.has(p.id)) map.set(p.id, p);
+        });
+        (remoteArr || []).forEach(p => {
+          if (!p || !p.id || delSet.has(p.id)) return;
+          const ex = map.get(p.id);
+          if (!ex) {
+            map.set(p.id, p);
+          } else {
+            // Preserve newer modification or keep existing seated member
+            const useRemote = (p.updatedAt || 0) >= (ex.updatedAt || 0);
+            map.set(p.id, useRemote ? p : ex);
+          }
+        });
+        return Array.from(map.values()).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+      }
+
+      function applyRemoteSession(remote, showNotice) {
+        if (!remote || remote.roomCode !== state.currentSession.roomCode) return;
+        const local = state.currentSession;
+        const localEpoch = Number(local.sessionEpoch) || 0;
+        const remoteEpoch = Number(remote.sessionEpoch) || 0;
+
+        if (remoteEpoch > localEpoch) {
+          state.currentSession = {
+            ...remote,
+            sessionEpoch: remoteEpoch,
+            players: mergePlayers(local.players, remote.players, remote.deletedPlayerIds),
+            deletedRoundIds: remote.deletedRoundIds || [],
+            deletedPlayerIds: remote.deletedPlayerIds || []
+          };
+          saveLocal();
+          renderAll();
+          if (showNotice) showToast('房间已开启新一轮');
+          return;
+        }
+        if (remoteEpoch < localEpoch) return;
+
+        const delRoundSet = new Set([...(local.deletedRoundIds || []), ...(remote.deletedRoundIds || [])]);
+        const delPlayerSet = new Set([...(local.deletedPlayerIds || []), ...(remote.deletedPlayerIds || [])]);
+
+        const mergedPlayers = mergePlayers(local.players, remote.players, Array.from(delPlayerSet));
+
+        const roundMap = new Map();
+        (local.rounds || []).forEach(r => { if (!delRoundSet.has(r.id)) roundMap.set(r.id, r); });
+        (remote.rounds || []).forEach(r => {
+          if (delRoundSet.has(r.id)) return;
+          const ex = roundMap.get(r.id);
+          if (!ex || (r.editedAt || 0) >= (ex.editedAt || 0)) roundMap.set(r.id, r);
+        });
+        const mergedRounds = Array.from(roundMap.values()).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+
+        const prevRounds = (local.rounds || []).length;
+        const prevPlayers = (local.players || []).length;
+        const useRemoteMeta = (remote.updatedAt || 0) >= (local.updatedAt || 0);
+
+        state.currentSession = {
+          ...local,
+          title: useRemoteMeta ? (remote.title || local.title) : local.title,
+          seatsLocked: useRemoteMeta ? !!remote.seatsLocked : !!local.seatsLocked,
+          feeConfig: useRemoteMeta ? (remote.feeConfig || local.feeConfig) : local.feeConfig,
+          players: mergedPlayers,
+          deletedPlayerIds: Array.from(delPlayerSet),
+          rounds: mergedRounds,
+          deletedRoundIds: Array.from(delRoundSet),
+          lastActivityAt: mergedRounds.length ? new Date(mergedRounds[mergedRounds.length - 1].timestamp).getTime() : null,
+          updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0)
+        };
+
+        // Sync archives union if present
+        if (Array.isArray(remote.lastArchive) && !state.archives.some(a => a.id === remote.lastArchive.id)) {
+          state.archives.unshift(remote.lastArchive);
+        }
+
+        saveLocal();
+        renderAll();
+        if (showNotice && (mergedRounds.length !== prevRounds || mergedPlayers.length !== prevPlayers)) {
+          showToast('房间数据已实时同步');
+        }
+      }
+
+      function applyRemoteEvent(ev) {
+        const s = state.currentSession;
+        if (!ev || !ev.type) return;
+        if (ev.type === 'SEAT_JOIN' && ev.player) {
+          s.players = mergePlayers(s.players, [ev.player], s.deletedPlayerIds);
+          s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+          saveLocal();
+          renderAll();
+          showToast(`${ev.player.name} 已入座`);
+        } else if (ev.type === 'ADD_ROUND' && ev.round) {
+          const delSet = new Set(s.deletedRoundIds || []);
+          if (!delSet.has(ev.round.id) && !s.rounds.some(r => r.id === ev.round.id)) {
+            s.rounds.push(ev.round);
+            s.rounds.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+            s.lastActivityAt = new Date(s.rounds[s.rounds.length - 1].timestamp).getTime();
+            s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+            saveLocal();
+            renderAll();
+            showToast('收到新记录，已同步');
+          }
+        } else if (ev.type === 'EDIT_ROUND' && ev.round) {
+          const idx = s.rounds.findIndex(r => r.id === ev.round.id);
+          if (idx !== -1) {
+            s.rounds[idx] = ev.round;
+            s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+            saveLocal();
+            renderAll();
+            showToast('本轮记录已更新');
+          }
+        } else if (ev.type === 'DELETE_ROUND' && ev.roundId) {
+          if (!s.deletedRoundIds) s.deletedRoundIds = [];
+          if (!s.deletedRoundIds.includes(ev.roundId)) s.deletedRoundIds.push(ev.roundId);
+          s.rounds = s.rounds.filter(r => r.id !== ev.roundId);
+          s.lastActivityAt = s.rounds.length ? new Date(s.rounds[s.rounds.length - 1].timestamp).getTime() : null;
+          s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+          saveLocal();
+          renderAll();
+          showToast('本轮记录已撤销');
+        } else if (ev.type === 'ARCHIVE' && ev.archive && ev.nextSession) {
+          if (!state.archives.some(a => a.id === ev.archive.id)) state.archives.unshift(ev.archive);
+          state.currentSession = {
+            ...ev.nextSession,
+            players: mergePlayers(s.players, ev.nextSession.players, ev.nextSession.deletedPlayerIds)
+          };
+          saveLocal();
+          renderAll();
+          showToast('已存档并开启新场次');
+        }
+      }
+
+      function updateSyncIndicator() {
+        const dot = document.getElementById('syncStatusDot');
+        const label = document.getElementById('syncStatusLabel');
+        const detail = document.getElementById('roomSyncDetail');
+        if (syncState === 'online') {
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-500 pulse-dot shrink-0';
+          label.textContent = '实时在线';
+          label.className = 'text-xs font-semibold text-emerald-600';
+          if (detail) { detail.textContent = '加密通道已连接，全房实时同步'; detail.className = 'text-xs text-emerald-600 font-semibold'; }
+        } else if (syncState === 'connecting') {
+          dot.className = 'w-2 h-2 rounded-full bg-amber-400 pulse-dot shrink-0';
+          label.textContent = '连接中';
+          label.className = 'text-xs font-semibold text-amber-600';
+          if (detail) { detail.textContent = '正在连接实时通道...'; detail.className = 'text-xs text-amber-600 font-semibold'; }
+        } else {
+          dot.className = 'w-2 h-2 rounded-full bg-slate-300 shrink-0';
+          label.textContent = '离线';
+          label.className = 'text-xs font-semibold text-slate-400';
+          if (detail) { detail.textContent = '当前离线，数据暂存本地'; detail.className = 'text-xs text-slate-500 font-semibold'; }
+        }
+      }
+
+      function connectRealtimeRoom(roomCode, roomPin) {
+        clearTimeout(connectFallbackTimer);
+        if (mqttClient) {
+          try { mqttClient.end(true); } catch (e) {}
+          mqttClient = null;
+        }
+        syncUrlBar(roomCode, roomPin);
+        if (typeof window.mqtt === 'undefined') {
+          syncState = 'offline';
+          updateSyncIndicator();
+          return;
+        }
+
+        syncState = 'connecting';
+        updateSyncIndicator();
+
+        const tk = roomTopicKey(roomCode, roomPin);
+        const brokerUrl = BROKERS[brokerIdx % BROKERS.length];
+        const topicState = `${TOPIC_PREFIX}${tk}/state`;
+        const topicEvent = `${TOPIC_PREFIX}${tk}/event`;
+
+        try {
+          const client = window.mqtt.connect(brokerUrl, {
+            clientId: CLIENT_ID + '_' + Math.random().toString(36).slice(2, 5),
+            clean: true,
+            connectTimeout: 6000,
+            reconnectPeriod: 3500,
+            keepalive: 25
+          });
+          mqttClient = client;
+
+          connectFallbackTimer = setTimeout(() => {
+            if (mqttClient === client && !client.connected) {
+              brokerIdx = (brokerIdx + 1) % BROKERS.length;
+              connectRealtimeRoom(roomCode, roomPin);
+            }
+          }, 6500);
+
+          client.on('connect', () => {
+            if (mqttClient !== client) return;
+            clearTimeout(connectFallbackTimer);
+            syncState = 'online';
+            updateSyncIndicator();
+            client.subscribe([topicState, topicEvent], { qos: 0 }, () => {
+              try {
+                client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: Date.now() } }), { qos: 0, retain: false });
+              } catch (e) {}
+              if (state.currentSession.players.length > 0 || state.currentSession.rounds.length > 0 || state.currentSession.updatedAt > 0) {
+                publishRoomSnapshot();
+              }
+            });
+          });
+
+          client.on('message', (topic, payload) => {
+            if (mqttClient !== client) return;
+            try {
+              const msg = JSON.parse(payload.toString());
+              if (!msg || msg.sender === CLIENT_ID) return;
+              if (topic === topicState && msg.session) {
+                applyRemoteSession(msg.session, true);
+              } else if (topic === topicEvent && msg.event) {
+                if (msg.event.type === 'SYNC_REQ') {
+                  if (state.currentSession.players.length > 0 || state.currentSession.rounds.length > 0 || state.currentSession.updatedAt > 0) {
+                    publishRoomSnapshot();
+                  }
+                } else {
+                  applyRemoteEvent(msg.event);
+                }
+              }
+            } catch (e) {}
+          });
+
+          client.on('offline', () => {
+            if (mqttClient !== client) return;
+            syncState = 'offline';
+            updateSyncIndicator();
+          });
+          client.on('error', () => {});
+        } catch (e) {
+          syncState = 'offline';
+          updateSyncIndicator();
+        }
+      }
+
+      function publishRoomSnapshot() {
+        saveLocal();
+        if (!mqttClient || !mqttClient.connected) return;
+        const tk = roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
+        try {
+          const payload = {
+            ...state.currentSession,
+            lastArchive: state.archives[0] || null
+          };
+          mqttClient.publish(`${TOPIC_PREFIX}${tk}/state`, JSON.stringify({ sender: CLIENT_ID, session: payload }), { qos: 0, retain: true });
+        } catch (e) {}
+      }
+
+      function publishRoomEvent(eventObj) {
+        state.currentSession.updatedAt = Date.now();
+        saveLocal();
+        if (!mqttClient || !mqttClient.connected) return;
+        const tk = roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
+        try {
+          mqttClient.publish(`${TOPIC_PREFIX}${tk}/event`, JSON.stringify({ sender: CLIENT_ID, event: eventObj }), { qos: 0, retain: false });
+          const payload = { ...state.currentSession, lastArchive: state.archives[0] || null };
+          mqttClient.publish(`${TOPIC_PREFIX}${tk}/state`, JSON.stringify({ sender: CLIENT_ID, session: payload }), { qos: 0, retain: true });
+        } catch (e) {}
+      }
+
+      // ================= 30s EDIT WINDOW & 1h AUTO-ARCHIVE =================
+      function getLatestRound() {
+        const r = state.currentSession.rounds || [];
+        return r.length ? r[r.length - 1] : null;
+      }
+      function getRoundRemainingMs(round) {
+        if (!round) return 0;
+        const latest = getLatestRound();
+        if (!latest || latest.id !== round.id) return 0;
+        const ts = new Date(round.timestamp).getTime();
+        if (!Number.isFinite(ts)) return 0;
+        return Math.max(0, EDIT_WINDOW_MS - (Date.now() - ts));
+      }
+      function isRoundEditable(roundId) {
+        const latest = getLatestRound();
+        return !!(latest && latest.id === roundId && getRoundRemainingMs(latest) > 0);
+      }
+
+      function checkAutoArchive() {
+        const s = state.currentSession;
+        if (!s.rounds || s.rounds.length === 0) return false;
+        const lastRound = s.rounds[s.rounds.length - 1];
+        const lastTs = s.lastActivityAt || new Date(lastRound.timestamp).getTime();
+        if (!Number.isFinite(lastTs)) return false;
+
+        if (Date.now() - lastTs >= AUTO_ARCHIVE_MS) {
+          const snap = JSON.parse(JSON.stringify(s));
+          snap.id = uid('arch');
+          snap.archivedAt = new Date().toISOString();
+          snap.autoArchived = true;
+          state.archives.unshift(snap);
+
+          // Keep seats & seat names archived for next session in the same room!
+          const nextSess = {
+            id: uid('sess'),
+            sessionEpoch: (Number(s.sessionEpoch) || 0) + 1,
+            roomCode: s.roomCode,
+            roomPin: s.roomPin,
+            seatsLocked: s.seatsLocked,
+            title: todayTitle(),
+            createdAt: new Date().toISOString(),
+            updatedAt: Date.now(),
+            lastActivityAt: null,
+            players: s.players.map(p => ({ ...p })),
+            deletedPlayerIds: s.deletedPlayerIds || [],
+            feeConfig: { ...s.feeConfig },
+            rounds: [],
+            deletedRoundIds: []
+          };
+          state.currentSession = nextSess;
+          publishRoomEvent({ type: 'ARCHIVE', archive: snap, nextSession: nextSess, ts: Date.now() });
+          renderAll();
+          showToast('已超过 1 小时无新记录，已自动存档');
+          return true;
+        }
+        return false;
+      }
+
+      // ================= MATH HELPERS =================
+      function cleanNum(n) { return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0; }
+      function roundByRule(val, rule) {
+        if (!Number.isFinite(val)) return 0;
+        if (rule === 'ceil') return Math.ceil(val - 1e-9);
+        if (rule === 'floor') return Math.floor(val + 1e-9);
+        if (rule === 'decimal1') return Math.round(val * 10) / 10;
+        return Math.round(val);
+      }
+      function fmtNum(n) {
+        const v = cleanNum(n);
+        return (Object.is(v, -0) || v === 0) ? '0' : String(v);
+      }
+      function fmtSigned(n) {
+        const v = cleanNum(n);
+        if (v > 0) return `+${fmtNum(v)}`;
+        if (v < 0) return fmtNum(v);
+        return '0';
+      }
+      function escapeHtml(s) {
+        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      }
+
+      function showToast(msg, type = 'info') {
+        const box = document.getElementById('toastContainer');
+        const el = document.createElement('div');
+        const cls = type === 'error' ? 'bg-rose-600' : type === 'success' ? 'bg-emerald-600' : 'bg-slate-900';
+        el.className = `${cls} text-white px-4 py-2 rounded-full text-xs font-semibold shadow-lg fade-in`;
+        el.textContent = msg;
+        box.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.2s';
+          setTimeout(() => el.remove(), 220);
+        }, 2000);
+      }
+
+      function copyText(text, okMsg = '已复制') {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast(okMsg, 'success')).catch(() => fallbackCopy(text, okMsg));
+        } else {
+          fallbackCopy(text, okMsg);
+        }
+      }
+      function fallbackCopy(text, okMsg) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); showToast(okMsg, 'success'); } catch (e) { showToast('复制失败', 'error'); }
+        ta.remove();
+      }
+
+      function getSessionTotalFee(session, excludeRoundId = null) {
+        return cleanNum((session.rounds || []).reduce((s, r) => (r.id === excludeRoundId ? s : s + (Number(r.totalFee) || 0)), 0));
+      }
+
+      function calculateRoundOutcome(session, rawScores, excludeRoundId = null) {
+        const cfg = session.feeConfig;
+        const players = session.players;
+        const alreadyFee = getSessionTotalFee(session, excludeRoundId);
+
+        let cap = Infinity;
+        const sessCap = Number(cfg.sessionCap) || 0;
+        const rndCap = Number(cfg.roundCap) || 0;
+        if (sessCap > 0) cap = Math.min(cap, Math.max(0, cleanNum(sessCap - alreadyFee)));
+        if (rndCap > 0) cap = Math.min(cap, rndCap);
+
+        let maxPos = 0;
+        players.forEach(p => {
+          const v = cleanNum(Number(rawScores[p.id]) || 0);
+          if (v > maxPos) maxPos = v;
+        });
+
+        const rate = (Number(cfg.rate) || 0) / 100;
+        const fees = {};
+        let uncappedTotal = 0;
+
+        players.forEach(p => {
+          const raw = cleanNum(Number(rawScores[p.id]) || 0);
+          let base = 0;
+          if (cfg.enabled && rate > 0 && !p.feeExempt && raw !== 0) {
+            if (cfg.mode === 'scorers_only') base = raw > 0 ? raw : 0;
+            else if (cfg.mode === 'payers_only') base = raw < 0 ? Math.abs(raw) : 0;
+            else if (cfg.mode === 'all_members') base = Math.abs(raw);
+            else if (cfg.mode === 'top_scorer') base = (raw > 0 && raw === maxPos) ? raw : 0;
+          }
+          const f = base > 0 ? Math.max(0, cleanNum(roundByRule(base * rate, cfg.rounding))) : 0;
+          fees[p.id] = f;
+          uncappedTotal = cleanNum(uncappedTotal + f);
+        });
+
+        let finalTotal = uncappedTotal;
+        let hitCap = false;
+        if (uncappedTotal > cap) {
+          hitCap = true;
+          if (cap <= 0) {
+            players.forEach(p => { fees[p.id] = 0; });
+            finalTotal = 0;
+          } else {
+            const scale = cap / uncappedTotal;
+            let alloc = 0;
+            const contributors = players.filter(p => fees[p.id] > 0);
+            contributors.forEach((p, i) => {
+              if (i === contributors.length - 1) {
+                fees[p.id] = Math.max(0, cleanNum(cap - alloc));
+              } else {
+                const sc = Math.min(roundByRule(fees[p.id] * scale, cfg.rounding), Math.max(0, cleanNum(cap - alloc)));
+                fees[p.id] = Math.max(0, cleanNum(sc));
+                alloc = cleanNum(alloc + fees[p.id]);
+              }
+            });
+            finalTotal = cleanNum(Object.values(fees).reduce((a, b) => a + b, 0));
+          }
+        }
+
+        const entries = {};
+        players.forEach(p => {
+          const raw = cleanNum(Number(rawScores[p.id]) || 0);
+          const fee = cleanNum(fees[p.id] || 0);
+          entries[p.id] = { raw, fee, net: cleanNum(raw - fee) };
+        });
+
+        return { entries, totalFee: finalTotal, hitCap };
+      }
+
+      function computeSessionStats(session) {
+        const map = {};
+        (session.players || []).forEach(p => {
+          map[p.id] = { id: p.id, name: p.name, color: p.color, feeExempt: !!p.feeExempt, rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
+        });
+        (session.rounds || []).forEach(r => {
+          Object.keys(r.entries || {}).forEach(pid => {
+            const e = r.entries[pid];
+            if (!map[pid]) {
+              map[pid] = { id: pid, name: (r.playerNames && r.playerNames[pid]) || '成员', color: '#64748b', feeExempt: false, rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
+            }
+            map[pid].rawTotal = cleanNum(map[pid].rawTotal + (e.raw || 0));
+            map[pid].feeTotal = cleanNum(map[pid].feeTotal + (e.fee || 0));
+            map[pid].netTotal = cleanNum(map[pid].netTotal + (e.net || 0));
+            if (e.net > 0) map[pid].plusCnt++;
+            else if (e.net < 0) map[pid].minusCnt++;
+          });
+        });
+        return Object.values(map);
+      }
+
+      function computeAllTimeStats() {
+        const sessions = [...state.archives, state.currentSession].filter(s => s.rounds && s.rounds.length > 0);
+        const byName = {};
+        sessions.forEach(sess => {
+          computeSessionStats(sess).forEach((st, idx) => {
+            if (!byName[st.name]) {
+              byName[st.name] = { name: st.name, color: st.color || COLORS[idx % COLORS.length], rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
+            }
+            byName[st.name].rawTotal = cleanNum(byName[st.name].rawTotal + st.rawTotal);
+            byName[st.name].feeTotal = cleanNum(byName[st.name].feeTotal + st.feeTotal);
+            byName[st.name].netTotal = cleanNum(byName[st.name].netTotal + st.netTotal);
+            byName[st.name].plusCnt += st.plusCnt;
+            byName[st.name].minusCnt += st.minusCnt;
+          });
+        });
+        return Object.values(byName).sort((a, b) => b.netTotal - a.netTotal);
+      }
+
+      function buildTextReport(session) {
+        const stats = computeSessionStats(session).sort((a, b) => b.netTotal - a.netTotal);
+        const totalFee = getSessionTotalFee(session);
+        const lines = [`【计分侠 · ${session.title}】#${session.roomCode || '8842'}（共${(session.rounds || []).length}轮）`];
+        if (session.feeConfig && session.feeConfig.enabled) {
+          lines.push(`公费：${MODE_LABELS[session.feeConfig.mode]} ${session.feeConfig.rate}%｜累计公费 ${fmtNum(totalFee)}`);
+        }
+        lines.push('----------------');
+        stats.forEach((st, i) => {
+          lines.push(`${i + 1}. ${st.name}：${fmtSigned(st.netTotal)}${st.feeTotal > 0 ? `（公费 ${fmtNum(st.feeTotal)}）` : ''}`);
+        });
+        return lines.join('\n');
+      }
+
+      function buildShareRoomUrl() {
+        const s = state.currentSession;
+        const base = window.location.href.split('?')[0].split('#')[0];
+        const params = new URLSearchParams();
+        params.set('room', s.roomCode || '8842');
+        if (s.roomPin) params.set('k', s.roomPin);
+        const q = params.toString();
+        return `${base}?${q}#${q}`;
+      }
+
+      // ================= RENDERING =================
+      function renderAll() {
+        updateSyncIndicator();
+        renderSummary();
+        renderRoomView();
+        renderAllRounds();
+        if (activeTab === 'stats') renderStatsTab();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function renderSummary() {
+        const s = state.currentSession;
+        const cfg = s.feeConfig;
+        const totalFee = getSessionTotalFee(s);
+        const cap = Number(cfg.sessionCap) || 0;
+
+        document.getElementById('roomCodeLabel').textContent = `#${s.roomCode || '8842'}`;
+        document.getElementById('roomPinIcon').classList.toggle('hidden', !s.roomPin);
+        document.getElementById('heroTotalFee').textContent = fmtNum(totalFee);
+        document.getElementById('heroRoundCount').textContent = s.rounds.length;
+
+        const rateBadge = document.getElementById('feeRateBadge');
+        const capText = document.getElementById('heroCapText');
+        const progWrap = document.getElementById('heroProgressWrap');
+        const progBar = document.getElementById('heroProgressBar');
+
+        if (!cfg.enabled) {
+          rateBadge.textContent = '已关';
+          capText.textContent = '';
+          progWrap.classList.add('hidden');
+        } else {
+          rateBadge.textContent = `${cfg.rate}%`;
+          if (cap > 0) {
+            capText.textContent = `/ ${fmtNum(cap)}`;
+            progWrap.classList.remove('hidden');
+            progBar.style.width = `${Math.min(100, Math.round((totalFee / cap) * 100))}%`;
+          } else {
+            capText.textContent = '不封顶';
+            progWrap.classList.add('hidden');
+          }
+        }
+
+        const myPlayer = s.players.find(p => p.id === mySeatId);
+        document.getElementById('roleStatusLabel').textContent = myPlayer ? `我的座位：${myPlayer.name}` : '当前围观中';
+        document.getElementById('seatCountLabel').textContent = s.players.length;
+        document.getElementById('seatLockBadge').classList.toggle('hidden', !s.seatsLocked);
+        document.getElementById('toggleSeatLockBtn').textContent = s.seatsLocked ? '解锁座位' : '锁定座位';
+        document.getElementById('takeSeatBtn').textContent = myPlayer ? '换座/改名' : '我要入座';
+        document.getElementById('takeSeatBtn').classList.toggle('hidden', !!s.seatsLocked && !myPlayer);
+      }
+
+      function renderLastReportBanner() {
+        const card = document.getElementById('lastReportCard');
+        const s = state.currentSession;
+        if (s.rounds.length > 0 || state.archives.length === 0) {
+          card.classList.add('hidden');
+          return;
+        }
+        const lastArch = state.archives[0];
+        const stats = computeSessionStats(lastArch).sort((a, b) => b.netTotal - a.netTotal);
+        const totalFee = getSessionTotalFee(lastArch);
+        const dt = new Date(lastArch.archivedAt || lastArch.createdAt).toLocaleString('zh-CN', {
+          month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+
+        card.classList.remove('hidden');
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold shrink-0">上场战报</span>
+              <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(lastArch.title)}</span>
+            </div>
+            <span class="text-[11px] text-slate-400 shrink-0 tabular-nums">${dt}</span>
+          </div>
+          <div class="flex gap-2 overflow-x-auto h-scroll">
+            ${stats.map(st => `
+              <div class="shrink-0 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-100 text-center min-w-[74px]">
+                <div class="text-[11px] font-semibold text-slate-600 truncate">${escapeHtml(st.name)}</div>
+                <div class="text-sm font-extrabold tabular-nums ${st.netTotal > 0 ? 'text-emerald-600' : st.netTotal < 0 ? 'text-rose-600' : 'text-slate-600'}">${fmtSigned(st.netTotal)}</div>
+              </div>
+            `).join('')}
+          </div>
+          <div class="flex items-center justify-between text-[11px] text-slate-500">
+            <span class="tabular-nums">共 ${(lastArch.rounds || []).length} 轮 · 公费 ${fmtNum(totalFee)}</span>
+            <div class="flex items-center gap-3">
+              <button type="button" data-copy-last-report="1" class="text-slate-900 font-bold">复制</button>
+              <button type="button" data-view-archive="${lastArch.id}" class="text-slate-600 font-semibold">详情</button>
+            </div>
+          </div>
+        `;
+      }
+
+      // HORIZONTAL Scoreboard Cards
+      function renderRoomView() {
+        const s = state.currentSession;
+        const stats = computeSessionStats(s);
+        const statsById = {};
+        stats.forEach(st => { statsById[st.id] = st; });
+
+        renderLastReportBanner();
+
+        const wrap = document.getElementById('playerHorizontalWrap');
+        if (s.players.length === 0) {
+          wrap.innerHTML = `
+            <div class="card rounded-xl py-7 px-4 text-center space-y-2.5">
+              <p class="text-sm font-bold text-slate-700">当前房间还没有人入座</p>
+              <p class="text-xs text-slate-400">大家点击「我要入座」填写昵称即可上桌；不入座也可围观</p>
+              ${!s.seatsLocked ? `<button type="button" data-open-seat="1" class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold">我要入座</button>` : ''}
+            </div>
+          `;
+        } else {
+          // 1-4 seats -> balanced horizontal grid; 5+ -> compact horizontal scroll row
+          const useGrid = s.players.length <= 4;
+          const gridCls = s.players.length === 1
+            ? 'grid grid-cols-1 gap-2'
+            : s.players.length === 2
+              ? 'grid grid-cols-2 gap-2'
+              : s.players.length === 3
+                ? 'grid grid-cols-3 gap-2'
+                : 'grid grid-cols-4 gap-1.5';
+          const containerCls = useGrid ? gridCls : 'flex gap-2 overflow-x-auto h-scroll pb-0.5';
+
+          wrap.innerHTML = `<div class="${containerCls}">
+            ${s.players.map(p => {
+              const st = statsById[p.id] || { netTotal: 0, feeTotal: 0 };
+              const isMe = p.id === mySeatId;
+              const initial = p.name.trim().slice(0, 1) || '?';
+              const scoreCls = st.netTotal > 0 ? 'text-emerald-600' : st.netTotal < 0 ? 'text-rose-600' : 'text-slate-900';
+              const minW = useGrid ? 'min-w-0' : 'min-w-[100px] shrink-0';
+
+              return `
+                <button type="button" data-card-player="${p.id}" class="${minW} relative card rounded-xl px-2 py-3 flex flex-col items-center text-center transition-all active:scale-[0.97] ${isMe ? 'ring-2 ring-slate-900 bg-slate-50/70' : 'hover:border-slate-300'}">
+                  ${p.feeExempt ? '<span class="absolute top-1.5 right-1.5 px-1 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-bold">豁</span>' : ''}
+                  <div class="w-9 h-9 rounded-full text-white font-bold text-sm flex items-center justify-center mb-1" style="background:${p.color}">${escapeHtml(initial)}</div>
+                  <div class="text-xs font-bold text-slate-800 truncate w-full">${escapeHtml(p.name)}</div>
+                  <div class="text-xl font-extrabold tabular-nums tracking-tight mt-0.5 ${scoreCls}">${fmtSigned(st.netTotal)}</div>
+                  <div class="text-[10px] font-semibold mt-0.5 ${isMe ? 'text-slate-700' : 'text-slate-400'}">
+                    ${isMe ? '我' : (mySeatId ? '点付分' : '围观')}
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>`;
+        }
+
+        const feedEl = document.getElementById('recentFeedList');
+        if (s.rounds.length === 0) {
+          feedEl.innerHTML = `<div class="card rounded-xl py-5 px-4 text-center text-xs text-slate-400">暂无记录，入座后点对方卡片或「整轮记分」开始</div>`;
+        } else {
+          const recent = [...s.rounds].reverse().slice(0, 6);
+          feedEl.innerHTML = recent.map((r, idx) => renderRoundRowHtml(r, s.rounds.length - idx)).join('');
+        }
+      }
+
+      function renderRoundRowHtml(r, num) {
+        const scorers = [], payers = [];
+        Object.keys(r.entries || {}).forEach(pid => {
+          const e = r.entries[pid];
+          const name = (r.playerNames && r.playerNames[pid]) || '成员';
+          if (e.raw > 0) scorers.push({ name, ...e });
+          else if (e.raw < 0) payers.push({ name, ...e });
+        });
+        const payerText = payers.map(l => `${escapeHtml(l.name)} <strong class="text-rose-600">${fmtSigned(l.net)}</strong>`).join('、');
+        const scorerText = scorers.map(w => `${escapeHtml(w.name)} <strong class="text-emerald-600">${fmtSigned(w.net)}</strong>`).join('、');
+        const timeStr = new Date(r.timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+
+        const remMs = getRoundRemainingMs(r);
+        const remSec = Math.ceil(remMs / 1000);
+        const canEdit = remMs > 0;
+
+        const rightActions = canEdit
+          ? `
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-edit-round="${r.id}" class="px-2 py-0.5 rounded bg-slate-900 text-white text-[11px] font-bold tabular-nums">
+                修改 <span data-countdown-sec="${r.id}">${remSec}</span>s
+              </button>
+              <button type="button" data-undo-round="${r.id}" class="px-2 py-0.5 rounded bg-rose-50 text-rose-600 text-[11px] font-bold">
+                撤销
+              </button>
+            </div>
+          `
+          : `<span class="inline-flex items-center gap-0.5 text-slate-400 text-[11px] shrink-0"><i data-lucide="lock" class="w-3 h-3"></i>锁定</span>`;
+
+        return `
+          <div class="card rounded-xl px-3.5 py-2.5 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 tabular-nums min-w-0">
+                <span class="text-slate-700 font-bold">第${num}轮</span>
+                <span>${timeStr}</span>
+                ${r.totalFee > 0 ? `<span class="text-amber-700">公费 ${fmtNum(r.totalFee)}</span>` : ''}
+                ${r.note ? `<span class="text-slate-500 truncate">· ${escapeHtml(r.note)}</span>` : ''}
+              </div>
+              ${rightActions}
+            </div>
+            <div class="text-sm text-slate-800 leading-snug tabular-nums">
+              ${payerText || '-'} <span class="text-slate-300 mx-0.5">→</span> ${scorerText || '-'}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderAllRounds() {
+        const s = state.currentSession;
+        const container = document.getElementById('allRoundsList');
+        if (s.rounds.length === 0) {
+          container.innerHTML = `<div class="card rounded-xl py-10 text-center text-xs text-slate-400">暂无记录</div>`;
+          return;
+        }
+        container.innerHTML = [...s.rounds].reverse().map((r, i) => renderRoundRowHtml(r, s.rounds.length - i)).join('');
+      }
+
+      function renderStatsTab() {
+        document.querySelectorAll('.stats-scope-btn').forEach(b => {
+          const act = b.dataset.statsScope === statsScope;
+          b.className = act ? 'stats-scope-btn px-3 py-1.5 rounded-md bg-white text-slate-900 shadow-xs' : 'stats-scope-btn px-3 py-1.5 rounded-md text-slate-600';
+        });
+
+        const s = state.currentSession;
+        const tbody = document.getElementById('statsTableBody');
+        const chartTitle = document.getElementById('chartTitle');
+        const chartMeta = document.getElementById('chartMeta');
+
+        if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+        const ctx = document.getElementById('statsChart').getContext('2d');
+
+        if (statsScope === 'current') {
+          const stats = computeSessionStats(s).sort((a, b) => b.netTotal - a.netTotal);
+          chartTitle.textContent = '本场积分走势';
+          chartMeta.textContent = `公费 ${fmtNum(getSessionTotalFee(s))}`;
+
+          tbody.innerHTML = stats.length ? stats.map(st => `
+            <tr>
+              <td class="py-2.5 px-3 font-bold text-slate-800"><span class="inline-block w-2 h-2 rounded-full mr-1.5" style="background:${st.color}"></span>${escapeHtml(st.name)}</td>
+              <td class="py-2.5 px-2.5 text-right font-extrabold ${st.netTotal > 0 ? 'text-emerald-600' : st.netTotal < 0 ? 'text-rose-600' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</td>
+              <td class="py-2.5 px-2.5 text-right font-semibold text-amber-700">${fmtNum(st.feeTotal)}</td>
+              <td class="py-2.5 px-3 text-right text-slate-500">${st.plusCnt}/${st.minusCnt}</td>
+            </tr>
+          `).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">暂无数据</td></tr>`;
+
+          const labels = ['开场', ...s.rounds.map((_, i) => `R${i + 1}`)];
+          const datasets = s.players.map(p => {
+            let run = 0;
+            const data = [0];
+            s.rounds.forEach(r => {
+              run = cleanNum(run + (r.entries && r.entries[p.id] ? r.entries[p.id].net : 0));
+              data.push(run);
+            });
+            return { label: p.name, data, borderColor: p.color, backgroundColor: p.color + '15', tension: 0.25, borderWidth: 2, pointRadius: 2.5 };
+          });
+
+          chartInstance = new Chart(ctx, {
+            type: 'line',
+            data: { labels, datasets },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { position: 'bottom', labels: { boxWidth: 8, font: { size: 11 } } } },
+              scales: { y: { grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+            }
+          });
+        } else {
+          const allStats = computeAllTimeStats();
+          const allSessions = [...state.archives, s].filter(x => x.rounds && x.rounds.length > 0);
+          const totalFeeAll = cleanNum(allSessions.reduce((a, x) => a + getSessionTotalFee(x), 0));
+          chartTitle.textContent = '历史累计积分';
+          chartMeta.textContent = `${allSessions.length} 场 · 公费 ${fmtNum(totalFeeAll)}`;
+
+          tbody.innerHTML = allStats.length ? allStats.map(st => `
+            <tr>
+              <td class="py-2.5 px-3 font-bold text-slate-800"><span class="inline-block w-2 h-2 rounded-full mr-1.5" style="background:${st.color}"></span>${escapeHtml(st.name)}</td>
+              <td class="py-2.5 px-2.5 text-right font-extrabold ${st.netTotal > 0 ? 'text-emerald-600' : st.netTotal < 0 ? 'text-rose-600' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</td>
+              <td class="py-2.5 px-2.5 text-right font-semibold text-amber-700">${fmtNum(st.feeTotal)}</td>
+              <td class="py-2.5 px-3 text-right text-slate-500">${st.plusCnt}/${st.minusCnt}</td>
+            </tr>
+          `).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">暂无历史数据</td></tr>`;
+
+          chartInstance = new Chart(ctx, {
+            type: 'bar',
+            data: {
+              labels: allStats.length ? allStats.map(x => x.name) : ['暂无'],
+              datasets: [{
+                label: '累计净分',
+                data: allStats.length ? allStats.map(x => x.netTotal) : [0],
+                backgroundColor: allStats.map(x => x.netTotal >= 0 ? '#059669' : '#dc2626'),
+                borderRadius: 6
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: { y: { grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+            }
+          });
+        }
+
+        document.getElementById('archivesCountText').textContent = state.archives.length;
+        const archBox = document.getElementById('archivesList');
+        if (state.archives.length === 0) {
+          archBox.innerHTML = `<div class="card rounded-xl py-6 text-center text-xs text-slate-400">暂无存档</div>`;
+        } else {
+          archBox.innerHTML = state.archives.map(a => {
+            const st = computeSessionStats(a).sort((x, y) => y.netTotal - x.netTotal);
+            const dt = new Date(a.archivedAt || a.createdAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+            return `
+              <div class="card rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(a.title)} <span class="font-medium text-slate-400">(${(a.rounds || []).length}轮)</span></div>
+                  <div class="text-[11px] text-slate-500 mt-0.5 tabular-nums">${dt} · 公费 ${fmtNum(getSessionTotalFee(a))} · 榜首 ${st[0] ? escapeHtml(st[0].name) : '-'}</div>
+                </div>
+                <button type="button" data-view-archive="${a.id}" class="px-3 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs font-semibold shrink-0">查看</button>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      // Live 1s countdown tick for 30s edit window
+      setInterval(() => {
+        const latest = getLatestRound();
+        if (!latest) return;
+        const nodes = document.querySelectorAll(`[data-countdown-sec="${latest.id}"]`);
+        if (!nodes.length) return;
+        const remMs = getRoundRemainingMs(latest);
+        if (remMs <= 0) {
+          renderRoomView();
+          renderAllRounds();
+          if (window.lucide) lucide.createIcons();
+        } else {
+          const sec = Math.ceil(remMs / 1000);
+          nodes.forEach(n => { n.textContent = String(sec); });
+        }
+      }, 1000);
+
+      setInterval(checkAutoArchive, 30 * 1000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          checkAutoArchive();
+          if (!mqttClient || !mqttClient.connected) {
+            connectRealtimeRoom(state.currentSession.roomCode, state.currentSession.roomPin);
+          }
+        }
+      });
+
+      // ================= MODALS =================
+      function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+      function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+      function askConfirm(title, msg, cb) {
+        document.getElementById('confirmTitle').textContent = title;
+        document.getElementById('confirmMsg').textContent = msg;
+        confirmCb = cb;
+        openModal('confirmModal');
+      }
+
+      // Take a seat ("我要入座")
+      function openSeatModal() {
+        const s = state.currentSession;
+        const myP = s.players.find(p => p.id === mySeatId);
+        document.getElementById('seatNameInput').value = myP ? myP.name : '';
+
+        const pickerWrap = document.getElementById('existingSeatsPicker');
+        const pickerList = document.getElementById('existingSeatsList');
+        if (s.players.length > 0) {
+          pickerWrap.classList.remove('hidden');
+          pickerList.innerHTML = s.players.map(p => `
+            <button type="button" data-claim-seat="${p.id}" class="px-2.5 py-1 rounded-lg text-xs font-semibold border ${p.id === mySeatId ? 'bg-slate-900 border-slate-900 text-white' : 'bg-slate-50 border-slate-200 text-slate-700'}">
+              ${escapeHtml(p.name)}
+            </button>
+          `).join('');
+        } else {
+          pickerWrap.classList.add('hidden');
+        }
+        openModal('seatModal');
+        setTimeout(() => document.getElementById('seatNameInput').focus(), 60);
+      }
+
+      function confirmTakeSeat() {
+        const s = state.currentSession;
+        const name = document.getElementById('seatNameInput').value.trim();
+        if (!name) { showToast('请输入你的昵称', 'error'); return; }
+
+        const myP = s.players.find(p => p.id === mySeatId);
+        if (myP) {
+          // Rename my current seat
+          myP.name = name;
+          myP.updatedAt = Date.now();
+          s.rounds.forEach(r => { if (r.playerNames && r.playerNames[myP.id]) r.playerNames[myP.id] = name; });
+          publishRoomEvent({ type: 'SEAT_JOIN', player: myP, ts: Date.now() });
+          showToast(`已更新昵称为「${name}」`, 'success');
+        } else {
+          if (s.seatsLocked) {
+            showToast('座位已锁定，暂无法新增入座', 'error');
+            return;
+          }
+          // Check if same name already exists — reclaim cleanly instead of duplicating
+          const sameName = s.players.find(p => p.name === name);
+          if (sameName) {
+            mySeatId = sameName.id;
+            saveMySeatId(s.roomCode, s.roomPin, mySeatId);
+            showToast(`已回到你的座位「${sameName.name}」`, 'success');
+          } else {
+            const np = {
+              id: uid('seat'),
+              name,
+              color: COLORS[s.players.length % COLORS.length],
+              feeExempt: false,
+              joinedAt: Date.now(),
+              updatedAt: Date.now()
+            };
+            s.players.push(np);
+            mySeatId = np.id;
+            saveMySeatId(s.roomCode, s.roomPin, mySeatId);
+            publishRoomEvent({ type: 'SEAT_JOIN', player: np, ts: Date.now() });
+            showToast(`「${name}」入座成功`, 'success');
+          }
+        }
+        closeModal('seatModal');
+        renderAll();
+      }
+
+      function openQuickPay(targetId) {
+        if (!mySeatId || !state.currentSession.players.some(p => p.id === mySeatId)) {
+          showToast('当前为围观状态，请先「我要入座」再记分');
+          openSeatModal();
+          return;
+        }
+        const s = state.currentSession;
+        const me = s.players.find(p => p.id === mySeatId);
+        const target = s.players.find(p => p.id === targetId);
+        if (!me || !target || me.id === target.id) return;
+        quickPayTargetId = targetId;
+        document.getElementById('quickPayTitle').textContent = `${me.name} → ${target.name}`;
+        document.getElementById('quickPayInput').value = '';
+        updateQuickPayPreview();
+        openModal('quickPayModal');
+        setTimeout(() => document.getElementById('quickPayInput').focus(), 60);
+      }
+
+      function updateQuickPayPreview() {
+        const s = state.currentSession;
+        const amt = Math.max(0, parseFloat(document.getElementById('quickPayInput').value) || 0);
+        const me = s.players.find(p => p.id === mySeatId);
+        const target = s.players.find(p => p.id === quickPayTargetId);
+        const box = document.getElementById('quickPayPreview');
+        if (!me || !target || amt <= 0) {
+          box.textContent = '输入分值后自动计算净得与公费';
+          return;
+        }
+        const raw = {};
+        s.players.forEach(p => { raw[p.id] = 0; });
+        raw[me.id] = -amt;
+        raw[target.id] = amt;
+        const out = calculateRoundOutcome(s, raw);
+        const myNet = out.entries[me.id].net;
+        const tgNet = out.entries[target.id].net;
+        const feeStr = out.totalFee > 0 ? `（公费 ${fmtNum(out.totalFee)}${out.hitCap ? ' · 已封顶' : ''}）` : '（无公费）';
+        box.innerHTML = `${escapeHtml(me.name)} <strong class="text-rose-600">${fmtSigned(myNet)}</strong> · ${escapeHtml(target.name)} <strong class="text-emerald-600">${fmtSigned(tgNet)}</strong> <span class="text-amber-700">${feeStr}</span>`;
+      }
+
+      function submitQuickPay() {
+        const s = state.currentSession;
+        const amt = Math.max(0, parseFloat(document.getElementById('quickPayInput').value) || 0);
+        if (amt <= 0) { showToast('请输入大于 0 的分值', 'error'); return; }
+        const raw = {};
+        const names = {};
+        s.players.forEach(p => { raw[p.id] = 0; names[p.id] = p.name; });
+        raw[mySeatId] = -amt;
+        raw[quickPayTargetId] = amt;
+        const out = calculateRoundOutcome(s, raw);
+        const roundObj = {
+          id: uid('rnd'),
+          timestamp: new Date().toISOString(),
+          note: '',
+          entries: out.entries,
+          playerNames: names,
+          totalFee: out.totalFee
+        };
+        s.rounds.push(roundObj);
+        s.lastActivityAt = Date.now();
+        publishRoomEvent({ type: 'ADD_ROUND', round: roundObj, ts: Date.now() });
+        closeModal('quickPayModal');
+        renderAll();
+        showToast('记录成功（30秒内可改）', 'success');
+      }
+
+      function openRoundSheet(editRound = null) {
+        const s = state.currentSession;
+        if (s.players.length < 2) {
+          showToast('至少需要 2 人入座才可整轮记分', 'error');
+          if (!mySeatId) openSeatModal();
+          return;
+        }
+        sheetPayerInputs = {};
+        if (editRound) {
+          if (!isRoundEditable(editRound.id)) { showToast('已超过 30 秒锁定', 'error'); return; }
+          editingRoundId = editRound.id;
+          document.getElementById('roundSheetTitle').textContent = '修改本轮（30秒内）';
+          document.getElementById('submitRoundSheetBtn').textContent = '保存修改';
+          document.getElementById('roundSheetNote').value = editRound.note || '';
+          let detected = s.players[0].id;
+          let maxRaw = -Infinity;
+          Object.keys(editRound.entries || {}).forEach(pid => {
+            const rv = Number(editRound.entries[pid].raw) || 0;
+            if (rv > maxRaw) { maxRaw = rv; detected = pid; }
+          });
+          sheetScorerId = detected;
+          s.players.forEach(p => {
+            if (p.id !== sheetScorerId) {
+              const rv = editRound.entries && editRound.entries[p.id] ? Number(editRound.entries[p.id].raw) : 0;
+              sheetPayerInputs[p.id] = rv < 0 ? String(Math.abs(rv)) : '';
+            }
+          });
+        } else {
+          editingRoundId = null;
+          if (!sheetScorerId || !s.players.some(p => p.id === sheetScorerId)) sheetScorerId = s.players[0].id;
+          document.getElementById('roundSheetTitle').textContent = '整轮记分';
+          document.getElementById('submitRoundSheetBtn').textContent = '确认记录本轮';
+          document.getElementById('roundSheetNote').value = '';
+        }
+        renderRoundSheetBody();
+        openModal('roundSheetModal');
+      }
+
+      function renderRoundSheetBody() {
+        const s = state.currentSession;
+        document.getElementById('scorerPickerGrid').innerHTML = s.players.map(p => {
+          const act = p.id === sheetScorerId;
+          return `
+            <button type="button" data-pick-scorer="${p.id}" class="px-3.5 py-1.5 rounded-lg text-xs font-bold border ${act ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-700'}">
+              ${escapeHtml(p.name)}
+            </button>
+          `;
+        }).join('');
+
+        const others = s.players.filter(p => p.id !== sheetScorerId);
+        document.getElementById('payerInputsList').innerHTML = others.map(p => {
+          const val = sheetPayerInputs[p.id] || '';
+          return `
+            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0" style="background:${p.color}">${escapeHtml(p.name.slice(0, 1))}</span>
+                <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(p.name)}</span>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <input type="number" min="0" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
+                  class="w-16 px-2 py-1.5 text-right text-sm font-extrabold text-rose-600 tabular-nums rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
+                <button type="button" data-payer-add="${p.id}" data-amt="15" class="min-h-[34px] px-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 tabular-nums">+15</button>
+                <button type="button" data-payer-add="${p.id}" data-amt="30" class="min-h-[34px] px-2 rounded-lg bg-slate-900 text-white text-xs font-bold tabular-nums">+30</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        updateRoundSheetSummary();
+      }
+
+      function getRoundSheetRawMap() {
+        const s = state.currentSession;
+        const raw = {};
+        let total = 0;
+        s.players.forEach(p => {
+          if (p.id !== sheetScorerId) {
+            const v = Math.max(0, cleanNum(parseFloat(sheetPayerInputs[p.id]) || 0));
+            raw[p.id] = v > 0 ? -v : 0;
+            total = cleanNum(total + v);
+          }
+        });
+        raw[sheetScorerId] = total;
+        return { raw, total };
+      }
+
+      function updateRoundSheetSummary() {
+        const s = state.currentSession;
+        const scorer = s.players.find(p => p.id === sheetScorerId);
+        const { raw, total } = getRoundSheetRawMap();
+        const out = calculateRoundOutcome(s, raw, editingRoundId);
+        const entry = out.entries[sheetScorerId] || { raw: 0, fee: 0, net: 0 };
+        document.getElementById('autoScorerSummary').innerHTML = `
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-bold text-slate-700">${escapeHtml(scorer ? scorer.name : '')} 自动净得</span>
+            <span class="text-xl font-extrabold text-emerald-600 tabular-nums">${fmtSigned(entry.net)}</span>
+          </div>
+          <div class="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+            <span>总分 +${fmtNum(total)}</span>
+            <span>公费 ${fmtNum(out.totalFee)}${out.hitCap ? '（已封顶）' : ''}</span>
+          </div>
+        `;
+      }
+
+      function submitRoundSheet() {
+        const s = state.currentSession;
+        const { raw, total } = getRoundSheetRawMap();
+        if (total <= 0) { showToast('请至少输入一位成员的分值', 'error'); return; }
+        const names = {};
+        s.players.forEach(p => { names[p.id] = p.name; });
+
+        if (editingRoundId) {
+          if (!isRoundEditable(editingRoundId)) {
+            closeModal('roundSheetModal');
+            showToast('已超过 30 秒锁定窗口', 'error');
+            renderAll();
+            return;
+          }
+          const idx = s.rounds.findIndex(r => r.id === editingRoundId);
+          if (idx !== -1) {
+            const out = calculateRoundOutcome(s, raw, editingRoundId);
+            const updatedRound = {
+              ...s.rounds[idx],
+              note: document.getElementById('roundSheetNote').value.trim(),
+              entries: out.entries,
+              playerNames: names,
+              totalFee: out.totalFee,
+              editedAt: Date.now()
+            };
+            s.rounds[idx] = updatedRound;
+            publishRoomEvent({ type: 'EDIT_ROUND', round: updatedRound, ts: Date.now() });
+            editingRoundId = null;
+            closeModal('roundSheetModal');
+            renderAll();
+            showToast('已保存修改', 'success');
+          }
+          return;
+        }
+
+        const out = calculateRoundOutcome(s, raw);
+        const roundObj = {
+          id: uid('rnd'),
+          timestamp: new Date().toISOString(),
+          note: document.getElementById('roundSheetNote').value.trim(),
+          entries: out.entries,
+          playerNames: names,
+          totalFee: out.totalFee
+        };
+        s.rounds.push(roundObj);
+        s.lastActivityAt = Date.now();
+        publishRoomEvent({ type: 'ADD_ROUND', round: roundObj, ts: Date.now() });
+        closeModal('roundSheetModal');
+        renderAll();
+        showToast(`已记录第 ${s.rounds.length} 轮（30秒内可改）`, 'success');
+      }
+
+      function openFeeModal() { renderFeeModalBody(); openModal('feeModal'); }
+      function renderFeeModalBody() {
+        const s = state.currentSession;
+        const cfg = s.feeConfig;
+        document.getElementById('feeEnabledToggle').checked = !!cfg.enabled;
+        document.getElementById('feeToggleText').textContent = cfg.enabled ? '已开启' : '已关闭';
+        const body = document.getElementById('feeModalBody');
+        body.classList.toggle('opacity-45', !cfg.enabled);
+        body.classList.toggle('pointer-events-none', !cfg.enabled);
+
+        document.querySelectorAll('.fee-mode-btn').forEach(btn => {
+          const act = btn.dataset.mode === cfg.mode;
+          btn.className = act
+            ? 'fee-mode-btn p-2.5 rounded-xl border-2 border-slate-900 bg-slate-50 text-slate-900 text-left text-xs'
+            : 'fee-mode-btn p-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 text-left text-xs';
+        });
+
+        document.getElementById('feeRateInput').value = cfg.rate;
+        document.getElementById('sessionCapInput').value = cfg.sessionCap > 0 ? cfg.sessionCap : '';
+        document.getElementById('roundCapInput').value = cfg.roundCap > 0 ? cfg.roundCap : '';
+        document.getElementById('feeRoundingSelect').value = cfg.rounding || 'round';
+
+        document.getElementById('exemptPlayersList').innerHTML = s.players.length ? s.players.map(p => `
+          <button type="button" data-exempt-player="${p.id}" class="px-3 py-1.5 rounded-lg text-xs font-semibold border ${p.feeExempt ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-600'}">
+            ${escapeHtml(p.name)} ${p.feeExempt ? '· 豁免' : ''}
+          </button>
+        `).join('') : '<span class="text-xs text-slate-400">暂无入座成员</span>';
+      }
+
+      function openReportModal() {
+        const s = state.currentSession;
+        const stats = computeSessionStats(s).sort((a, b) => b.netTotal - a.netTotal);
+        const totalFee = getSessionTotalFee(s);
+        document.getElementById('reportBody').innerHTML = `
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div class="text-[11px] font-semibold text-slate-500">已记轮次</div>
+              <div class="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">${s.rounds.length} 轮</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+              <div class="text-[11px] font-semibold text-slate-500">累计公费</div>
+              <div class="text-xl font-extrabold text-amber-700 tabular-nums mt-0.5">${fmtNum(totalFee)}</div>
+            </div>
+          </div>
+          <div class="rounded-xl border border-slate-200 divide-y divide-slate-100">
+            ${stats.length ? stats.map((st, i) => `
+              <div class="px-3.5 py-2.5 flex items-center justify-between text-sm">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-5 h-5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold flex items-center justify-center shrink-0">${i + 1}</span>
+                  <span class="font-bold text-slate-900 truncate">${escapeHtml(st.name)}</span>
+                  ${st.feeTotal > 0 ? `<span class="text-[11px] text-amber-700 shrink-0">(公费${fmtNum(st.feeTotal)})</span>` : ''}
+                </div>
+                <span class="font-extrabold text-base tabular-nums ${st.netTotal > 0 ? 'text-emerald-600' : st.netTotal < 0 ? 'text-rose-600' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</span>
+              </div>
+            `).join('') : '<div class="py-6 text-center text-xs text-slate-400">暂无记录</div>'}
+          </div>
+        `;
+        openModal('reportModal');
+      }
+
+      function openArchiveDetail(aid) {
+        const a = state.archives.find(x => x.id === aid);
+        if (!a) return;
+        viewingArchiveId = aid;
+        document.getElementById('archiveDetailTitle').textContent = a.title;
+        const stats = computeSessionStats(a).sort((x, y) => y.netTotal - x.netTotal);
+        document.getElementById('archiveDetailBody').innerHTML = `
+          <div class="flex flex-wrap gap-2 text-xs font-semibold">
+            <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">共 ${(a.rounds || []).length} 轮</span>
+            <span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800">公费 ${fmtNum(getSessionTotalFee(a))}</span>
+          </div>
+          <div class="rounded-xl border border-slate-200 divide-y divide-slate-100">
+            ${stats.map((st, i) => `
+              <div class="px-3.5 py-2.5 flex items-center justify-between text-sm tabular-nums">
+                <span class="font-bold text-slate-900">${i + 1}. ${escapeHtml(st.name)}</span>
+                <span class="font-extrabold ${st.netTotal > 0 ? 'text-emerald-600' : st.netTotal < 0 ? 'text-rose-600' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</span>
+              </div>
+            `).join('')}
+          </div>
+        `;
+        openModal('archiveDetailModal');
+      }
+
+      function switchToRoom(code, pin) {
+        state.currentSession = loadRoomLocal(code, pin);
+        mySeatId = loadMySeatId(code, pin);
+        saveLocal();
+        connectRealtimeRoom(code, pin);
+        checkAutoArchive();
+        renderAll();
+      }
+
+      // ================= EVENTS =================
+      function switchTab(tab) {
+        activeTab = tab;
+        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+        document.getElementById(`tab-${tab}`).classList.remove('hidden');
+        document.querySelectorAll('.bottom-tab').forEach(b => {
+          const act = b.dataset.tab === tab;
+          b.className = act
+            ? 'bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-900 font-bold transition-colors'
+            : 'bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-slate-700 font-medium transition-colors';
+        });
+        if (tab === 'stats') renderStatsTab();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      document.querySelectorAll('.bottom-tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+      document.getElementById('viewAllRoundsLink').addEventListener('click', () => switchTab('rounds'));
+      document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.closeModal)));
+      ['seatModal', 'quickPayModal', 'roundSheetModal', 'feeModal', 'roomModal', 'reportModal', 'archiveDetailModal', 'confirmModal'].forEach(mid => {
+        document.getElementById(mid).addEventListener('click', e => { if (e.target.id === mid) closeModal(mid); });
+      });
+      document.getElementById('confirmOkBtn').addEventListener('click', () => {
+        closeModal('confirmModal');
+        if (confirmCb) { const fn = confirmCb; confirmCb = null; fn(); }
+      });
+
+      // Seat actions
+      document.getElementById('takeSeatBtn').addEventListener('click', openSeatModal);
+      document.getElementById('confirmSeatBtn').addEventListener('click', confirmTakeSeat);
+      document.getElementById('existingSeatsList').addEventListener('click', e => {
+        const b = e.target.closest('[data-claim-seat]');
+        if (!b) return;
+        const pid = b.dataset.claimSeat;
+        const p = state.currentSession.players.find(x => x.id === pid);
+        if (p) {
+          mySeatId = p.id;
+          saveMySeatId(state.currentSession.roomCode, state.currentSession.roomPin, mySeatId);
+          closeModal('seatModal');
+          renderAll();
+          showToast(`已切换为「${p.name}」`);
+        }
+      });
+      document.getElementById('toggleSeatLockBtn').addEventListener('click', () => {
+        state.currentSession.seatsLocked = !state.currentSession.seatsLocked;
+        state.currentSession.updatedAt = Date.now();
+        publishRoomSnapshot();
+        renderSummary();
+        renderRoomView();
+        showToast(state.currentSession.seatsLocked ? '已锁定座位（其他人可围观）' : '已解锁座位');
+      });
+
+      document.getElementById('playerHorizontalWrap').addEventListener('click', e => {
+        if (e.target.closest('[data-open-seat]')) { openSeatModal(); return; }
+        const card = e.target.closest('[data-card-player]');
+        if (!card) return;
+        const pid = card.dataset.cardPlayer;
+        if (pid === mySeatId) {
+          openSeatModal();
+          return;
+        }
+        openQuickPay(pid);
+      });
+
+      document.getElementById('lastReportCard').addEventListener('click', e => {
+        if (e.target.closest('[data-copy-last-report]') && state.archives[0]) {
+          copyText(buildTextReport(state.archives[0]), '已复制上场战报');
+          return;
+        }
+        const v = e.target.closest('[data-view-archive]');
+        if (v) openArchiveDetail(v.dataset.viewArchive);
+      });
+
+      document.getElementById('quickPayInput').addEventListener('input', updateQuickPayPreview);
+      document.querySelectorAll('.quick-set-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          document.getElementById('quickPayInput').value = b.dataset.quickSet;
+          updateQuickPayPreview();
+        });
+      });
+      document.querySelectorAll('.quick-add-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          const inp = document.getElementById('quickPayInput');
+          inp.value = String(cleanNum((parseFloat(inp.value) || 0) + Number(b.dataset.quickAdd)));
+          updateQuickPayPreview();
+        });
+      });
+      document.getElementById('confirmQuickPayBtn').addEventListener('click', submitQuickPay);
+
+      document.getElementById('openRoundSheetBtn').addEventListener('click', () => openRoundSheet(null));
+      document.getElementById('scorerPickerGrid').addEventListener('click', e => {
+        const b = e.target.closest('[data-pick-scorer]');
+        if (!b) return;
+        sheetScorerId = b.dataset.pickScorer;
+        delete sheetPayerInputs[sheetScorerId];
+        renderRoundSheetBody();
+      });
+      document.getElementById('payerInputsList').addEventListener('input', e => {
+        const inp = e.target.closest('[data-payer-input]');
+        if (!inp) return;
+        sheetPayerInputs[inp.dataset.payerInput] = inp.value;
+        updateRoundSheetSummary();
+      });
+      document.getElementById('payerInputsList').addEventListener('click', e => {
+        const btn = e.target.closest('[data-payer-add]');
+        if (!btn) return;
+        const pid = btn.dataset.payerAdd;
+        const cur = parseFloat(sheetPayerInputs[pid]) || 0;
+        sheetPayerInputs[pid] = String(cleanNum(cur + Number(btn.dataset.amt)));
+        renderRoundSheetBody();
+      });
+      document.getElementById('submitRoundSheetBtn').addEventListener('click', submitRoundSheet);
+
+      function handleRoundActionClick(e) {
+        const editBtn = e.target.closest('[data-edit-round]');
+        if (editBtn) {
+          const rid = editBtn.dataset.editRound;
+          const r = state.currentSession.rounds.find(x => x.id === rid);
+          if (!r || !isRoundEditable(rid)) { showToast('超过 30 秒已锁定', 'error'); renderAll(); return; }
+          openRoundSheet(r);
+          return;
+        }
+        const undoBtn = e.target.closest('[data-undo-round]');
+        if (undoBtn) {
+          const rid = undoBtn.dataset.undoRound;
+          if (!isRoundEditable(rid)) { showToast('超过 30 秒已锁定', 'error'); renderAll(); return; }
+          askConfirm('撤销刚刚这轮？', '仅支持提交后 30 秒内撤销。', () => {
+            if (!isRoundEditable(rid)) { showToast('已超过 30 秒', 'error'); renderAll(); return; }
+            if (!state.currentSession.deletedRoundIds) state.currentSession.deletedRoundIds = [];
+            state.currentSession.deletedRoundIds.push(rid);
+            state.currentSession.rounds = state.currentSession.rounds.filter(r => r.id !== rid);
+            const rds = state.currentSession.rounds;
+            state.currentSession.lastActivityAt = rds.length ? new Date(rds[rds.length - 1].timestamp).getTime() : null;
+            publishRoomEvent({ type: 'DELETE_ROUND', roundId: rid, ts: Date.now() });
+            renderAll();
+            showToast('已撤销本轮');
+          });
+        }
+      }
+      document.getElementById('recentFeedList').addEventListener('click', handleRoundActionClick);
+      document.getElementById('allRoundsList').addEventListener('click', handleRoundActionClick);
+
+      // Fee modal
+      document.getElementById('openFeeModalBtn').addEventListener('click', openFeeModal);
+      document.getElementById('feeSummaryBarBtn').addEventListener('click', openFeeModal);
+      document.getElementById('feeEnabledToggle').addEventListener('change', e => {
+        state.currentSession.feeConfig.enabled = e.target.checked;
+        state.currentSession.updatedAt = Date.now();
+        publishRoomSnapshot(); renderFeeModalBody(); renderSummary();
+      });
+      document.getElementById('feeModeGroup').addEventListener('click', e => {
+        const b = e.target.closest('.fee-mode-btn');
+        if (!b) return;
+        state.currentSession.feeConfig.mode = b.dataset.mode;
+        state.currentSession.updatedAt = Date.now();
+        publishRoomSnapshot(); renderFeeModalBody(); renderSummary();
+      });
+      document.querySelectorAll('.quick-rate-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          state.currentSession.feeConfig.rate = Number(b.dataset.rate);
+          state.currentSession.updatedAt = Date.now();
+          publishRoomSnapshot(); renderFeeModalBody(); renderSummary();
+        });
+      });
+      document.getElementById('feeRateInput').addEventListener('input', e => {
+        state.currentSession.feeConfig.rate = Math.max(0, Math.min(100, parseFloat(e.target.value) || 0));
+        state.currentSession.updatedAt = Date.now();
+        publishRoomSnapshot(); renderSummary();
+      });
+      document.getElementById('sessionCapInput').addEventListener('input', e => {
+        state.currentSession.feeConfig.sessionCap = Math.max(0, parseFloat(e.target.value) || 0);
+        state.currentSession.updatedAt = Date.now();
+        publishRoomSnapshot(); renderSummary();
+      });
+      document.getElementById('roundCapInput').addEventListener('input', e => {
+        state.currentSession.feeConfig.roundCap = Math.max(0, parseFloat(e.target.value) || 0);
+        state.currentSession.updatedAt = Date.now();
+        publishRoomSnapshot();
+      });
+      document.getElementById('feeRoundingSelect').addEventListener('change', e => {
+        state.currentSession.feeConfig.rounding = e.target.value;
+        state.currentSession.updatedAt = Date.now();
+        publishRoomSnapshot();
+      });
+      document.getElementById('exemptPlayersList').addEventListener('click', e => {
+        const b = e.target.closest('[data-exempt-player]');
+        if (!b) return;
+        const p = state.currentSession.players.find(x => x.id === b.dataset.exemptPlayer);
+        if (p) {
+          p.feeExempt = !p.feeExempt;
+          p.updatedAt = Date.now();
+          state.currentSession.updatedAt = Date.now();
+          publishRoomSnapshot(); renderFeeModalBody(); renderRoomView();
+        }
+      });
+
+      // Share & Room
+      function copyRoomInvite() {
+        const s = state.currentSession;
+        const link = buildShareRoomUrl();
+        const pinHint = s.roomPin ? `（密码 ${s.roomPin}）` : '';
+        copyText(`来「计分侠」房间 #${s.roomCode} 实时记分 ${pinHint}\n${link}`, '邀请链接已复制');
+      }
+      document.getElementById('quickShareBtn').addEventListener('click', copyRoomInvite);
+      document.getElementById('copyRoomLinkBtn').addEventListener('click', copyRoomInvite);
+
+      document.getElementById('openRoomModalBtn').addEventListener('click', () => {
+        const s = state.currentSession;
+        document.getElementById('roomModalCode').textContent = s.roomCode || '8842';
+        document.getElementById('roomModalPinPill').textContent = s.roomPin ? `密码 ${s.roomPin}` : '无密码';
+        document.getElementById('roomPinEditInput').value = s.roomPin || '';
+        document.getElementById('lockSeatsToggle').checked = !!s.seatsLocked;
+        document.getElementById('roomTitleInput').value = s.title;
+        document.getElementById('joinRoomCodeInput').value = '';
+        document.getElementById('joinRoomPinInput').value = '';
+        updateSyncIndicator();
+        openModal('roomModal');
+      });
+
+      document.getElementById('saveRoomPinBtn').addEventListener('click', () => {
+        const newPin = document.getElementById('roomPinEditInput').value.trim();
+        state.currentSession.roomPin = newPin;
+        state.currentSession.updatedAt = Date.now();
+        saveLocal();
+        saveMySeatId(state.currentSession.roomCode, newPin, mySeatId);
+        connectRealtimeRoom(state.currentSession.roomCode, newPin);
+        setTimeout(() => publishRoomSnapshot(), 600);
+        document.getElementById('roomModalPinPill').textContent = newPin ? `密码 ${newPin}` : '无密码';
+        renderSummary();
+        showToast(newPin ? `密码已更新为 ${newPin}` : '已取消密码', 'success');
+      });
+
+      document.getElementById('lockSeatsToggle').addEventListener('change', e => {
+        state.currentSession.seatsLocked = e.target.checked;
+        state.currentSession.updatedAt = Date.now();
+        publishRoomSnapshot();
+        renderSummary();
+        renderRoomView();
+        showToast(e.target.checked ? '已锁定座位' : '已解锁座位');
+      });
+
+      document.getElementById('createNewRoomBtn').addEventListener('click', () => {
+        const newCode = randDigits(4);
+        const newPin = randDigits(4);
+        state.currentSession = defaultSession(newCode, newPin);
+        mySeatId = null;
+        saveLocal();
+        connectRealtimeRoom(newCode, newPin);
+        renderAll();
+        closeModal('roomModal');
+        showToast(`已创建空房间 #${newCode}（密码 ${newPin}）`, 'success');
+      });
+
+      document.getElementById('confirmJoinRoomBtn').addEventListener('click', () => {
+        const code = document.getElementById('joinRoomCodeInput').value.trim();
+        const pin = document.getElementById('joinRoomPinInput').value.trim();
+        if (!code) { showToast('请输入房间号', 'error'); return; }
+        switchToRoom(code, pin);
+        closeModal('roomModal');
+        showToast(`已进入房间 #${code}`, 'success');
+      });
+
+      document.getElementById('saveRoomTitleBtn').addEventListener('click', () => {
+        const v = document.getElementById('roomTitleInput').value.trim();
+        if (!v) return;
+        state.currentSession.title = v;
+        state.currentSession.updatedAt = Date.now();
+        publishRoomSnapshot();
+        closeModal('roomModal');
+        showToast('已更新名称', 'success');
+      });
+
+      // Report & Archive
+      document.getElementById('openReportModalBtn').addEventListener('click', openReportModal);
+      document.getElementById('copyReportBtn').addEventListener('click', () => copyText(buildTextReport(state.currentSession), '战报已复制'));
+      document.getElementById('copyArchiveBtn').addEventListener('click', () => {
+        const a = state.archives.find(x => x.id === viewingArchiveId);
+        if (a) copyText(buildTextReport(a), '存档战报已复制');
+      });
+
+      document.getElementById('archiveSessionBtn').addEventListener('click', () => {
+        const s = state.currentSession;
+        if (!s.rounds.length) { showToast('当前还没有记录', 'error'); return; }
+        askConfirm('存档并开启新场？', `保存「${s.title}」并保留当前座位信息开启新一轮。`, () => {
+          const snap = JSON.parse(JSON.stringify(s));
+          snap.id = uid('arch');
+          snap.archivedAt = new Date().toISOString();
+          snap.autoArchived = false;
+          state.archives.unshift(snap);
+
+          const nextSess = {
+            id: uid('sess'),
+            sessionEpoch: (Number(s.sessionEpoch) || 0) + 1,
+            roomCode: s.roomCode,
+            roomPin: s.roomPin,
+            seatsLocked: s.seatsLocked,
+            title: todayTitle(),
+            createdAt: new Date().toISOString(),
+            updatedAt: Date.now(),
+            lastActivityAt: null,
+            players: s.players.map(p => ({ ...p })),
+            deletedPlayerIds: s.deletedPlayerIds || [],
+            feeConfig: { ...s.feeConfig },
+            rounds: [],
+            deletedRoundIds: []
+          };
+          state.currentSession = nextSess;
+          publishRoomEvent({ type: 'ARCHIVE', archive: snap, nextSession: nextSess, ts: Date.now() });
+          renderAll();
+          showToast('已存档，座位信息已保留', 'success');
+        });
+      });
+
+      document.querySelectorAll('.stats-scope-btn').forEach(b => {
+        b.addEventListener('click', () => { statsScope = b.dataset.statsScope; renderStatsTab(); });
+      });
+
+      document.getElementById('archivesList').addEventListener('click', e => {
+        const v = e.target.closest('[data-view-archive]');
+        if (v) openArchiveDetail(v.dataset.viewArchive);
+      });
+
+      // Exports
+      document.getElementById('exportCsvBtn').addEventListener('click', () => {
+        const s = state.currentSession;
+        if (!s.rounds.length) { showToast('暂无记录可导出', 'error'); return; }
+        const cols = ['轮次', '时间', '备注', '公费', ...s.players.map(p => p.name)];
+        const lines = [cols.join(',')];
+        s.rounds.forEach((r, i) => {
+          lines.push([
+            `第${i + 1}轮`,
+            `"${new Date(r.timestamp).toLocaleString('zh-CN')}"`,
+            `"${(r.note || '').replace(/"/g, '""')}"`,
+            fmtNum(r.totalFee),
+            ...s.players.map(p => fmtNum(r.entries && r.entries[p.id] ? r.entries[p.id].net : 0))
+          ].join(','));
+        });
+        const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = `计分侠_${s.title}.csv`; a.click();
+        URL.revokeObjectURL(url);
+        showToast('已导出 CSV', 'success');
+      });
+
+      document.getElementById('exportJsonBtn').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href = url; a.download = `计分侠备份_${new Date().toISOString().slice(0, 10)}.json`; a.click();
+        URL.revokeObjectURL(url);
+        showToast('已导出备份', 'success');
+      });
+
+      document.getElementById('importJsonInput').addEventListener('change', e => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const rd = new FileReader();
+        rd.onload = ev => {
+          try {
+            const p = JSON.parse(ev.target.result);
+            if (!p || !p.currentSession || !Array.isArray(p.archives)) throw new Error();
+            askConfirm('确认导入备份？', '将覆盖当前所有数据。', () => {
+              state = p;
+              saveLocal();
+              connectRealtimeRoom(state.currentSession.roomCode, state.currentSession.roomPin);
+              renderAll();
+              showToast('导入成功', 'success');
+            });
+          } catch (err) { showToast('备份文件无效', 'error'); }
+          e.target.value = '';
+        };
+        rd.readAsText(f);
+      });
+
+      // Startup
+      checkAutoArchive();
+      renderAll();
+      connectRealtimeRoom(state.currentSession.roomCode, state.currentSession.roomPin);
+    })();
+  </script>
+</body>
+</html>
