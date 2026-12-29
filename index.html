@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>计分侠 — 团队桌面活动记分工具</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script defer onload="window.lucide && lucide.createIcons()" src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -92,8 +92,8 @@
       <div id="lastReportCard" class="hidden card rounded-xl p-3 space-y-2"></div>
 
       <!-- Compact 1-Strip Summary Metrics -->
-      <button id="feeSummaryBarBtn" class="w-full text-left card rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 hover:border-slate-300 transition-colors">
-        <div class="flex items-center gap-3 min-w-0">
+      <div class="w-full card rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 hover:border-slate-300 transition-colors">
+        <button type="button" id="feeSummaryBarBtn" class="flex items-center gap-3 min-w-0 text-left flex-1">
           <div>
             <div class="text-[11px] font-medium text-slate-500 flex items-center gap-1">
               <span>公费池</span>
@@ -112,12 +112,12 @@
               <span class="text-[11px] text-slate-400">轮</span>
             </div>
           </div>
-        </div>
-        <div class="text-right shrink-0">
-          <div id="syncStatusLabel" class="text-xs font-semibold text-amber-600">连接中</div>
+        </button>
+        <button type="button" id="syncStatusActionBtn" title="点击重试连接或立即同步" class="text-right shrink-0 rounded-lg px-2 py-1 -mr-1.5 hover:bg-slate-100 active:scale-[0.98] transition-all">
+          <div id="syncStatusLabel" class="text-xs font-semibold text-amber-600">连接中 · 重试</div>
           <div id="roleStatusLabel" class="text-[11px] text-slate-400 mt-0.5">围观中</div>
-        </div>
-      </button>
+        </button>
+      </div>
 
       <!-- Progress bar when fee cap is set -->
       <div id="heroProgressWrap" class="hidden -mt-1.5 px-1">
@@ -434,6 +434,11 @@
             <span id="roomModalPinPill" class="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 tabular-nums">密码 6688</span>
           </div>
           <div id="roomSyncDetail" class="text-xs text-emerald-600 font-semibold">实时通道已连接</div>
+          <div class="flex items-center justify-center">
+            <button id="manualSyncBtn" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition-colors">
+              <i data-lucide="refresh-cw" class="w-3 h-3"></i><span>重试连接 / 手动同步</span>
+            </button>
+          </div>
           <div class="flex items-center justify-center gap-2 pt-1">
             <button id="copyRoomLinkBtn" class="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold">
               <i data-lucide="share-2" class="w-3.5 h-3.5"></i>复制邀请链接
@@ -575,8 +580,9 @@
       // Read BOTH query (?room=&k=) AND hash (#room=&k=) for full WeChat/browser compatibility
       function getUrlParams() {
         try {
-          const qp = new URLSearchParams(window.location.search);
-          const hashStr = (window.location.hash || '').replace(/^#/, '');
+          const searchStr = (window.location.search || '').replace(/&amp;/g, '&');
+          const qp = new URLSearchParams(searchStr);
+          const hashStr = (window.location.hash || '').replace(/^[#?]+/, '').replace(/&amp;/g, '&');
           const hp = new URLSearchParams(hashStr.includes('=') ? hashStr : '');
           return {
             room: (qp.get('room') || hp.get('room') || '').trim(),
@@ -668,7 +674,8 @@
       if (!initialCode) {
         try {
           initialCode = localStorage.getItem(STORAGE_PREFIX + 'last_code') || '8842';
-          initialPin = localStorage.getItem(STORAGE_PREFIX + 'last_pin') || '6688';
+          const savedPin = localStorage.getItem(STORAGE_PREFIX + 'last_pin');
+          initialPin = savedPin !== null ? savedPin : '6688';
         } catch (e) {
           initialCode = '8842';
           initialPin = '6688';
@@ -711,6 +718,34 @@
       let brokerIdx = 0;
       let syncState = 'connecting';
       let connectFallbackTimer = null;
+      let mqttLoadPromise = null;
+      const MQTT_CDNS = [
+        'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js',
+        'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js'
+      ];
+
+      function ensureMqttLoaded() {
+        if (typeof window.mqtt !== 'undefined') return Promise.resolve(true);
+        if (mqttLoadPromise) return mqttLoadPromise;
+        mqttLoadPromise = (async () => {
+          for (const src of MQTT_CDNS) {
+            if (typeof window.mqtt !== 'undefined') return true;
+            const ok = await new Promise((resolve) => {
+              const sc = document.createElement('script');
+              sc.src = src;
+              sc.async = true;
+              const tm = setTimeout(() => { sc.onload = sc.onerror = null; resolve(false); }, 6000);
+              sc.onload = () => { clearTimeout(tm); resolve(typeof window.mqtt !== 'undefined'); };
+              sc.onerror = () => { clearTimeout(tm); resolve(false); };
+              document.head.appendChild(sc);
+            });
+            if (ok) return true;
+          }
+          return typeof window.mqtt !== 'undefined';
+        })().finally(() => { mqttLoadPromise = null; });
+        return mqttLoadPromise;
+      }
 
       let bc = null;
       try {
@@ -761,6 +796,14 @@
         return Array.from(map.values()).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
       }
 
+      function syncRemoteLastArchive(remote) {
+        if (remote && remote.lastArchive && typeof remote.lastArchive === 'object' && remote.lastArchive.id) {
+          if (!state.archives.some(a => a.id === remote.lastArchive.id)) {
+            state.archives.unshift(remote.lastArchive);
+          }
+        }
+      }
+
       function applyRemoteSession(remote, showNotice) {
         if (!remote || remote.roomCode !== state.currentSession.roomCode) return;
         const local = state.currentSession;
@@ -775,6 +818,7 @@
             deletedRoundIds: remote.deletedRoundIds || [],
             deletedPlayerIds: remote.deletedPlayerIds || []
           };
+          syncRemoteLastArchive(remote);
           saveLocal();
           renderAll();
           if (showNotice) showToast('房间已开启新一轮');
@@ -813,10 +857,7 @@
           updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0)
         };
 
-        // Sync archives union if present
-        if (Array.isArray(remote.lastArchive) && !state.archives.some(a => a.id === remote.lastArchive.id)) {
-          state.archives.unshift(remote.lastArchive);
-        }
+        syncRemoteLastArchive(remote);
 
         saveLocal();
         renderAll();
@@ -865,6 +906,11 @@
           showToast('本轮记录已撤销');
         } else if (ev.type === 'ARCHIVE' && ev.archive && ev.nextSession) {
           if (!state.archives.some(a => a.id === ev.archive.id)) state.archives.unshift(ev.archive);
+          if ((Number(ev.nextSession.sessionEpoch) || 0) <= (Number(s.sessionEpoch) || 0)) {
+            saveLocal();
+            renderAll();
+            return;
+          }
           state.currentSession = {
             ...ev.nextSession,
             players: mergePlayers(s.players, ev.nextSession.players, ev.nextSession.deletedPlayerIds)
@@ -879,21 +925,22 @@
         const dot = document.getElementById('syncStatusDot');
         const label = document.getElementById('syncStatusLabel');
         const detail = document.getElementById('roomSyncDetail');
+        const chTag = brokerIdx % BROKERS.length === 0 ? '' : '（备用线路）';
         if (syncState === 'online') {
           dot.className = 'w-2 h-2 rounded-full bg-emerald-500 pulse-dot shrink-0';
           label.textContent = '实时在线';
           label.className = 'text-xs font-semibold text-emerald-600';
-          if (detail) { detail.textContent = '加密通道已连接，全房实时同步'; detail.className = 'text-xs text-emerald-600 font-semibold'; }
+          if (detail) { detail.textContent = `加密通道已连接${chTag}，全房实时同步`; detail.className = 'text-xs text-emerald-600 font-semibold'; }
         } else if (syncState === 'connecting') {
           dot.className = 'w-2 h-2 rounded-full bg-amber-400 pulse-dot shrink-0';
-          label.textContent = '连接中';
+          label.textContent = '连接中 · 重试';
           label.className = 'text-xs font-semibold text-amber-600';
           if (detail) { detail.textContent = '正在连接实时通道...'; detail.className = 'text-xs text-amber-600 font-semibold'; }
         } else {
-          dot.className = 'w-2 h-2 rounded-full bg-slate-300 shrink-0';
-          label.textContent = '离线';
-          label.className = 'text-xs font-semibold text-slate-400';
-          if (detail) { detail.textContent = '当前离线，数据暂存本地'; detail.className = 'text-xs text-slate-500 font-semibold'; }
+          dot.className = 'w-2 h-2 rounded-full bg-rose-400 shrink-0';
+          label.textContent = '离线 · 点击重连';
+          label.className = 'text-xs font-semibold text-rose-600';
+          if (detail) { detail.textContent = '当前离线（点下方重试），数据暂存本地'; detail.className = 'text-xs text-rose-600 font-semibold'; }
         }
       }
 
@@ -905,8 +952,16 @@
         }
         syncUrlBar(roomCode, roomPin);
         if (typeof window.mqtt === 'undefined') {
-          syncState = 'offline';
+          syncState = 'connecting';
           updateSyncIndicator();
+          ensureMqttLoaded().then((loaded) => {
+            if (loaded && state.currentSession.roomCode === roomCode && (state.currentSession.roomPin || '') === (roomPin || '')) {
+              connectRealtimeRoom(roomCode, roomPin);
+            } else if (!loaded) {
+              syncState = 'offline';
+              updateSyncIndicator();
+            }
+          });
           return;
         }
 
@@ -922,7 +977,7 @@
           const client = window.mqtt.connect(brokerUrl, {
             clientId: CLIENT_ID + '_' + Math.random().toString(36).slice(2, 5),
             clean: true,
-            connectTimeout: 6000,
+            connectTimeout: 8500,
             reconnectPeriod: 3500,
             keepalive: 25
           });
@@ -933,16 +988,16 @@
               brokerIdx = (brokerIdx + 1) % BROKERS.length;
               connectRealtimeRoom(roomCode, roomPin);
             }
-          }, 6500);
+          }, 10000);
 
           client.on('connect', () => {
             if (mqttClient !== client) return;
             clearTimeout(connectFallbackTimer);
             syncState = 'online';
             updateSyncIndicator();
-            client.subscribe([topicState, topicEvent], { qos: 0 }, () => {
+            client.subscribe([topicState, topicEvent], { qos: 1 }, () => {
               try {
-                client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: Date.now() } }), { qos: 0, retain: false });
+                client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: Date.now() } }), { qos: 1, retain: false });
               } catch (e) {}
               if (state.currentSession.players.length > 0 || state.currentSession.rounds.length > 0 || state.currentSession.updatedAt > 0) {
                 publishRoomSnapshot();
@@ -969,15 +1024,56 @@
             } catch (e) {}
           });
 
+          client.on('reconnect', () => {
+            if (mqttClient !== client) return;
+            syncState = 'connecting';
+            updateSyncIndicator();
+          });
+
           client.on('offline', () => {
             if (mqttClient !== client) return;
             syncState = 'offline';
             updateSyncIndicator();
           });
+          client.on('close', () => {
+            if (mqttClient !== client) return;
+            if (!client.connected && syncState === 'online') {
+              syncState = 'offline';
+              updateSyncIndicator();
+            }
+          });
           client.on('error', () => {});
         } catch (e) {
           syncState = 'offline';
           updateSyncIndicator();
+        }
+      }
+
+      function forceSyncRoom(manual = false) {
+        const s = state.currentSession;
+        const tk = roomTopicKey(s.roomCode, s.roomPin);
+        const topicState = `${TOPIC_PREFIX}${tk}/state`;
+        const topicEvent = `${TOPIC_PREFIX}${tk}/event`;
+        if (typeof window.mqtt === 'undefined' || !mqttClient || !mqttClient.connected) {
+          if (manual) {
+            brokerIdx = 0;
+            showToast('正在重连实时通道...');
+          }
+          connectRealtimeRoom(s.roomCode, s.roomPin);
+          return;
+        }
+        try {
+          mqttClient.subscribe([topicState, topicEvent], { qos: 1 }, () => {
+            try {
+              mqttClient.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: Date.now() } }), { qos: 1, retain: false });
+            } catch (e) {}
+            if (s.players.length > 0 || s.rounds.length > 0 || s.updatedAt > 0) {
+              publishRoomSnapshot();
+            }
+          });
+          if (manual) showToast('已发送同步请求', 'success');
+        } catch (e) {
+          connectRealtimeRoom(s.roomCode, s.roomPin);
         }
       }
 
@@ -990,7 +1086,7 @@
             ...state.currentSession,
             lastArchive: state.archives[0] || null
           };
-          mqttClient.publish(`${TOPIC_PREFIX}${tk}/state`, JSON.stringify({ sender: CLIENT_ID, session: payload }), { qos: 0, retain: true });
+          mqttClient.publish(`${TOPIC_PREFIX}${tk}/state`, JSON.stringify({ sender: CLIENT_ID, session: payload }), { qos: 1, retain: true });
         } catch (e) {}
       }
 
@@ -1000,9 +1096,9 @@
         if (!mqttClient || !mqttClient.connected) return;
         const tk = roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
         try {
-          mqttClient.publish(`${TOPIC_PREFIX}${tk}/event`, JSON.stringify({ sender: CLIENT_ID, event: eventObj }), { qos: 0, retain: false });
+          mqttClient.publish(`${TOPIC_PREFIX}${tk}/event`, JSON.stringify({ sender: CLIENT_ID, event: eventObj }), { qos: 1, retain: false });
           const payload = { ...state.currentSession, lastArchive: state.archives[0] || null };
-          mqttClient.publish(`${TOPIC_PREFIX}${tk}/state`, JSON.stringify({ sender: CLIENT_ID, session: payload }), { qos: 0, retain: true });
+          mqttClient.publish(`${TOPIC_PREFIX}${tk}/state`, JSON.stringify({ sender: CLIENT_ID, session: payload }), { qos: 1, retain: true });
         } catch (e) {}
       }
 
@@ -1505,16 +1601,18 @@
             return { label: p.name, data, borderColor: p.color, backgroundColor: p.color + '15', tension: 0.25, borderWidth: 2, pointRadius: 2.5 };
           });
 
-          chartInstance = new Chart(ctx, {
-            type: 'line',
-            data: { labels, datasets },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              plugins: { legend: { position: 'bottom', labels: { boxWidth: 8, font: { size: 11 } } } },
-              scales: { y: { grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
-            }
-          });
+          if (typeof Chart !== 'undefined') {
+            chartInstance = new Chart(ctx, {
+              type: 'line',
+              data: { labels, datasets },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 8, font: { size: 11 } } } },
+                scales: { y: { grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+              }
+            });
+          }
         } else {
           const allStats = computeAllTimeStats();
           const allSessions = [...state.archives, s].filter(x => x.rounds && x.rounds.length > 0);
@@ -1531,24 +1629,26 @@
             </tr>
           `).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">暂无历史数据</td></tr>`;
 
-          chartInstance = new Chart(ctx, {
-            type: 'bar',
-            data: {
-              labels: allStats.length ? allStats.map(x => x.name) : ['暂无'],
-              datasets: [{
-                label: '累计净分',
-                data: allStats.length ? allStats.map(x => x.netTotal) : [0],
-                backgroundColor: allStats.map(x => x.netTotal >= 0 ? '#059669' : '#dc2626'),
-                borderRadius: 6
-              }]
-            },
-            options: {
-              responsive: true,
-              maintainAspectRatio: false,
-              plugins: { legend: { display: false } },
-              scales: { y: { grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
-            }
-          });
+          if (typeof Chart !== 'undefined') {
+            chartInstance = new Chart(ctx, {
+              type: 'bar',
+              data: {
+                labels: allStats.length ? allStats.map(x => x.name) : ['暂无'],
+                datasets: [{
+                  label: '累计净分',
+                  data: allStats.length ? allStats.map(x => x.netTotal) : [0],
+                  backgroundColor: allStats.map(x => x.netTotal >= 0 ? '#059669' : '#dc2626'),
+                  borderRadius: 6
+                }]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+              }
+            });
+          }
         }
 
         document.getElementById('archivesCountText').textContent = state.archives.length;
@@ -1593,10 +1693,11 @@
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
           checkAutoArchive();
-          if (!mqttClient || !mqttClient.connected) {
-            connectRealtimeRoom(state.currentSession.roomCode, state.currentSession.roomPin);
-          }
+          forceSyncRoom(false);
         }
+      });
+      window.addEventListener('online', () => {
+        forceSyncRoom(false);
       });
 
       // ================= MODALS =================
@@ -2132,6 +2233,8 @@
       // Fee modal
       document.getElementById('openFeeModalBtn').addEventListener('click', openFeeModal);
       document.getElementById('feeSummaryBarBtn').addEventListener('click', openFeeModal);
+      document.getElementById('syncStatusActionBtn').addEventListener('click', () => forceSyncRoom(true));
+      document.getElementById('manualSyncBtn').addEventListener('click', () => forceSyncRoom(true));
       document.getElementById('feeEnabledToggle').addEventListener('change', e => {
         state.currentSession.feeConfig.enabled = e.target.checked;
         state.currentSession.updatedAt = Date.now();
