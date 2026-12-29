@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>计分侠 — 团队桌面活动记分工具</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -19,6 +19,15 @@
       --muted: #64748b;
       --line: rgba(15, 23, 42, 0.08);
     }
+    html, body {
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      margin: 0;
+      overscroll-behavior: none;
+      touch-action: manipulation;
+      -webkit-text-size-adjust: 100%;
+    }
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
       background-color: var(--bg);
@@ -26,6 +35,15 @@
       -webkit-font-smoothing: antialiased;
       -webkit-tap-highlight-color: transparent;
       font-size: 15px;
+    }
+    button, a, input, select { touch-action: manipulation; }
+    .scroll-area {
+      overflow-y: auto;
+      overscroll-behavior-y: contain;
+      -webkit-overflow-scrolling: touch;
+    }
+    @supports (-webkit-touch-callout: none) {
+      input, select, textarea { font-size: 16px !important; }
     }
     .tabular-nums { font-variant-numeric: tabular-nums; }
     input[type=number]::-webkit-inner-spin-button,
@@ -53,10 +71,10 @@
     .h-scroll { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
-<body class="min-h-screen flex flex-col">
+<body class="h-[100dvh] flex flex-col overflow-hidden">
 
   <!-- Compact Top Navigation Bar -->
-  <header class="sticky top-0 z-30 w-full bg-white/95 backdrop-blur border-b border-slate-200/80">
+  <header class="shrink-0 z-30 w-full bg-white/95 backdrop-blur border-b border-slate-200/80">
     <div class="max-w-xl mx-auto px-3.5 h-12 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
         <span class="text-base font-extrabold tracking-tight text-slate-900 whitespace-nowrap">计分侠</span>
@@ -83,7 +101,7 @@
   </header>
 
   <!-- Main Content (Compact spacing, utilizes full screen height) -->
-  <main class="w-full max-w-xl mx-auto flex-1 px-3 pt-2.5 pb-20 space-y-2.5">
+  <main class="scroll-area w-full max-w-xl mx-auto flex-1 px-3 pt-2.5 pb-4 space-y-2.5">
 
     <!-- TAB 1: SCOREBOARD (MAIN) -->
     <section id="tab-room" class="tab-panel space-y-2.5 fade-in">
@@ -145,12 +163,9 @@
       </div>
 
       <!-- Primary Compact Action Button -->
-      <button id="openRoundSheetBtn" class="w-full min-h-[46px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-sm shadow-sm flex items-center justify-between transition-all">
-        <span class="inline-flex items-center gap-1.5">
-          <i data-lucide="plus" class="w-4 h-4"></i>
-          <span>整轮记分</span>
-        </span>
-        <span class="text-xs font-medium text-slate-400">填失分 · 得分自动算</span>
+      <button id="openRoundSheetBtn" class="w-full min-h-[46px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-sm shadow-sm flex items-center justify-center gap-1.5 transition-all">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span>整轮记分</span>
       </button>
 
       <!-- Recent Activity Feed -->
@@ -168,7 +183,7 @@
       <div class="flex items-center justify-between px-0.5">
         <div>
           <h2 class="text-base font-extrabold text-slate-900">本场明细</h2>
-          <p class="text-[11px] text-slate-500">提交后 30 秒内可改，超时自动锁定</p>
+          <p class="text-[11px] text-slate-400">30秒内可改</p>
         </div>
         <button id="exportCsvBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 transition-colors">导出 CSV</button>
       </div>
@@ -215,7 +230,7 @@
         <div class="flex items-center justify-between px-0.5">
           <div>
             <h3 class="text-xs font-bold text-slate-700">历史存档 (<span id="archivesCountText">0</span>)</h3>
-            <p class="text-[11px] text-slate-400">1 小时无新记录自动存档，保留座位与战报</p>
+            <p class="text-[11px] text-slate-400">1小时无操作自动存档</p>
           </div>
           <div class="flex items-center gap-2 text-xs font-semibold text-slate-600">
             <button id="exportJsonBtn" class="hover:text-slate-900">备份</button>
@@ -231,7 +246,7 @@
   </main>
 
   <!-- FULL-WIDTH SOLID BOTTOM NAVIGATION BAR (Zero gap, anchored to bottom edge) -->
-  <nav class="dock-bar fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200/90 shadow-[0_-4px_16px_rgba(15,23,42,0.05)]">
+  <nav class="dock-bar shrink-0 w-full z-40 bg-white border-t border-slate-200/90 shadow-[0_-4px_16px_rgba(15,23,42,0.05)]">
     <div class="max-w-xl mx-auto grid grid-cols-3 h-14">
       <button data-tab="room" class="bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-900 font-bold transition-colors">
         <i data-lucide="layout-grid" class="w-5 h-5"></i>
@@ -264,13 +279,12 @@
             class="w-full px-3.5 py-2.5 text-base font-bold rounded-xl border border-slate-200 focus:outline-none focus:border-slate-900">
         </div>
         <div id="existingSeatsPicker" class="hidden space-y-1.5">
-          <div class="text-xs font-medium text-slate-500">当前座位（点 × 可移除多余座位）：</div>
+          <div class="text-xs font-medium text-slate-500">当前座位</div>
           <div id="existingSeatsList" class="flex flex-wrap gap-1.5"></div>
         </div>
         <button id="confirmSeatBtn" class="w-full min-h-[46px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition-colors">
           确认入座
         </button>
-        <p class="text-[11px] text-slate-400 text-center">不入座也可继续在房间内实时围观</p>
       </div>
     </div>
   </div>
@@ -286,7 +300,7 @@
       </div>
       <div class="p-4 space-y-3.5">
         <div class="text-center">
-          <label for="quickPayInput" class="block text-xs font-medium text-slate-500 mb-1">输入扣除积分</label>
+          <label for="quickPayInput" class="block text-xs font-medium text-slate-500 mb-1">扣除积分</label>
           <input id="quickPayInput" type="number" min="0" step="any" placeholder="0"
             class="w-full text-center text-4xl font-extrabold text-rose-600 tabular-nums py-1.5 border-b border-slate-200 focus:border-slate-900 focus:outline-none">
         </div>
@@ -297,9 +311,7 @@
           <button type="button" data-quick-set="90" class="quick-set-btn min-h-[42px] rounded-lg bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-900 tabular-nums">90</button>
           <button type="button" data-quick-add="30" class="quick-add-btn min-h-[42px] rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold tabular-nums">+30</button>
         </div>
-        <div id="quickPayPreview" class="rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600 text-center tabular-nums">
-          输入分值后自动计算净得与公费
-        </div>
+        <div id="quickPayPreview" class="hidden rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600 text-center tabular-nums"></div>
         <button id="confirmQuickPayBtn" class="w-full min-h-[46px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition-colors">
           确认记录
         </button>
@@ -313,7 +325,6 @@
       <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
         <div>
           <h3 id="roundSheetTitle" class="font-bold text-slate-900 text-base">整轮记分</h3>
-          <p class="text-[11px] text-slate-500">选定得分方，失分方填分，得分自动算</p>
         </div>
         <button data-close-modal="roundSheetModal" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
           <i data-lucide="x" class="w-5 h-5"></i>
@@ -329,7 +340,7 @@
           <div id="payerInputsList" class="space-y-2"></div>
         </div>
         <div id="autoScorerSummary" class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-0.5"></div>
-        <input id="roundSheetNote" type="text" maxlength="30" placeholder="备注（选填，如：第1轮、加时）"
+        <input id="roundSheetNote" type="text" maxlength="30" placeholder="备注（选填）"
           class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-slate-900">
       </div>
       <div class="px-4 py-3 border-t border-slate-100 bg-slate-50 shrink-0">
@@ -346,7 +357,6 @@
       <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
         <div>
           <h3 class="font-bold text-slate-900 text-base">公费规则</h3>
-          <p class="text-[11px] text-slate-400">得分方按比例扣除</p>
         </div>
         <label class="inline-flex items-center gap-2 cursor-pointer">
           <span id="feeToggleText" class="text-xs font-semibold text-slate-600">已开启</span>
@@ -370,7 +380,7 @@
         </div>
 
         <div class="space-y-2">
-          <div class="text-xs font-bold text-slate-700">上限 <span class="font-normal text-slate-400">（选填，留空不封顶）</span></div>
+          <div class="text-xs font-bold text-slate-700">上限 <span class="font-normal text-slate-400">（选填）</span></div>
           <div class="grid grid-cols-2 gap-2">
             <input id="sessionCapInput" type="number" min="0" step="1" placeholder="本场上限"
               class="w-full h-9 px-3 text-sm font-semibold tabular-nums rounded-lg border border-slate-200 focus:outline-none focus:border-slate-900">
@@ -406,23 +416,22 @@
       </div>
       <div class="p-4 space-y-3">
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-center space-y-2.5">
-          <div class="flex items-center justify-center gap-2">
+          <div class="flex items-center justify-center gap-2 flex-wrap">
             <span id="roomModalCode" class="text-2xl font-extrabold text-slate-900 tracking-widest tabular-nums">8842</span>
-            <span id="roomModalPinPill" class="px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 tabular-nums">密码 6688</span>
+            <button type="button" id="roomModalPinPill" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 tabular-nums hover:border-slate-400 transition-colors">
+              <span id="roomModalPinText">密码 6688</span>
+              <i data-lucide="pencil" class="w-3 h-3 text-slate-400"></i>
+            </button>
+          </div>
+          <div id="inlinePinEditRow" class="hidden flex items-center gap-2 pt-0.5">
+            <input id="roomPinEditInput" type="text" maxlength="6" placeholder="新密码（留空无密码）"
+              class="flex-1 min-w-0 h-9 px-3 text-xs font-bold tabular-nums rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
+            <button id="saveRoomPinBtn" class="w-16 h-9 rounded-lg bg-slate-900 text-white text-xs font-bold shrink-0">保存</button>
           </div>
           <div id="roomSyncDetail" class="text-xs text-emerald-600 font-semibold">在线</div>
           <button id="createNewRoomBtn" class="w-full h-9 inline-flex items-center justify-center gap-1 rounded-lg bg-white border border-slate-200 text-slate-800 text-xs font-bold hover:bg-slate-100 transition-colors">
             <i data-lucide="plus" class="w-3.5 h-3.5"></i>新建空房
           </button>
-        </div>
-
-        <div class="p-3 rounded-xl border border-slate-200/80 space-y-2">
-          <div class="text-xs font-bold text-slate-700">修改密码</div>
-          <div class="flex items-center gap-2">
-            <input id="roomPinEditInput" type="text" maxlength="6" placeholder="留空无密码"
-              class="flex-1 min-w-0 h-9 px-3 text-xs font-bold tabular-nums rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
-            <button id="saveRoomPinBtn" class="w-16 h-9 rounded-lg bg-slate-900 text-white text-xs font-bold shrink-0">保存</button>
-          </div>
         </div>
 
         <div class="p-3 rounded-xl border border-slate-200/80 space-y-2">
@@ -1411,9 +1420,8 @@
         const wrap = document.getElementById('playerHorizontalWrap');
         if (s.players.length === 0) {
           wrap.innerHTML = `
-            <div class="card rounded-xl py-7 px-4 text-center space-y-2.5">
-              <p class="text-sm font-bold text-slate-700">当前房间还没有人入座</p>
-              <p class="text-xs text-slate-400">大家点击「我要入座」填写昵称即可上桌；不入座也可围观</p>
+            <div class="card rounded-xl py-7 px-4 text-center space-y-3">
+              <p class="text-sm font-bold text-slate-700">还没有人入座</p>
               ${!s.seatsLocked ? `<button type="button" data-open-seat="1" class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold">我要入座</button>` : ''}
             </div>
           `;
@@ -1442,9 +1450,7 @@
                   <div class="w-9 h-9 rounded-full text-white font-bold text-sm flex items-center justify-center mb-1" style="background:${p.color}">${escapeHtml(initial)}</div>
                   <div class="text-xs font-bold text-slate-800 truncate w-full">${escapeHtml(p.name)}</div>
                   <div class="text-xl font-extrabold tabular-nums tracking-tight mt-0.5 ${scoreCls}">${fmtSigned(st.netTotal)}</div>
-                  <div class="text-[10px] font-semibold mt-0.5 ${isMe ? 'text-slate-700' : 'text-slate-400'}">
-                    ${isMe ? '点改名' : (mySeatId ? '点付分' : '围观')}
-                  </div>
+                  ${isMe ? '<div class="text-[10px] font-semibold mt-0.5 text-slate-600">我</div>' : (mySeatId ? '<div class="text-[10px] font-semibold mt-0.5 text-slate-400">点付分</div>' : '')}
                 </button>
               `;
             }).join('')}
@@ -1453,7 +1459,7 @@
 
         const feedEl = document.getElementById('recentFeedList');
         if (s.rounds.length === 0) {
-          feedEl.innerHTML = `<div class="card rounded-xl py-5 px-4 text-center text-xs text-slate-400">暂无记录，入座后点对方卡片或「整轮记分」开始</div>`;
+          feedEl.innerHTML = `<div class="card rounded-xl py-5 px-4 text-center text-xs text-slate-400">暂无记录</div>`;
         } else {
           const recent = [...s.rounds].reverse().slice(0, 6);
           feedEl.innerHTML = recent.map((r, idx) => renderRoundRowHtml(r, s.rounds.length - idx)).join('');
@@ -1759,9 +1765,11 @@
         const target = s.players.find(p => p.id === quickPayTargetId);
         const box = document.getElementById('quickPayPreview');
         if (!me || !target || amt <= 0) {
-          box.textContent = '输入分值后自动计算净得与公费';
+          box.classList.add('hidden');
+          box.textContent = '';
           return;
         }
+        box.classList.remove('hidden');
         const raw = {};
         s.players.forEach(p => { raw[p.id] = 0; });
         raw[me.id] = -amt;
@@ -2236,12 +2244,24 @@
       document.getElementById('openRoomModalBtn').addEventListener('click', () => {
         const s = state.currentSession;
         document.getElementById('roomModalCode').textContent = s.roomCode || '8842';
-        document.getElementById('roomModalPinPill').textContent = s.roomPin ? `密码 ${s.roomPin}` : '无密码';
+        document.getElementById('roomModalPinText').textContent = s.roomPin ? `密码 ${s.roomPin}` : '无密码';
+        document.getElementById('inlinePinEditRow').classList.add('hidden');
         document.getElementById('roomPinEditInput').value = s.roomPin || '';
         document.getElementById('joinRoomCodeInput').value = '';
         document.getElementById('joinRoomPinInput').value = '';
         updateSyncIndicator();
         openModal('roomModal');
+      });
+
+      document.getElementById('roomModalPinPill').addEventListener('click', () => {
+        const row = document.getElementById('inlinePinEditRow');
+        const opening = row.classList.contains('hidden');
+        row.classList.toggle('hidden');
+        if (opening) {
+          const inp = document.getElementById('roomPinEditInput');
+          inp.value = state.currentSession.roomPin || '';
+          setTimeout(() => inp.focus(), 40);
+        }
       });
 
       document.getElementById('saveRoomPinBtn').addEventListener('click', () => {
@@ -2252,7 +2272,8 @@
         saveMySeatId(state.currentSession.roomCode, newPin, mySeatId);
         connectRealtimeRoom(state.currentSession.roomCode, newPin);
         setTimeout(() => publishRoomSnapshot(), 600);
-        document.getElementById('roomModalPinPill').textContent = newPin ? `密码 ${newPin}` : '无密码';
+        document.getElementById('roomModalPinText').textContent = newPin ? `密码 ${newPin}` : '无密码';
+        document.getElementById('inlinePinEditRow').classList.add('hidden');
         renderSummary();
         showToast(newPin ? `密码已更新为 ${newPin}` : '已取消密码', 'success');
       });
@@ -2378,6 +2399,10 @@
         };
         rd.readAsText(f);
       });
+
+      // 防止移动端双击/双指缩放
+      document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
+      document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 
       // Startup
       checkAutoArchive();
