@@ -1189,6 +1189,54 @@
         };
       }
 
+      function consolidateRounds(rounds, sessionObj) {
+        if (!Array.isArray(rounds) || rounds.length <= 1) return Array.isArray(rounds) ? rounds : [];
+        const sorted = rounds.slice().sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+        const out = [];
+        for (const r of sorted) {
+          if (out.length === 0) { out.push(r); continue; }
+          const prev = out[out.length - 1];
+          const dt = Math.abs(new Date(r.timestamp).getTime() - new Date(prev.timestamp).getTime());
+          const prevEntries = prev.entries || {};
+          const curEntries = r.entries || {};
+          const posPrev = Object.keys(prevEntries).filter(pid => (Number(prevEntries[pid]?.raw) || 0) > 0);
+          const posCur = Object.keys(curEntries).filter(pid => (Number(curEntries[pid]?.raw) || 0) > 0);
+          const negPrev = Object.keys(prevEntries).filter(pid => (Number(prevEntries[pid]?.raw) || 0) < 0);
+          const negCur = Object.keys(curEntries).filter(pid => (Number(curEntries[pid]?.raw) || 0) < 0);
+          const sameSingleWinner = posPrev.length === 1 && posCur.length === 1 && posPrev[0] === posCur[0];
+          const disjointPayers = negPrev.length > 0 && negCur.length > 0 && !negCur.some(pid => negPrev.includes(pid));
+          const sameCardRound = !(prev.cardSnapshot && r.cardSnapshot && prev.cardSnapshot.roundNo && r.cardSnapshot.roundNo && prev.cardSnapshot.roundNo !== r.cardSnapshot.roundNo);
+          const sameNote = (prev.note || '') === (r.note || '');
+          if (dt <= EDIT_WINDOW_MS && sameSingleWinner && disjointPayers && sameCardRound && sameNote) {
+            const mergedRaw = {};
+            const allPids = new Set([...Object.keys(prevEntries), ...Object.keys(curEntries)]);
+            allPids.forEach(pid => {
+              mergedRaw[pid] = cleanNum((Number(prevEntries[pid]?.raw) || 0) + (Number(curEntries[pid]?.raw) || 0));
+            });
+            const calc = calculateRoundOutcome(sessionObj || state.currentSession, mergedRaw, prev.id);
+            const prevOwners = Array.isArray(prev.owners) ? prev.owners : (prev.createdBy ? [prev.createdBy] : []);
+            const curOwners = Array.isArray(r.owners) ? r.owners : (r.createdBy ? [r.createdBy] : []);
+            const mergedOwners = Array.from(new Set([...prevOwners, ...curOwners]));
+            const prevMergedIds = Array.isArray(prev.mergedIds) ? prev.mergedIds : [];
+            const curMergedIds = Array.isArray(r.mergedIds) ? r.mergedIds : [];
+            const mergedIds = Array.from(new Set([...prevMergedIds, ...curMergedIds, r.id]));
+            out[out.length - 1] = {
+              ...prev,
+              entries: calc.entries,
+              playerNames: { ...(prev.playerNames || {}), ...(r.playerNames || {}) },
+              totalFee: calc.totalFee,
+              owners: mergedOwners,
+              mergedIds,
+              cardSnapshot: r.cardSnapshot || prev.cardSnapshot || null,
+              editedAt: Math.max(prev.editedAt || 0, r.editedAt || 0, new Date(r.timestamp).getTime())
+            };
+          } else {
+            out.push(r);
+          }
+        }
+        return out;
+      }
+
       function applyRemoteSession(remote, fromBc = false) {
         if (!remote || remote.roomCode !== state.currentSession.roomCode) return;
         lastRemoteSnapshotTs = Date.now();
@@ -1218,14 +1266,21 @@
         const delPlayerSet = new Set([...(local.deletedPlayerIds || []), ...(remote.deletedPlayerIds || [])]);
         const mergedPlayers = mergePlayers(local.players, remote.players, Array.from(delPlayerSet));
 
+        const absorbedIds = new Set();
+        [...(local.rounds || []), ...(remote.rounds || [])].forEach(r => {
+          if (r && Array.isArray(r.mergedIds)) r.mergedIds.forEach(id => absorbedIds.add(id));
+        });
         const roundMap = new Map();
-        (local.rounds || []).forEach(r => { if (!delRoundSet.has(r.id)) roundMap.set(r.id, r); });
+        (local.rounds || []).forEach(r => { if (!delRoundSet.has(r.id) && !absorbedIds.has(r.id)) roundMap.set(r.id, r); });
         (remote.rounds || []).forEach(r => {
-          if (delRoundSet.has(r.id)) return;
+          if (delRoundSet.has(r.id) || absorbedIds.has(r.id)) return;
           const ex = roundMap.get(r.id);
           if (!ex || (r.editedAt || 0) >= (ex.editedAt || 0)) roundMap.set(r.id, r);
         });
-        const mergedRounds = Array.from(roundMap.values()).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+        const mergedRounds = consolidateRounds(
+          Array.from(roundMap.values()).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp)),
+          { ...local, players: mergedPlayers, feeConfig: (remote.updatedAt || 0) >= (local.updatedAt || 0) ? (remote.feeConfig || local.feeConfig) : local.feeConfig }
+        );
 
         const useRemoteMeta = (remote.updatedAt || 0) >= (local.updatedAt || 0);
         state.currentSession = {
@@ -1278,10 +1333,11 @@
           renderAll();
         } else if (ev.type === 'ADD_ROUND' && ev.round) {
           const delSet = new Set(s.deletedRoundIds || []);
-          if (!delSet.has(ev.round.id) && !s.rounds.some(r => r.id === ev.round.id)) {
+          const alreadyAbsorbed = s.rounds.some(r => r.id === ev.round.id || (Array.isArray(r.mergedIds) && r.mergedIds.includes(ev.round.id)));
+          if (!delSet.has(ev.round.id) && !alreadyAbsorbed) {
             s.rounds.push(ev.round);
-            s.rounds.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
-            s.lastActivityAt = new Date(s.rounds[s.rounds.length - 1].timestamp).getTime();
+            s.rounds = consolidateRounds(s.rounds, s);
+            s.lastActivityAt = s.rounds.length ? new Date(s.rounds[s.rounds.length - 1].timestamp).getTime() : null;
             s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
             const changedIds = Object.keys(ev.round.entries || {}).filter(pid => ev.round.entries[pid].raw !== 0);
             flashPlayers(changedIds);
@@ -1292,6 +1348,7 @@
           const idx = s.rounds.findIndex(r => r.id === ev.round.id);
           if (idx !== -1 && (ev.round.editedAt || 0) > (s.rounds[idx].editedAt || 0)) {
             s.rounds[idx] = ev.round;
+            s.rounds = consolidateRounds(s.rounds, s);
             s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
             saveLocal();
             renderAll();
@@ -1416,12 +1473,18 @@
               refreshSyncState();
               client.subscribe([topicState, topicEvent], { qos: 1 }, () => {
                 if (myGen !== connectionGen) return;
+                const reqTs = Date.now();
                 try {
-                  client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: Date.now() } }), { qos: 1, retain: false });
+                  client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: reqTs } }), { qos: 1, retain: false });
                 } catch (e) {}
-                if (state.currentSession.players.length > 0 || state.currentSession.rounds.length > 0 || state.currentSession.updatedAt > 0) {
-                  publishSnapshotToConn(entry, true);
-                }
+                // Wait 1200ms before publishing retained snapshot so stale reconnecting devices never overwrite newer broker state
+                setTimeout(() => {
+                  if (myGen !== connectionGen) return;
+                  if (lastRemoteSnapshotTs >= reqTs) return;
+                  if (state.currentSession.players.length > 0 || state.currentSession.rounds.length > 0 || state.currentSession.updatedAt > 0) {
+                    publishSnapshotToConn(entry, true);
+                  }
+                }, 1200);
               });
             });
 
@@ -1491,17 +1554,15 @@
           return;
         }
         try {
+          const reqTs = Date.now();
           onlineConns.forEach(entry => {
             entry.client.subscribe([topicState, topicEvent], { qos: 1 }, () => {
               try {
-                entry.client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: Date.now() } }), { qos: 1, retain: false });
+                entry.client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: reqTs } }), { qos: 1, retain: false });
               } catch (e) {}
-              if (s.players.length > 0 || s.rounds.length > 0 || s.updatedAt > 0) {
-                publishSnapshotToConn(entry, true);
-              }
             });
           });
-          if (manual) showToast('已同步最新数据', 'success');
+          if (manual) showToast('正在同步最新数据...');
         } catch (e) {
           connectRealtimeRoom(s.roomCode, s.roomPin);
         }
@@ -2760,18 +2821,35 @@
         if (autoArchiveTimer) { clearInterval(autoArchiveTimer); autoArchiveTimer = null; }
       }
 
+      let lastHiddenAt = 0;
+      function handlePageResume() {
+        checkAutoArchive();
+        const awayMs = lastHiddenAt ? (Date.now() - lastHiddenAt) : 0;
+        lastHiddenAt = 0;
+        if (awayMs > 8000) {
+          // Force fresh MQTT connections after >8s background to avoid half-dead mobile WebSockets
+          const s = state.currentSession;
+          connectRealtimeRoom(s.roomCode, s.roomPin);
+        } else {
+          forceSyncRoom(false);
+        }
+        startAutoArchiveTimer();
+        syncCountdownTimer();
+      }
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
-          checkAutoArchive();
-          forceSyncRoom(false);
-          startAutoArchiveTimer();
-          syncCountdownTimer();
+          handlePageResume();
         } else {
+          lastHiddenAt = Date.now();
           stopCountdownTimer();
           stopAutoArchiveTimer();
         }
       });
-      window.addEventListener('online', () => { forceSyncRoom(false); });
+      window.addEventListener('pageshow', e => { if (e.persisted) handlePageResume(); });
+      window.addEventListener('online', () => {
+        const s = state.currentSession;
+        connectRealtimeRoom(s.roomCode, s.roomPin);
+      });
 
       // ================= MODALS =================
       function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
