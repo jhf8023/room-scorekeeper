@@ -2,6 +2,8 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>计分侠 — 团队桌面活动记分工具</title>
   <script>
@@ -1191,6 +1193,10 @@
               renderAll();
               return;
             }
+            if (d.type === 'SEAT_TAKE_EVENT' && d.event) {
+              applyRemoteEvent(d.event);
+              return;
+            }
             if (d.session) {
               applyRemoteSession(d.session, true);
             }
@@ -1441,7 +1447,7 @@
       function applyRemoteEvent(ev) {
         const s = state.currentSession;
         if (!ev || !ev.type) return;
-        const evId = ev.player ? ev.player.id : (ev.playerId || (ev.round ? ev.round.id : (ev.roundId || (ev.archive ? ev.archive.id : (ev.cardGame ? `${ev.cardGame.id}_${ev.cardGame.updatedAt || ''}` : (ev.newPin || ''))))));
+        const evId = ev.reqId || (ev.player ? ev.player.id : (ev.playerId || (ev.round ? ev.round.id : (ev.roundId || (ev.archive ? ev.archive.id : (ev.cardGame ? `${ev.cardGame.id}_${ev.cardGame.updatedAt || ''}` : (ev.newPin || '')))))));
         const evKey = `${s.roomCode}:${ev.type}:${ev.ts || ''}:${evId}`;
         if (markEventSeen(evKey)) return;
 
@@ -1518,6 +1524,51 @@
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal(false);
           renderSummary();
+        } else if (ev.type === 'SEAT_TAKE_REQ' && ev.targetPlayerId && ev.requesterClientId) {
+          if (!mySeatId || mySeatId === ev.targetPlayerId) return;
+          const me = s.players.find(p => p.id === mySeatId);
+          if (!me || me.waitingRejoin) return;
+          const target = s.players.find(p => p.id === ev.targetPlayerId);
+          if (!target || !target.waitingRejoin) return;
+          askConfirm(
+            '入座申请',
+            `有人申请入座「${ev.targetPlayerName || target.name}」，是否同意？`,
+            () => {
+              const curS = state.currentSession;
+              const curT = curS.players.find(p => p.id === ev.targetPlayerId);
+              if (curT) curT.waitingRejoin = false;
+              const approveEv = {
+                type: 'SEAT_TAKE_APPROVE',
+                reqId: ev.reqId,
+                targetPlayerId: ev.targetPlayerId,
+                requesterClientId: ev.requesterClientId,
+                approverName: me.name || '成员',
+                ts: Date.now()
+              };
+              publishRoomEvent(approveEv);
+              try { if (bc) bc.postMessage({ type: 'SEAT_TAKE_EVENT', sender: CLIENT_ID, topicKey: roomTopicKey(curS.roomCode, curS.roomPin), event: approveEv }); } catch (e) {}
+              renderAll();
+              showToast(`已同意「${curT ? curT.name : ''}」入座`, 'success');
+            },
+            '同意入座'
+          );
+        } else if (ev.type === 'SEAT_TAKE_APPROVE' && ev.targetPlayerId) {
+          const target = s.players.find(p => p.id === ev.targetPlayerId);
+          if (target && target.waitingRejoin) {
+            target.waitingRejoin = false;
+            s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+            saveLocal(false);
+          }
+          if (ev.requesterClientId === CLIENT_ID && !mySeatId && target) {
+            mySeatId = target.id;
+            saveMySeatId(s.roomCode, s.roomPin, mySeatId);
+            closeModal('seatModal');
+            closeModal('confirmModal');
+            renderAll();
+            showToast(`「${ev.approverName || '成员'}」已同意，入座成功`, 'success');
+          } else {
+            renderAll();
+          }
         } else if (ev.type === 'ARCHIVE' && ev.archive && ev.nextSession) {
           if (ev.archive.roomCode === s.roomCode) addArchiveDedup(ev.archive);
           if ((Number(ev.nextSession.sessionEpoch) || 0) <= (Number(s.sessionEpoch) || 0)) {
@@ -2237,9 +2288,9 @@
             deck.push({ id: `${s}_${r}`, suit: s, rank: r, color: c, revealed: false, penalty: false, revealedAt: null, lockedByFullReveal: false });
           });
         });
-        // Complete 54-card deck including Big & Small Joker
-        deck.push({ id: 'JOKER_BIG', suit: '👑', rank: '大王', color: 'red', isJoker: true, revealed: false, penalty: false, revealedAt: null, lockedByFullReveal: false });
-        deck.push({ id: 'JOKER_SMALL', suit: '🃏', rank: '小王', color: 'black', isJoker: true, revealed: false, penalty: false, revealedAt: null, lockedByFullReveal: false });
+        // Complete 54-card deck including Big & Small Joker (single-char rank)
+        deck.push({ id: 'JOKER_BIG', suit: '👑', rank: '大', color: 'red', isJoker: true, revealed: false, penalty: false, revealedAt: null, lockedByFullReveal: false });
+        deck.push({ id: 'JOKER_SMALL', suit: '🃏', rank: '小', color: 'black', isJoker: true, revealed: false, penalty: false, revealedAt: null, lockedByFullReveal: false });
         for (let i = deck.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           const tmp = deck[i]; deck[i] = deck[j]; deck[j] = tmp;
@@ -2377,8 +2428,9 @@
         const rankCls = isRed ? 'jfx-rank-red' : 'jfx-rank-black';
         const suitCls = rankCls;
 
-        const isJoker = !!card.isJoker || card.rank === '大王' || card.rank === '小王';
-        const rankSize = isJoker ? 'text-[15px]' : (card.rank === '10' ? 'text-xl tracking-tight' : 'text-2xl');
+        const displayRank = card.rank === '大王' ? '大' : (card.rank === '小王' ? '小' : card.rank);
+        const isJoker = !!card.isJoker || displayRank === '大' || displayRank === '小';
+        const rankSize = displayRank === '10' ? 'text-xl tracking-tight' : 'text-2xl';
         const suitSize = isJoker ? 'text-xl' : 'text-2xl';
         const bottomTag = isCollided
           ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-amber-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">撞牌</span>'
@@ -2390,7 +2442,7 @@
           <${tag} class="relative h-[74px] rounded-xl ${cardStyle} flex flex-col items-center justify-center gap-0.5 select-none">
             ${penaltyBadge}
             ${card.revealed && isMine && !isCollided ? '<span data-rev-check="1" class="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-extrabold flex items-center justify-center shadow-sm">✓</span>' : ''}
-            <span class="${rankSize} font-black leading-none ${rankCls}">${escapeHtml(card.rank)}</span>
+            <span class="${rankSize} font-black leading-none ${rankCls}">${escapeHtml(displayRank)}</span>
             <span class="${suitSize} leading-none ${suitCls}">${card.suit}</span>
             ${bottomTag}
           </${closeTag}>
@@ -2950,7 +3002,10 @@
               `
               : '';
 
-        const fmtCardTag = c => `<span class="inline-flex items-center font-bold ${c.color === 'red' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}">${c.suit}${c.rank}</span>`;
+        const fmtCardTag = c => {
+          const dr = c.rank === '大王' ? '大' : (c.rank === '小王' ? '小' : c.rank);
+          return `<span class="inline-flex items-center font-bold ${c.color === 'red' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}">${c.suit}${dr}</span>`;
+        };
         const dotRev = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-emerald-500 text-white text-[10px] font-extrabold shrink-0">亮</span>';
         const dotCol = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-amber-500 text-white text-[10px] font-extrabold shrink-0">撞</span>';
         const dotUnrev = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-slate-400 dark:bg-slate-600 text-white text-[10px] font-extrabold shrink-0">未</span>';
@@ -4217,6 +4272,29 @@
           openSeatModal();
           return;
         }
+        const target = state.currentSession.players.find(p => p.id === pid);
+        if (!mySeatId && target && target.waitingRejoin) {
+          askConfirm(
+            '申请入座',
+            `是否申请入座「${target.name}」？由房间内其他已入座成员确认同意后即可入座。`,
+            () => {
+              const s = state.currentSession;
+              const reqEv = {
+                type: 'SEAT_TAKE_REQ',
+                reqId: uid('sreq'),
+                targetPlayerId: target.id,
+                targetPlayerName: target.name,
+                requesterClientId: CLIENT_ID,
+                ts: Date.now()
+              };
+              publishRoomEvent(reqEv);
+              try { if (bc) bc.postMessage({ type: 'SEAT_TAKE_EVENT', sender: CLIENT_ID, topicKey: roomTopicKey(s.roomCode, s.roomPin), event: reqEv }); } catch (e) {}
+              showToast('已发出申请，等待已入座成员同意...');
+            },
+            '申请入座'
+          );
+          return;
+        }
         openQuickPay(pid);
       });
 
@@ -4434,8 +4512,8 @@
           }
           if (cg.fullRevealBy) { showToast('本局已有人亮牌'); return; }
           askConfirm(
-            '确认亮牌？',
-            '每局仅一人可亮牌，确认后通知其他人核对。',
+            '亮牌确认',
+            '确认要点亮所有牌吗？',
             () => {
               const curCg = state.currentSession.cardGame;
               if (!curCg || curCg.fullRevealBy || !curCg.hands || !curCg.hands[mySeatId]) return;
