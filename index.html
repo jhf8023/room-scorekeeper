@@ -345,12 +345,6 @@
         </button>
       </div>
       <div class="p-4 modal-safe-footer space-y-3.5">
-        <!-- Direction Switcher: Pay vs Receive -->
-        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
-          <button type="button" data-qp-dir="pay" class="qp-dir-btn min-h-[38px] rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm transition-all">我付给 TA</button>
-          <button type="button" data-qp-dir="receive" class="qp-dir-btn min-h-[38px] rounded-lg text-xs font-bold text-slate-500 dark:text-slate-400 transition-all">TA 付给我</button>
-        </div>
-
         <div class="text-center relative">
           <label id="quickPayInputLabel" for="quickPayInput" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">付出积分</label>
           <div class="relative flex items-center justify-center">
@@ -706,13 +700,19 @@
       }
 
       function loadMySeatId(code, pin) {
-        try { return localStorage.getItem(MY_SEAT_PREFIX + roomTopicKey(code, pin)) || null; } catch (e) { return null; }
+        const k = MY_SEAT_PREFIX + roomTopicKey(code, pin);
+        try {
+          // Prefer per-tab sessionStorage so multiple incognito/desktop tabs act as independent players
+          const tabSeat = sessionStorage.getItem(k);
+          if (tabSeat) return tabSeat;
+        } catch (e) {}
+        return null;
       }
       function saveMySeatId(code, pin, seatId) {
+        const k = MY_SEAT_PREFIX + roomTopicKey(code, pin);
         try {
-          const k = MY_SEAT_PREFIX + roomTopicKey(code, pin);
-          if (seatId) localStorage.setItem(k, seatId);
-          else localStorage.removeItem(k);
+          if (seatId) sessionStorage.setItem(k, seatId);
+          else sessionStorage.removeItem(k);
         } catch (e) {}
       }
 
@@ -887,13 +887,13 @@
           bc.onmessage = (ev) => {
             const curKey = roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
             if (ev.data && ev.data.topicKey === curKey && ev.data.sender !== CLIENT_ID) {
-              applyRemoteSession(ev.data.session);
+              applyRemoteSession(ev.data.session, true);
             }
           };
         }
       } catch (e) {}
 
-      function saveLocal() {
+      function saveLocal(broadcastBc = true) {
         const s = state.currentSession;
         const tk = roomTopicKey(s.roomCode, s.roomPin);
         try {
@@ -902,9 +902,11 @@
           localStorage.setItem(STORAGE_PREFIX + 'last_pin', s.roomPin || '');
           localStorage.setItem(ARCHIVES_KEY, JSON.stringify(state.archives));
         } catch (e) {}
-        try {
-          if (bc) bc.postMessage({ sender: CLIENT_ID, topicKey: tk, session: s });
-        } catch (e) {}
+        if (broadcastBc) {
+          try {
+            if (bc) bc.postMessage({ sender: CLIENT_ID, topicKey: tk, session: s });
+          } catch (e) {}
+        }
       }
 
       // ================= CONFLICT-FREE REALTIME MERGE =================
@@ -940,7 +942,7 @@
         setTimeout(() => { recentChangedPlayerIds.clear(); }, 700);
       }
 
-      function applyRemoteSession(remote) {
+      function applyRemoteSession(remote, fromBc = false) {
         if (!remote || remote.roomCode !== state.currentSession.roomCode) return;
         lastRemoteSnapshotTs = Date.now();
         if (syncReplyTimer) { clearTimeout(syncReplyTimer); syncReplyTimer = null; }
@@ -958,7 +960,7 @@
             deletedPlayerIds: remote.deletedPlayerIds || []
           };
           syncRemoteLastArchive(remote);
-          saveLocal();
+          saveLocal(!fromBc);
           renderAll();
           return;
         }
@@ -992,7 +994,7 @@
         };
 
         syncRemoteLastArchive(remote);
-        saveLocal();
+        saveLocal(!fromBc);
         renderAll();
       }
 
@@ -1621,7 +1623,10 @@
         document.getElementById('roleStatusLabel').textContent = myPlayer ? `我的座位：${myPlayer.name}` : '当前围观中';
         document.getElementById('seatCountLabel').textContent = s.players.length;
         document.getElementById('seatLockBadge').classList.toggle('hidden', !s.seatsLocked);
-        document.getElementById('toggleSeatLockBtn').textContent = s.seatsLocked ? '解锁座位' : '锁定座位';
+        const lockBtn = document.getElementById('toggleSeatLockBtn');
+        lockBtn.textContent = s.seatsLocked ? '解锁座位' : '锁定座位';
+        // When locked, spectators (not seated) should not see the unlock button
+        lockBtn.classList.toggle('hidden', !!s.seatsLocked && !myPlayer);
 
         // Hide duplicate "我要入座" in seat bar when room is empty (empty card has the single CTA)
         const hideSeatBtn = !!myPlayer || !!s.seatsLocked || s.players.length === 0;
@@ -1660,10 +1665,20 @@
             </div>
           `;
         } else {
-          // 1 seat -> full width; 2+ seats -> spacious 2-col grid so names & large scores never truncate on 375px screens
-          const gridCls = s.players.length === 1
-            ? 'grid grid-cols-1 gap-2.5'
-            : 'grid grid-cols-2 gap-2.5';
+          // Auto-adjust columns: 1..5 per row (6+ wraps neatly at 4~5 per row)
+          const cnt = s.players.length;
+          const gridCls = cnt === 1
+            ? 'grid grid-cols-1 gap-2'
+            : cnt === 2
+              ? 'grid grid-cols-2 gap-2'
+              : cnt === 3
+                ? 'grid grid-cols-3 gap-2'
+                : cnt === 4
+                  ? 'grid grid-cols-4 gap-1.5'
+                  : cnt === 5
+                    ? 'grid grid-cols-5 gap-1.5'
+                    : 'grid grid-cols-4 sm:grid-cols-5 gap-1.5';
+          const compact = cnt >= 4;
 
           wrap.innerHTML = `<div class="${gridCls}">
             ${s.players.map(p => {
@@ -1671,7 +1686,9 @@
               const isMe = p.id === mySeatId;
               const nick = p.name.trim() || '?';
               const nickLen = Array.from(nick).length;
-              const avatarTextCls = nickLen <= 2 ? 'text-sm' : nickLen <= 4 ? 'text-xs' : 'text-[11px]';
+              const avatarSize = compact ? 'w-11 h-11' : 'w-12 h-12';
+              const avatarTextCls = nickLen <= 2 ? 'text-xs' : nickLen === 3 ? 'text-[10px]' : 'text-[9px] leading-tight';
+              const scoreTextCls = compact ? 'text-base sm:text-lg' : 'text-xl';
               const scoreCls = st.netTotal > 0
                 ? 'text-emerald-600 dark:text-emerald-400'
                 : st.netTotal < 0
@@ -1683,10 +1700,10 @@
                 : 'hover:border-slate-300 dark:hover:border-slate-600';
 
               return `
-                <button type="button" data-card-player="${p.id}" class="min-w-0 relative card rounded-2xl px-3 py-3.5 flex flex-col items-center justify-center gap-2 text-center transition-all active:scale-[0.98] ${ringCls} ${flashCls}">
-                  ${isMe ? '<span class="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] leading-none font-bold">我</span>' : ''}
-                  <div class="h-10 min-w-[56px] max-w-full px-3 rounded-xl text-white font-bold ${avatarTextCls} flex items-center justify-center shadow-sm truncate" style="background:${p.color}">${escapeHtml(nick)}</div>
-                  <div class="text-2xl font-extrabold tabular-nums tracking-tight leading-none ${scoreCls}">${fmtSigned(st.netTotal)}</div>
+                <button type="button" data-card-player="${p.id}" class="min-w-0 relative card rounded-2xl px-1.5 py-2.5 flex flex-col items-center justify-center gap-1.5 text-center transition-all active:scale-[0.97] ${ringCls} ${flashCls}">
+                  ${isMe ? '<span class="absolute top-1 right-1 px-1 py-0.5 rounded bg-indigo-600 text-white text-[9px] leading-none font-bold">我</span>' : ''}
+                  <div class="${avatarSize} rounded-full text-white font-bold ${avatarTextCls} flex items-center justify-center shadow-sm px-1 overflow-hidden text-center break-all" style="background:${p.color}">${escapeHtml(nick)}</div>
+                  <div class="${scoreTextCls} font-extrabold tabular-nums tracking-tight leading-none w-full truncate ${scoreCls}">${fmtSigned(st.netTotal)}</div>
                 </button>
               `;
             }).join('')}
@@ -2009,36 +2026,11 @@
         renderAll();
       }
 
-      // Quick Pay / Receive
-      function updateQuickPayDirectionUI() {
-        const s = state.currentSession;
-        const me = s.players.find(p => p.id === mySeatId);
-        const target = s.players.find(p => p.id === quickPayTargetId);
-        if (!me || !target) return;
-        const isPay = quickPayDir === 'pay';
-        document.getElementById('quickPayTitle').textContent = isPay ? `${me.name} → ${target.name}` : `${target.name} → ${me.name}`;
-        document.getElementById('quickPayInputLabel').textContent = isPay ? '我付出的积分' : `向 ${target.name} 收取的积分`;
-        const inp = document.getElementById('quickPayInput');
-        inp.classList.toggle('text-rose-600', isPay);
-        inp.classList.toggle('dark:text-rose-400', isPay);
-        inp.classList.toggle('text-emerald-600', !isPay);
-        inp.classList.toggle('dark:text-emerald-400', !isPay);
-
-        document.querySelectorAll('.qp-dir-btn').forEach(b => {
-          const act = b.dataset.qpDir === quickPayDir;
-          if (act) {
-            b.className = `qp-dir-btn min-h-[38px] rounded-lg text-xs font-bold bg-white dark:bg-slate-700 shadow-sm transition-all ${b.dataset.qpDir === 'pay' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`;
-          } else {
-            b.className = 'qp-dir-btn min-h-[38px] rounded-lg text-xs font-bold text-slate-500 dark:text-slate-400 transition-all';
-          }
-        });
-        updateQuickPayPreview();
-      }
-
+      // Quick Pay (always current player paying target)
       function openQuickPay(targetId) {
         if (!mySeatId || !state.currentSession.players.some(p => p.id === mySeatId)) {
           showToast('当前为围观状态，请先入座再快捷记分');
-          openSeatModal();
+          if (!state.currentSession.seatsLocked) openSeatModal();
           return;
         }
         const s = state.currentSession;
@@ -2046,9 +2038,10 @@
         const target = s.players.find(p => p.id === targetId);
         if (!me || !target || me.id === target.id) return;
         quickPayTargetId = targetId;
-        quickPayDir = 'pay';
+        document.getElementById('quickPayTitle').textContent = `${me.name} → ${target.name}`;
+        document.getElementById('quickPayInputLabel').textContent = `付给 ${target.name} 的积分`;
         document.getElementById('quickPayInput').value = '';
-        updateQuickPayDirectionUI();
+        updateQuickPayPreview();
         openModal('quickPayModal');
         setTimeout(() => document.getElementById('quickPayInput').focus(), 60);
       }
@@ -2067,15 +2060,13 @@
         box.classList.remove('hidden');
         const raw = {};
         s.players.forEach(p => { raw[p.id] = 0; });
-        const payer = quickPayDir === 'pay' ? me : target;
-        const receiver = quickPayDir === 'pay' ? target : me;
-        raw[payer.id] = -amt;
-        raw[receiver.id] = amt;
+        raw[me.id] = -amt;
+        raw[target.id] = amt;
         const out = calculateRoundOutcome(s, raw);
-        const payerNet = out.entries[payer.id].net;
-        const recvNet = out.entries[receiver.id].net;
+        const payerNet = out.entries[me.id].net;
+        const recvNet = out.entries[target.id].net;
         const feeStr = out.totalFee > 0 ? `（公费 ${fmtNum(out.totalFee)}${out.hitCap ? ' · 已封顶' : ''}）` : '（无公费）';
-        box.innerHTML = `${escapeHtml(payer.name)} <strong class="text-rose-600 dark:text-rose-400">${fmtSigned(payerNet)}</strong> · ${escapeHtml(receiver.name)} <strong class="text-emerald-600 dark:text-emerald-400">${fmtSigned(recvNet)}</strong> <span class="text-amber-600 dark:text-amber-400">${feeStr}</span>`;
+        box.innerHTML = `${escapeHtml(me.name)} <strong class="text-rose-600 dark:text-rose-400">${fmtSigned(payerNet)}</strong> · ${escapeHtml(target.name)} <strong class="text-emerald-600 dark:text-emerald-400">${fmtSigned(recvNet)}</strong> <span class="text-amber-600 dark:text-amber-400">${feeStr}</span>`;
       }
 
       function submitQuickPay() {
@@ -2086,8 +2077,8 @@
         const raw = {};
         const names = {};
         s.players.forEach(p => { raw[p.id] = 0; names[p.id] = p.name; });
-        const payerId = quickPayDir === 'pay' ? mySeatId : quickPayTargetId;
-        const receiverId = quickPayDir === 'pay' ? quickPayTargetId : mySeatId;
+        const payerId = mySeatId;
+        const receiverId = quickPayTargetId;
         raw[payerId] = -amt;
         raw[receiverId] = amt;
         if (!validatePlayersExist(s, raw)) {
@@ -2550,13 +2541,7 @@
         openQuickPay(pid);
       });
 
-      // Quick pay / receive events
-      document.querySelectorAll('.qp-dir-btn').forEach(b => {
-        b.addEventListener('click', () => {
-          quickPayDir = b.dataset.qpDir;
-          updateQuickPayDirectionUI();
-        });
-      });
+      // Quick pay events
       document.getElementById('quickPayInput').addEventListener('input', updateQuickPayPreview);
       document.getElementById('clearQuickPayBtn').addEventListener('click', () => {
         document.getElementById('quickPayInput').value = '';
