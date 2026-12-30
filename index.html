@@ -196,9 +196,16 @@
       <!-- Scoreboard Cards Grid -->
       <div id="playerHorizontalWrap" class="w-full"></div>
 
-      <!-- Primary Action Button -->
-      <div id="roomActionRow">
-        <button id="openRoundSheetBtn" class="w-full min-h-[48px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm flex items-center justify-center gap-1.5 transition-all">
+      <!-- Card Dealing / Billiards Draw Panel -->
+      <div id="cardGamePanel" class="hidden card rounded-2xl p-3 space-y-2.5"></div>
+
+      <!-- Primary Action Buttons -->
+      <div id="roomActionRow" class="flex items-center gap-2">
+        <button id="openDealModalBtn" type="button" class="min-h-[48px] px-4 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-bold text-sm shadow-sm inline-flex items-center justify-center gap-1.5 shrink-0 transition-all">
+          <span>🃏</span>
+          <span>发牌</span>
+        </button>
+        <button id="openRoundSheetBtn" class="flex-1 min-h-[48px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm flex items-center justify-center gap-1.5 transition-all">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
           <span>整轮记分</span>
         </button>
@@ -219,7 +226,7 @@
       <div class="flex items-center justify-between px-0.5">
         <div>
           <h2 class="text-base font-extrabold text-slate-900 dark:text-white">本场明细</h2>
-          <p class="text-[11px] text-slate-400 dark:text-slate-500">最新一轮 1 分钟内可修改或撤销</p>
+          <p class="text-[11px] text-slate-400 dark:text-slate-500">3 分钟内可修改/撤销本人记录，漏录可随时补录</p>
         </div>
         <button id="exportCsvBtn" class="min-h-[36px] px-3 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors">导出 CSV</button>
       </div>
@@ -351,24 +358,31 @@
           <span id="quickPayMismatchText" class="leading-snug min-w-0"></span>
           <button type="button" id="quickPaySwitchTargetBtn" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shrink-0 whitespace-nowrap"></button>
         </div>
+        <!-- Prominent Target Recipient Display -->
+        <div id="quickPayHeroTarget" class="flex items-center justify-center gap-3 py-1">
+          <div id="quickPayHeroAvatar" class="w-14 h-14 rounded-full text-white font-extrabold text-sm flex items-center justify-center shadow-sm px-1 text-center break-all shrink-0"></div>
+          <div class="text-left min-w-0">
+            <div id="quickPayInputLabel" class="text-xs font-semibold text-slate-400 dark:text-slate-500">付给</div>
+            <div id="quickPayHeroName" class="text-xl font-extrabold text-slate-900 dark:text-white truncate"></div>
+          </div>
+        </div>
         <div id="quickPayTargetPickerWrap" class="hidden space-y-1.5">
-          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">付给谁</div>
+          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">切换付给谁</div>
           <div id="quickPayTargetPicker" class="flex flex-wrap gap-1.5"></div>
         </div>
         <div class="text-center relative">
-          <label id="quickPayInputLabel" for="quickPayInput" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">付出积分</label>
           <div class="relative flex items-center justify-center">
             <input id="quickPayInput" type="number" inputmode="decimal" min="0" max="999999" step="any" placeholder="0"
-              class="w-full text-center text-4xl font-extrabold text-rose-600 dark:text-rose-400 bg-transparent tabular-nums py-1.5 border-b border-slate-200 dark:border-slate-700 focus:border-indigo-500 focus:outline-none">
-            <button type="button" id="clearQuickPayBtn" class="absolute right-0 min-h-[36px] px-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">清零</button>
+              class="w-full text-center text-5xl font-extrabold text-rose-600 dark:text-rose-400 bg-transparent tabular-nums py-2 border-b-2 border-slate-200 dark:border-slate-700 focus:border-indigo-500 focus:outline-none">
+            <button type="button" id="clearQuickPayBtn" class="absolute right-0 min-h-[38px] px-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">清零</button>
           </div>
         </div>
         <div class="grid grid-cols-5 gap-1.5">
-          <button type="button" data-quick-set="15" class="quick-set-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">15</button>
-          <button type="button" data-quick-set="30" class="quick-set-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">30</button>
-          <button type="button" data-quick-set="60" class="quick-set-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">60</button>
-          <button type="button" data-quick-set="90" class="quick-set-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">90</button>
-          <button type="button" data-quick-add="30" class="quick-add-btn min-h-[42px] rounded-xl bg-indigo-50 dark:bg-indigo-950 hover:bg-indigo-100 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300 text-sm font-bold tabular-nums">+30</button>
+          <button type="button" data-quick-set="15" class="quick-set-btn min-h-[46px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-base font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">15</button>
+          <button type="button" data-quick-set="30" class="quick-set-btn min-h-[46px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-base font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">30</button>
+          <button type="button" data-quick-set="60" class="quick-set-btn min-h-[46px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-base font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">60</button>
+          <button type="button" data-quick-set="90" class="quick-set-btn min-h-[46px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-base font-extrabold text-slate-900 dark:text-slate-100 tabular-nums">90</button>
+          <button type="button" data-quick-add="30" class="quick-add-btn min-h-[46px] rounded-xl bg-indigo-50 dark:bg-indigo-950 hover:bg-indigo-100 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300 text-base font-extrabold tabular-nums">+30</button>
         </div>
         <div id="quickPayPreview" class="hidden rounded-xl bg-slate-50 dark:bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 text-center tabular-nums"></div>
         <button id="confirmQuickPayBtn" class="w-full min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-sm transition-colors">
@@ -555,6 +569,64 @@
     </div>
   </div>
 
+  <!-- MODAL: Deal Cards Setup (Uniform or Per-Player counts) -->
+  <div id="dealModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 gap-2">
+        <h3 class="font-bold text-slate-900 dark:text-white text-base">🃏 本局发牌设置</h3>
+        <div class="flex items-center gap-2">
+          <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
+            <button type="button" data-deal-mode="uniform" class="deal-mode-btn px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">统一张数</button>
+            <button type="button" data-deal-mode="custom" class="deal-mode-btn px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400">单独设定</button>
+          </div>
+          <button data-close-modal="dealModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-3.5">
+        <div id="dealUniformWrap" class="space-y-2.5">
+          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">每人发几张牌（初始仅本人可见）</div>
+          <div class="grid grid-cols-5 gap-1.5">
+            <button type="button" data-deal-preset="1" class="deal-preset-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-extrabold text-slate-800 dark:text-slate-100">1张</button>
+            <button type="button" data-deal-preset="2" class="deal-preset-btn min-h-[42px] rounded-xl bg-amber-500 text-sm font-extrabold text-white">2张</button>
+            <button type="button" data-deal-preset="3" class="deal-preset-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-extrabold text-slate-800 dark:text-slate-100">3张</button>
+            <button type="button" data-deal-preset="4" class="deal-preset-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-extrabold text-slate-800 dark:text-slate-100">4张</button>
+            <button type="button" data-deal-preset="5" class="deal-preset-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-extrabold text-slate-800 dark:text-slate-100">5张</button>
+          </div>
+          <div class="flex items-center justify-between pt-1">
+            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">自定义每人张数</span>
+            <input id="dealUniformInput" type="number" min="1" max="13" value="2" class="w-20 h-10 text-center text-base font-extrabold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-amber-500">
+          </div>
+        </div>
+        <div id="dealCustomWrap" class="hidden space-y-2">
+          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">为每位成员单独设定发牌张数（0 = 本局不发牌）</div>
+          <div id="dealCustomList" class="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden"></div>
+        </div>
+        <div id="dealSummaryHint" class="rounded-xl bg-slate-50 dark:bg-slate-800/80 px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 text-center tabular-nums"></div>
+      </div>
+      <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 shrink-0">
+        <button id="confirmDealBtn" class="w-full min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm transition-colors">开始发牌</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Penalty Card (Temporary +1 card) -->
+  <div id="penaltyModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 dark:text-white text-base">⚠️ 临时罚一张牌</h3>
+        <button data-close-modal="penaltyModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-4 modal-safe-footer space-y-3">
+        <div class="text-xs text-slate-500 dark:text-slate-400">选择要罚牌的成员（从剩余牌堆随机补发 1 张暗牌，本局可多次罚牌）</div>
+        <div id="penaltyPlayerList" class="grid grid-cols-2 gap-2"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: Confirm -->
   <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-xs w-full shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
@@ -582,7 +654,7 @@
         'wss://broker.emqx.io:8084/mqtt',
         'wss://broker.hivemq.com:8884/mqtt'
       ];
-      const EDIT_WINDOW_MS = 60 * 1000; // 1 minute edit/undo window
+      const EDIT_WINDOW_MS = 3 * 60 * 1000; // 3 minutes edit/undo/merge window
       const AUTO_ARCHIVE_MS = 2 * 60 * 60 * 1000; // 2 hours inactivity auto-archive & new game
       const MAX_SCORE = 999999;
 
@@ -689,7 +761,8 @@
             rounding: 'round'
           },
           rounds: [],
-          deletedRoundIds: []
+          deletedRoundIds: [],
+          cardGame: null
         };
       }
 
@@ -843,6 +916,10 @@
       let statsScope = 'current';
       let quickPayTargetId = null;
       let editingMyPayRoundId = null;
+      let backfillRoundId = null;
+      let dealMode = 'uniform'; // 'uniform' | 'custom'
+      let dealUniformCount = 2;
+      let dealCustomCounts = {};
       let quickPayDir = 'pay'; // unused legacy var removed in UI
       let sheetMode = 'single'; // 'single' | 'multi'
       let sheetScorerId = null;
@@ -1050,6 +1127,8 @@
         const mergedRounds = Array.from(roundMap.values()).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
 
         const useRemoteMeta = (remote.updatedAt || 0) >= (local.updatedAt || 0);
+        const localCgTs = (local.cardGame && local.cardGame.updatedAt) || 0;
+        const remoteCgTs = (remote.cardGame && remote.cardGame.updatedAt) || 0;
         state.currentSession = {
           ...local,
           title: useRemoteMeta ? (remote.title || local.title) : local.title,
@@ -1059,6 +1138,7 @@
           deletedPlayerIds: Array.from(delPlayerSet),
           rounds: mergedRounds,
           deletedRoundIds: Array.from(delRoundSet),
+          cardGame: remoteCgTs >= localCgTs ? (remote.cardGame || local.cardGame || null) : local.cardGame,
           lastActivityAt: mergedRounds.length ? new Date(mergedRounds[mergedRounds.length - 1].timestamp).getTime() : null,
           updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0)
         };
@@ -1136,6 +1216,14 @@
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal();
           renderAll();
+        } else if (ev.type === 'CARD_UPDATE' && ev.cardGame) {
+          const curTs = (s.cardGame && s.cardGame.updatedAt) || 0;
+          if ((ev.cardGame.updatedAt || 0) >= curTs) {
+            s.cardGame = ev.cardGame;
+            s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+            saveLocal();
+            renderAll();
+          }
         } else if (ev.type === 'ARCHIVE' && ev.archive && ev.nextSession) {
           if (ev.archive.roomCode === s.roomCode) addArchiveDedup(ev.archive);
           if ((Number(ev.nextSession.sessionEpoch) || 0) <= (Number(s.sessionEpoch) || 0)) {
@@ -1418,7 +1506,8 @@
           deletedPlayerIds: s.deletedPlayerIds || [],
           feeConfig: { ...s.feeConfig },
           rounds: [],
-          deletedRoundIds: []
+          deletedRoundIds: [],
+          cardGame: null
         };
       }
 
@@ -1816,6 +1905,304 @@
           const recent = [...s.rounds].reverse().slice(0, 6);
           feedEl.innerHTML = recent.map((r, idx) => renderRoundRowHtml(r, s.rounds.length - idx)).join('');
         }
+        renderCardGamePanel();
+      }
+
+      // ================= CARD DEALING / BILLIARDS DRAW SYSTEM =================
+      function buildShuffledDeck() {
+        const suits = [
+          { s: '♠', c: 'black' },
+          { s: '♥', c: 'red' },
+          { s: '♣', c: 'black' },
+          { s: '♦', c: 'red' }
+        ];
+        const ranks = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+        const deck = [];
+        suits.forEach(({ s, c }) => {
+          ranks.forEach(r => {
+            deck.push({ id: `${s}_${r}`, suit: s, rank: r, color: c, revealed: false, penalty: false });
+          });
+        });
+        for (let i = deck.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = deck[i]; deck[i] = deck[j]; deck[j] = tmp;
+        }
+        return deck;
+      }
+
+      function getUnrevealedPlayerNames(cg) {
+        if (!cg || !cg.hands) return [];
+        const s = state.currentSession;
+        const names = [];
+        Object.keys(cg.hands).forEach(pid => {
+          const cards = cg.hands[pid] || [];
+          if (cards.some(c => !c.revealed)) {
+            const p = s.players.find(x => x.id === pid);
+            names.push(p ? p.name : '成员');
+          }
+        });
+        return names;
+      }
+
+      function buildCurrentRevealedCardSnapshot() {
+        const cg = state.currentSession.cardGame;
+        if (!cg || !cg.hands) return null;
+        const s = state.currentSession;
+        const snap = [];
+        Object.keys(cg.hands).forEach(pid => {
+          const cards = (cg.hands[pid] || []).filter(c => c.revealed);
+          if (cards.length > 0) {
+            const p = s.players.find(x => x.id === pid);
+            snap.push({
+              pid,
+              name: p ? p.name : '成员',
+              cards: cards.map(c => ({ suit: c.suit, rank: c.rank, color: c.color, penalty: !!c.penalty }))
+            });
+          }
+        });
+        return snap.length ? { roundNo: cg.roundNo || 1, list: snap } : null;
+      }
+
+      function renderMiniCardHtml(card, isMine) {
+        const isRed = card.color === 'red';
+        const showFace = isMine || card.revealed;
+        const penaltyBadge = card.penalty
+          ? '<span class="absolute -top-1.5 -right-1.5 px-1 py-0.2 rounded bg-orange-500 text-white text-[9px] leading-tight font-extrabold shadow-sm">罚</span>'
+          : '';
+        if (!showFace) {
+          return `
+            <div class="relative w-11 h-14 rounded-lg bg-gradient-to-br from-indigo-600 to-violet-700 border border-indigo-400/50 shadow-sm flex items-center justify-center select-none shrink-0">
+              ${penaltyBadge}
+              <span class="text-white/75 text-sm font-extrabold">?</span>
+            </div>
+          `;
+        }
+        const canRevealClick = isMine && !card.revealed;
+        const tag = canRevealClick ? `button type="button" data-reveal-card="${card.id}"` : 'div';
+        const closeTag = canRevealClick ? 'button' : 'div';
+        const faceBorder = card.revealed
+          ? 'border-emerald-400 dark:border-emerald-500 ring-1 ring-emerald-400/40'
+          : 'border-slate-300 dark:border-slate-600 hover:border-indigo-500 active:scale-95';
+        return `
+          <${tag} class="relative w-12 h-16 rounded-lg bg-white dark:bg-slate-800 border ${faceBorder} shadow-sm flex flex-col items-center justify-center gap-0.5 transition-all shrink-0 select-none">
+            ${penaltyBadge}
+            <span class="text-sm font-extrabold leading-none ${isRed ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'}">${card.suit}${card.rank}</span>
+            ${isMine ? `<span class="text-[9px] font-bold leading-none ${card.revealed ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-500 dark:text-indigo-400'}">${card.revealed ? '已亮' : '点亮牌'}</span>` : ''}
+          </${closeTag}>
+        `;
+      }
+
+      function renderCardGamePanel() {
+        const panel = document.getElementById('cardGamePanel');
+        if (!panel) return;
+        const s = state.currentSession;
+        const cg = s.cardGame;
+        if (!cg || !cg.hands || Object.keys(cg.hands).length === 0) {
+          panel.classList.add('hidden');
+          panel.innerHTML = '';
+          return;
+        }
+        panel.classList.remove('hidden');
+        const restricted = isSpectatorRestricted() || !mySeatId;
+        const unrevealedNames = getUnrevealedPlayerNames(cg);
+        const allRevealed = unrevealedNames.length === 0;
+        const remDeck = (cg.deck || []).length;
+
+        // Sort players so "me" is always on top
+        const playerIds = Object.keys(cg.hands).sort((a, b) => (a === mySeatId ? -1 : b === mySeatId ? 1 : 0));
+        const rowsHtml = playerIds.map(pid => {
+          const cards = cg.hands[pid] || [];
+          if (!cards.length) return '';
+          const p = s.players.find(x => x.id === pid);
+          const name = p ? p.name : '成员';
+          const color = p ? p.color : '#64748b';
+          const isMe = pid === mySeatId;
+          const myUnrevealedCnt = cards.filter(c => !c.revealed).length;
+
+          return `
+            <div class="rounded-xl p-2.5 ${isMe ? 'bg-indigo-50/60 dark:bg-indigo-950/35 border border-indigo-200/80 dark:border-indigo-800/70' : 'bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60'} space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${color}"></span>
+                  <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(name)}${isMe ? '（我的手牌）' : ''}</span>
+                  <span class="text-[11px] font-semibold text-slate-400 tabular-nums shrink-0">${cards.length}张</span>
+                </div>
+                ${isMe && myUnrevealedCnt > 0 ? `<button type="button" data-reveal-all-mine="1" class="min-h-[30px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0">全部亮牌</button>` : (myUnrevealedCnt === 0 ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">已全亮</span>' : '<span class="text-[11px] text-slate-400 shrink-0">未全亮</span>')}
+              </div>
+              <div class="flex flex-wrap gap-2 pt-0.5">
+                ${cards.map(c => renderMiniCardHtml(c, isMe)).join('')}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        panel.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-extrabold text-slate-900 dark:text-white">🃏 第 ${cg.roundNo || 1} 局手牌</span>
+                <span class="text-[11px] font-semibold text-slate-400 tabular-nums">牌堆剩 ${remDeck} 张</span>
+              </div>
+              ${allRevealed ? '<div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">全员已亮牌，可记分或重新发牌</div>' : '<div class="text-[11px] text-slate-400 mt-0.5">仅本人可点亮自己的牌，他人暗牌不可见</div>'}
+            </div>
+            ${!restricted ? `
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" data-open-penalty="1" class="min-h-[34px] px-2.5 rounded-lg bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 border border-orange-200/80 dark:border-orange-800/60 text-xs font-bold">+罚牌</button>
+                <button type="button" data-redeal-cards="1" class="min-h-[34px] px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">重发</button>
+              </div>
+            ` : ''}
+          </div>
+          <div class="space-y-2">${rowsHtml}</div>
+        `;
+      }
+
+      function openDealModalFlow() {
+        const s = state.currentSession;
+        if (isSpectatorRestricted() || !mySeatId) { showToast('请先入座后再发牌'); return; }
+        if (s.players.length < 1) { showToast('至少需要 1 人入座才能发牌', 'error'); return; }
+        const unrevealed = getUnrevealedPlayerNames(s.cardGame);
+        if (unrevealed.length > 0) {
+          askConfirm(
+            '还有人未亮牌，确定重新发牌？',
+            `${unrevealed.join('、')} 还有未亮出的暗牌。重新发牌将开启新一局手牌，确定继续吗？`,
+            () => showDealSetupModal()
+          );
+          return;
+        }
+        showDealSetupModal();
+      }
+
+      function showDealSetupModal() {
+        const s = state.currentSession;
+        s.players.forEach(p => {
+          if (dealCustomCounts[p.id] === undefined) dealCustomCounts[p.id] = dealUniformCount;
+        });
+        renderDealModalBody();
+        openModal('dealModal');
+      }
+
+      function renderDealModalBody() {
+        const s = state.currentSession;
+        const isUniform = dealMode === 'uniform';
+        document.querySelectorAll('.deal-mode-btn').forEach(b => {
+          const act = b.dataset.dealMode === dealMode;
+          b.className = act
+            ? 'deal-mode-btn px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+            : 'deal-mode-btn px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400';
+        });
+        document.getElementById('dealUniformWrap').classList.toggle('hidden', !isUniform);
+        document.getElementById('dealCustomWrap').classList.toggle('hidden', isUniform);
+        document.getElementById('dealUniformInput').value = dealUniformCount;
+        document.querySelectorAll('.deal-preset-btn').forEach(b => {
+          const act = Number(b.dataset.dealPreset) === Number(dealUniformCount);
+          b.className = act
+            ? 'deal-preset-btn min-h-[42px] rounded-xl bg-amber-500 text-sm font-extrabold text-white'
+            : 'deal-preset-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-extrabold text-slate-800 dark:text-slate-100';
+        });
+
+        if (!isUniform) {
+          document.getElementById('dealCustomList').innerHTML = s.players.map(p => {
+            const cnt = Number(dealCustomCounts[p.id] ?? dealUniformCount) || 0;
+            return `
+              <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white dark:bg-slate-800/60">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-3 h-3 rounded-full shrink-0" style="background:${p.color}"></span>
+                  <span class="text-sm font-bold text-slate-900 dark:text-white truncate">${escapeHtml(p.name)}</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" data-custom-delta="-1" data-pid="${p.id}" class="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-700 text-base font-extrabold text-slate-700 dark:text-slate-100">−</button>
+                  <span class="w-7 text-center text-base font-extrabold tabular-nums text-slate-900 dark:text-white">${cnt}</span>
+                  <button type="button" data-custom-delta="1" data-pid="${p.id}" class="w-9 h-9 rounded-lg bg-amber-500 text-base font-extrabold text-white">+</button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        const totalNeed = s.players.reduce((sum, p) => sum + (isUniform ? dealUniformCount : (Number(dealCustomCounts[p.id]) || 0)), 0);
+        const hint = document.getElementById('dealSummaryHint');
+        if (totalNeed > 52) {
+          hint.innerHTML = `<span class="text-rose-600 dark:text-rose-400">共需 ${totalNeed} 张，超过 52 张牌堆上限</span>`;
+        } else {
+          hint.textContent = `共发 ${totalNeed} 张牌 · 发完后牌堆剩余 ${52 - totalNeed} 张（可用于临时罚牌）`;
+        }
+      }
+
+      function executeDealCards() {
+        const s = state.currentSession;
+        const isUniform = dealMode === 'uniform';
+        const counts = {};
+        let totalNeed = 0;
+        s.players.forEach(p => {
+          const c = Math.max(0, Math.min(13, parseInt(isUniform ? dealUniformCount : (dealCustomCounts[p.id] ?? 0), 10) || 0));
+          counts[p.id] = c;
+          totalNeed += c;
+        });
+        if (totalNeed <= 0) { showToast('请至少发 1 张牌', 'error'); return; }
+        if (totalNeed > 52) { showToast('总发牌数不能超过 52 张', 'error'); return; }
+
+        const deck = buildShuffledDeck();
+        const hands = {};
+        s.players.forEach(p => {
+          const c = counts[p.id];
+          if (c > 0) hands[p.id] = deck.splice(0, c);
+        });
+
+        const prevCg = s.cardGame;
+        const nextRoundNo = prevCg ? (Number(prevCg.roundNo) || 1) + 1 : 1;
+        const cg = {
+          id: uid('cg'),
+          roundNo: nextRoundNo,
+          startedAt: Date.now(),
+          updatedAt: Date.now(),
+          deck,
+          hands
+        };
+        s.cardGame = cg;
+        publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: Date.now() });
+        closeModal('dealModal');
+        renderAll();
+        showToast(`第 ${nextRoundNo} 局已发牌`, 'success');
+      }
+
+      function openPenaltyModal() {
+        const s = state.currentSession;
+        if (isSpectatorRestricted() || !mySeatId) return;
+        const cg = s.cardGame;
+        if (!cg || !cg.deck || cg.deck.length === 0) {
+          showToast('牌堆已空，无法继续罚牌', 'error');
+          return;
+        }
+        document.getElementById('penaltyPlayerList').innerHTML = s.players.map(p => {
+          const curCnt = (cg.hands && cg.hands[p.id]) ? cg.hands[p.id].length : 0;
+          return `
+            <button type="button" data-penalty-pid="${p.id}" class="min-h-[48px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-orange-50 dark:hover:bg-orange-950/50 border border-slate-200 dark:border-slate-700 hover:border-orange-400 flex items-center justify-between gap-2 text-left transition-colors">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-3 h-3 rounded-full shrink-0" style="background:${p.color}"></span>
+                <span class="text-sm font-bold text-slate-900 dark:text-white truncate">${escapeHtml(p.name)}</span>
+              </div>
+              <span class="text-xs font-bold text-orange-600 dark:text-orange-400 shrink-0 tabular-nums">${curCnt}→${curCnt + 1}</span>
+            </button>
+          `;
+        }).join('');
+        openModal('penaltyModal');
+      }
+
+      function applyPenaltyCard(pid) {
+        const s = state.currentSession;
+        const cg = s.cardGame;
+        if (!cg || !cg.deck || cg.deck.length === 0) { showToast('牌堆已空', 'error'); closeModal('penaltyModal'); return; }
+        const card = cg.deck.shift();
+        card.penalty = true;
+        card.revealed = false;
+        if (!cg.hands[pid]) cg.hands[pid] = [];
+        cg.hands[pid].push(card);
+        cg.updatedAt = Date.now();
+        publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: Date.now() });
+        closeModal('penaltyModal');
+        renderAll();
+        const p = s.players.find(x => x.id === pid);
+        showToast(`已给「${p ? p.name : '成员'}」罚 1 张牌`, 'success');
       }
 
       function getRecentMismatchRoundIds() {
@@ -1829,7 +2216,7 @@
         const r0 = rds[rds.length - 2];
         const t1 = new Date(r1.timestamp).getTime();
         const t0 = new Date(r0.timestamp).getTime();
-        if (now - t1 <= 90 * 1000 && t1 - t0 <= 90 * 1000) {
+        if (now - t1 <= EDIT_WINDOW_MS && t1 - t0 <= EDIT_WINDOW_MS) {
           const w1 = Object.keys(r1.entries || {}).filter(pid => (Number(r1.entries[pid].raw) || 0) > 0);
           const w0 = Object.keys(r0.entries || {}).filter(pid => (Number(r0.entries[pid].raw) || 0) > 0);
           if (w1.length === 1 && w0.length === 1 && w1[0] !== w0[0]) {
@@ -1862,9 +2249,11 @@
         const myPlayer = state.currentSession.players.some(p => p.id === mySeatId);
         const owners = Array.isArray(r.owners) ? r.owners : (r.createdBy ? [r.createdBy] : []);
         const myEntry = mySeatId && r.entries ? r.entries[mySeatId] : null;
-        const myPaidAmt = myEntry && (Number(myEntry.raw) || 0) < 0 ? Math.abs(Number(myEntry.raw)) : 0;
+        const myRaw = myEntry ? (Number(myEntry.raw) || 0) : 0;
+        const myPaidAmt = myRaw < 0 ? Math.abs(myRaw) : 0;
         const isMyPayRecord = myPlayer && mySeatId && myPaidAmt > 0 && owners.includes(mySeatId);
         const isMyFullSheetRecord = myPlayer && mySeatId && !myPaidAmt && owners.length === 1 && owners[0] === mySeatId;
+        const canBackfill = myPlayer && mySeatId && myRaw === 0 && scorers.length === 1;
 
         const rightActions = (remMs > 0 && isMyPayRecord)
           ? `
@@ -1885,7 +2274,20 @@
                 </button>
               </div>
             `
-            : '';
+            : canBackfill
+              ? `
+                <button type="button" data-backfill-round="${r.id}" data-round-num="${num}" class="min-h-[34px] px-3 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 text-indigo-600 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60 text-xs font-bold shrink-0">
+                  补录
+                </button>
+              `
+              : '';
+
+        const cardSnapHtml = (r.cardSnapshot && Array.isArray(r.cardSnapshot.list) && r.cardSnapshot.list.length)
+          ? `<div class="pt-1 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-x-2.5 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+              <span class="font-bold text-amber-600 dark:text-amber-400">🃏 亮牌</span>
+              ${r.cardSnapshot.list.map(item => `<span>${escapeHtml(item.name)}: ${item.cards.map(c => `<strong class="${c.color === 'red' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}">${c.suit}${c.rank}${c.penalty ? '(罚)' : ''}</strong>`).join(' ')}</span>`).join('')}
+            </div>`
+          : '';
 
         return `
           <div class="card rounded-2xl px-3.5 py-2.5 space-y-1.5 ${isMismatchRow ? 'border-amber-300 dark:border-amber-700' : ''}">
@@ -1902,6 +2304,7 @@
             <div class="text-sm text-slate-800 dark:text-slate-200 leading-snug tabular-nums">
               ${payerText || '-'} <span class="text-slate-300 dark:text-slate-600 mx-0.5">→</span> ${scorerText || '-'}
             </div>
+            ${cardSnapHtml}
           </div>
         `;
       }
@@ -2195,8 +2598,8 @@
         const now = Date.now();
         // Find a recent round (within 90s) where someone else already paid a single winner who is NOT my current target and NOT myself
         const recentOther = [...(s.rounds || [])].reverse().find(r => {
-          if (r.id === editingMyPayRoundId) return false;
-          if (now - new Date(r.timestamp).getTime() > 90 * 1000) return false;
+          if (r.id === editingMyPayRoundId || r.id === backfillRoundId) return false;
+          if (now - new Date(r.timestamp).getTime() > EDIT_WINDOW_MS) return false;
           const posIds = Object.keys(r.entries || {}).filter(pid => (Number(r.entries[pid].raw) || 0) > 0);
           const otherPayers = Object.keys(r.entries || {}).filter(pid => pid !== mySeatId && (Number(r.entries[pid].raw) || 0) < 0);
           return posIds.length === 1 && otherPayers.length > 0 && posIds[0] !== quickPayTargetId && posIds[0] !== mySeatId;
@@ -2220,7 +2623,22 @@
         box.classList.remove('hidden');
       }
 
-      function openQuickPay(targetId, editRound = null) {
+      function updateQuickPayHero() {
+        const s = state.currentSession;
+        const target = s.players.find(p => p.id === quickPayTargetId);
+        if (!target) return;
+        const av = document.getElementById('quickPayHeroAvatar');
+        const nm = document.getElementById('quickPayHeroName');
+        const lb = document.getElementById('quickPayInputLabel');
+        if (av) {
+          av.style.background = target.color || '#4f46e5';
+          av.textContent = target.name || '?';
+        }
+        if (nm) nm.textContent = target.name || '';
+        if (lb) lb.textContent = backfillRoundId ? '补录付给' : '付给';
+      }
+
+      function openQuickPay(targetId, editRound = null, backfillRound = null, backfillNum = 0) {
         if (!mySeatId || !state.currentSession.players.some(p => p.id === mySeatId)) {
           showToast('当前为围观状态，请先入座再快捷记分');
           if (!state.currentSession.seatsLocked) openSeatModal();
@@ -2232,6 +2650,7 @@
         if (!me || !target || me.id === target.id) return;
 
         editingMyPayRoundId = editRound ? editRound.id : null;
+        backfillRoundId = backfillRound ? backfillRound.id : null;
         quickPayTargetId = targetId;
         const pickerWrap = document.getElementById('quickPayTargetPickerWrap');
         if (editRound) {
@@ -2241,14 +2660,23 @@
           document.getElementById('confirmQuickPayBtn').textContent = '保存修改';
           const myAmt = editRound.entries && editRound.entries[mySeatId] ? Math.abs(Number(editRound.entries[mySeatId].raw) || 0) : 0;
           document.getElementById('quickPayInput').value = myAmt > 0 ? String(myAmt) : '';
+        } else if (backfillRound) {
+          pickerWrap.classList.add('hidden');
+          document.getElementById('quickPayTitle').textContent = `补录第 ${backfillNum || ''} 轮`;
+          document.getElementById('confirmQuickPayBtn').textContent = '确认补录进本轮';
+          document.getElementById('quickPayInput').value = '';
         } else {
           pickerWrap.classList.add('hidden');
           document.getElementById('quickPayTitle').textContent = `${me.name} → ${target.name}`;
           document.getElementById('confirmQuickPayBtn').textContent = '确认记录';
           document.getElementById('quickPayInput').value = '';
         }
-        document.getElementById('quickPayInputLabel').textContent = `付给 ${target.name} 的积分`;
-        updateQuickPayMismatchHint();
+        updateQuickPayHero();
+        if (backfillRound) {
+          document.getElementById('quickPayMismatchHint').classList.add('hidden');
+        } else {
+          updateQuickPayMismatchHint();
+        }
         updateQuickPayPreview();
         openModal('quickPayModal');
         setTimeout(() => document.getElementById('quickPayInput').focus(), 60);
@@ -2299,7 +2727,39 @@
         const btn = document.getElementById('confirmQuickPayBtn');
         btn.disabled = true;
         try {
-          // Editing my own payment: if target changed to match another recent round's winner (within 90s), merge cleanly into ONE round!
+          // Backfill directly into a specific historical round (does NOT create a new round)
+          if (backfillRoundId) {
+            const bIdx = s.rounds.findIndex(r => r.id === backfillRoundId);
+            const targetR = bIdx !== -1 ? s.rounds[bIdx] : null;
+            if (targetR) {
+              const mergedRaw = {};
+              s.players.forEach(p => {
+                const prev = targetR.entries && targetR.entries[p.id] ? (Number(targetR.entries[p.id].raw) || 0) : 0;
+                mergedRaw[p.id] = cleanNum(prev + (raw[p.id] || 0));
+              });
+              const out = calculateRoundOutcome(s, mergedRaw, targetR.id);
+              const prevOwners = Array.isArray(targetR.owners) ? targetR.owners : (targetR.createdBy ? [targetR.createdBy] : []);
+              const nextOwners = prevOwners.includes(mySeatId) ? prevOwners : [...prevOwners, mySeatId];
+              const updated = {
+                ...targetR,
+                entries: out.entries,
+                playerNames: { ...(targetR.playerNames || {}), ...names },
+                totalFee: out.totalFee,
+                owners: nextOwners,
+                editedAt: Date.now()
+              };
+              s.rounds[bIdx] = updated;
+              flashPlayers([payerId, receiverId]);
+              publishRoomEvent({ type: 'EDIT_ROUND', round: updated, ts: Date.now() });
+            }
+            backfillRoundId = null;
+            closeModal('quickPayModal');
+            renderAll();
+            showToast('已补录进该轮', 'success');
+            return;
+          }
+
+          // Editing my own payment: if target changed to match another recent round's winner (within 3m), merge cleanly into ONE round!
           if (editingMyPayRoundId) {
             const idx = s.rounds.findIndex(r => r.id === editingMyPayRoundId);
             const r = idx !== -1 ? s.rounds[idx] : null;
@@ -2308,7 +2768,7 @@
             if (!r || !withinEdit) {
               editingMyPayRoundId = null;
               closeModal('quickPayModal');
-              showToast('已超过 1 分钟锁定窗口', 'error');
+              showToast('已超过 3 分钟锁定窗口', 'error');
               renderAll();
               return;
             }
@@ -2316,10 +2776,10 @@
             const oldReceiverId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0);
             const othersExistInRound = Object.keys(r.entries || {}).some(pid => pid !== mySeatId && (Number(r.entries[pid].raw) || 0) < 0);
 
-            // Check if another recent round (within 90s) already has receiverId as its single winner
+            // Check if another recent round (within 3m) already has receiverId as its single winner
             const mergeTargetIdx = s.rounds.findIndex((cand, cIdx) => {
               if (cIdx === idx) return false;
-              if (Date.now() - new Date(cand.timestamp).getTime() > 90 * 1000) return false;
+              if (Date.now() - new Date(cand.timestamp).getTime() > EDIT_WINDOW_MS) return false;
               const posIds = Object.keys(cand.entries || {}).filter(pid => (Number(cand.entries[pid].raw) || 0) > 0);
               const myPrev = cand.entries && cand.entries[mySeatId] ? (Number(cand.entries[mySeatId].raw) || 0) : 0;
               return posIds.length === 1 && posIds[0] === receiverId && myPrev === 0;
@@ -2424,9 +2884,10 @@
             return;
           }
 
-          // Smart round merge: if multiple losers pay the SAME winner within 90s (and this payer hasn't paid in latest round), merge into 1 round!
-          const MERGE_WINDOW_MS = 90 * 1000;
+          // Smart round merge: if multiple losers pay the SAME winner within 3m (and this payer hasn't paid in latest round), merge into 1 round!
+          const MERGE_WINDOW_MS = EDIT_WINDOW_MS;
           const latest = getLatestRound();
+          const curCardSnap = buildCurrentRevealedCardSnapshot();
           let mergedIntoLatest = false;
           if (latest && (Date.now() - new Date(latest.timestamp).getTime()) <= MERGE_WINDOW_MS) {
             const posIds = Object.keys(latest.entries || {}).filter(pid => (Number(latest.entries[pid].raw) || 0) > 0);
@@ -2447,6 +2908,7 @@
                 playerNames: { ...(latest.playerNames || {}), ...names },
                 totalFee: out.totalFee,
                 owners: nextOwners,
+                cardSnapshot: curCardSnap || latest.cardSnapshot || null,
                 editedAt: Date.now()
               };
               s.rounds[s.rounds.length - 1] = updatedRound;
@@ -2467,7 +2929,8 @@
               playerNames: names,
               totalFee: out.totalFee,
               createdBy: mySeatId,
-              owners: mySeatId ? [mySeatId] : []
+              owners: mySeatId ? [mySeatId] : [],
+              cardSnapshot: curCardSnap
             };
             s.rounds.push(roundObj);
             s.lastActivityAt = Date.now();
@@ -2494,7 +2957,7 @@
         s.players.forEach(p => { sheetMultiSign[p.id] = -1; });
 
         if (editRound) {
-          if (!isRoundEditable(editRound.id)) { showToast('已超过 1 分钟锁定窗口', 'error'); return; }
+          if (!isRoundEditable(editRound.id)) { showToast('已超过 3 分钟锁定窗口', 'error'); return; }
           editingRoundId = editRound.id;
           document.getElementById('roundSheetTitle').textContent = '修改本轮';
           document.getElementById('submitRoundSheetBtn').textContent = '保存修改';
@@ -2548,8 +3011,8 @@
           document.getElementById('scorerPickerGrid').innerHTML = s.players.map(p => {
             const act = p.id === sheetScorerId;
             return `
-              <button type="button" data-pick-scorer="${p.id}" class="min-h-[34px] px-3 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${act ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">
-                <span class="w-2 h-2 rounded-full shrink-0" style="background:${act ? '#ffffff' : p.color}"></span>
+              <button type="button" data-pick-scorer="${p.id}" class="min-h-[40px] px-4 rounded-full text-sm font-extrabold border inline-flex items-center gap-2 transition-colors ${act ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'}">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${act ? '#ffffff' : p.color}"></span>
                 <span>${escapeHtml(p.name)}</span>
               </button>
             `;
@@ -2559,16 +3022,16 @@
           document.getElementById('payerInputsList').innerHTML = others.map(p => {
             const val = sheetPayerInputs[p.id] || '';
             return `
-              <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+              <div class="px-3.5 py-3 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.color}"></span>
-                  <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(p.name)}</span>
+                  <span class="w-3 h-3 rounded-full shrink-0" style="background:${p.color}"></span>
+                  <span class="text-base font-extrabold text-slate-900 dark:text-white truncate">${escapeHtml(p.name)}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <input type="number" inputmode="decimal" min="0" max="999999" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
-                    class="w-20 h-9 px-2 text-right text-sm font-extrabold text-rose-600 dark:text-rose-400 tabular-nums rounded-lg border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 focus:outline-none focus:border-indigo-500">
-                  <button type="button" data-payer-add="${p.id}" data-amt="15" class="h-9 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">+15</button>
-                  <button type="button" data-payer-add="${p.id}" data-amt="30" class="h-9 px-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-bold tabular-nums">+30</button>
+                    class="w-24 h-11 px-2.5 text-right text-xl font-extrabold text-rose-600 dark:text-rose-400 tabular-nums rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 focus:outline-none focus:border-indigo-500">
+                  <button type="button" data-payer-add="${p.id}" data-amt="15" class="h-11 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200 tabular-nums">+15</button>
+                  <button type="button" data-payer-add="${p.id}" data-amt="30" class="h-11 px-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold tabular-nums">+30</button>
                 </div>
               </div>
             `;
@@ -2579,16 +3042,16 @@
             const sign = sheetMultiSign[p.id] || -1;
             const isWin = sign > 0;
             return `
-              <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+              <div class="px-3.5 py-3 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                  <button type="button" data-toggle-sign="${p.id}" class="h-7 px-2 rounded-md text-[11px] font-bold shrink-0 transition-colors ${isWin ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">${isWin ? '赢' : '输'}</button>
-                  <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(p.name)}</span>
+                  <button type="button" data-toggle-sign="${p.id}" class="h-8 px-2.5 rounded-lg text-xs font-extrabold shrink-0 transition-colors ${isWin ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">${isWin ? '赢' : '输'}</button>
+                  <span class="text-base font-extrabold text-slate-900 dark:text-white truncate">${escapeHtml(p.name)}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
                   <input type="number" inputmode="decimal" min="0" max="999999" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
-                    class="w-20 h-9 px-2 text-right text-sm font-extrabold tabular-nums rounded-lg border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 focus:outline-none focus:border-indigo-500 ${isWin ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
-                  <button type="button" data-payer-add="${p.id}" data-amt="15" class="h-9 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">+15</button>
-                  <button type="button" data-payer-add="${p.id}" data-amt="30" class="h-9 px-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-bold tabular-nums">+30</button>
+                    class="w-24 h-11 px-2.5 text-right text-xl font-extrabold tabular-nums rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 focus:outline-none focus:border-indigo-500 ${isWin ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
+                  <button type="button" data-payer-add="${p.id}" data-amt="15" class="h-11 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200 tabular-nums">+15</button>
+                  <button type="button" data-payer-add="${p.id}" data-amt="30" class="h-11 px-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold tabular-nums">+30</button>
                 </div>
               </div>
             `;
@@ -2697,7 +3160,7 @@
           if (editingRoundId) {
             if (!isRoundEditable(editingRoundId)) {
               closeModal('roundSheetModal');
-              showToast('已超过 1 分钟锁定窗口', 'error');
+              showToast('已超过 3 分钟锁定窗口', 'error');
               renderAll();
               return;
             }
@@ -2732,7 +3195,8 @@
             playerNames: names,
             totalFee: out.totalFee,
             createdBy: mySeatId,
-            owners: mySeatId ? [mySeatId] : []
+            owners: mySeatId ? [mySeatId] : [],
+            cardSnapshot: buildCurrentRevealedCardSnapshot()
           };
           s.rounds.push(roundObj);
           s.lastActivityAt = Date.now();
@@ -2898,7 +3362,7 @@
       document.querySelectorAll('.bottom-tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
       document.getElementById('viewAllRoundsLink').addEventListener('click', () => switchTab('rounds'));
       document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.closeModal)));
-      ['seatModal', 'quickPayModal', 'roundSheetModal', 'feeModal', 'roomModal', 'reportModal', 'archiveDetailModal', 'confirmModal'].forEach(mid => {
+      ['seatModal', 'quickPayModal', 'roundSheetModal', 'feeModal', 'roomModal', 'reportModal', 'archiveDetailModal', 'dealModal', 'penaltyModal', 'confirmModal'].forEach(mid => {
         document.getElementById(mid).addEventListener('click', e => { if (e.target.id === mid) closeModal(mid); });
       });
       document.getElementById('confirmOkBtn').addEventListener('click', () => {
@@ -2946,6 +3410,63 @@
         openQuickPay(pid);
       });
 
+      // Card dealing & reveal events
+      document.getElementById('openDealModalBtn').addEventListener('click', openDealModalFlow);
+      document.getElementById('cardGamePanel').addEventListener('click', e => {
+        const revealBtn = e.target.closest('[data-reveal-card]');
+        if (revealBtn) {
+          const cid = revealBtn.dataset.revealCard;
+          const cg = state.currentSession.cardGame;
+          if (!cg || !mySeatId || !cg.hands || !cg.hands[mySeatId]) return;
+          const card = cg.hands[mySeatId].find(c => c.id === cid);
+          if (!card || card.revealed) return;
+          card.revealed = true;
+          cg.updatedAt = Date.now();
+          publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: Date.now() });
+          renderCardGamePanel();
+          return;
+        }
+        if (e.target.closest('[data-reveal-all-mine]')) {
+          const cg = state.currentSession.cardGame;
+          if (!cg || !mySeatId || !cg.hands || !cg.hands[mySeatId]) return;
+          let changed = false;
+          cg.hands[mySeatId].forEach(c => { if (!c.revealed) { c.revealed = true; changed = true; } });
+          if (changed) {
+            cg.updatedAt = Date.now();
+            publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: Date.now() });
+            renderCardGamePanel();
+            showToast('已全部亮牌', 'success');
+          }
+          return;
+        }
+        if (e.target.closest('[data-open-penalty]')) { openPenaltyModal(); return; }
+        if (e.target.closest('[data-redeal-cards]')) { openDealModalFlow(); return; }
+      });
+      document.querySelectorAll('.deal-mode-btn').forEach(b => {
+        b.addEventListener('click', () => { dealMode = b.dataset.dealMode; renderDealModalBody(); });
+      });
+      document.querySelectorAll('.deal-preset-btn').forEach(b => {
+        b.addEventListener('click', () => { dealUniformCount = Number(b.dataset.dealPreset) || 2; renderDealModalBody(); });
+      });
+      document.getElementById('dealUniformInput').addEventListener('input', e => {
+        dealUniformCount = Math.max(1, Math.min(13, parseInt(e.target.value, 10) || 1));
+        renderDealModalBody();
+      });
+      document.getElementById('dealCustomList').addEventListener('click', e => {
+        const btn = e.target.closest('[data-custom-delta]');
+        if (!btn) return;
+        const pid = btn.dataset.pid;
+        const delta = Number(btn.dataset.customDelta) || 0;
+        const cur = Number(dealCustomCounts[pid] ?? dealUniformCount) || 0;
+        dealCustomCounts[pid] = Math.max(0, Math.min(13, cur + delta));
+        renderDealModalBody();
+      });
+      document.getElementById('confirmDealBtn').addEventListener('click', executeDealCards);
+      document.getElementById('penaltyPlayerList').addEventListener('click', e => {
+        const btn = e.target.closest('[data-penalty-pid]');
+        if (btn) applyPenaltyCard(btn.dataset.penaltyPid);
+      });
+
       // Quick pay events
       document.getElementById('quickPaySwitchTargetBtn').addEventListener('click', e => {
         const nextId = e.currentTarget.dataset.switchTo;
@@ -2953,10 +3474,8 @@
         quickPayTargetId = nextId;
         const me = state.currentSession.players.find(p => p.id === mySeatId);
         const target = state.currentSession.players.find(p => p.id === quickPayTargetId);
-        if (target) {
-          if (!editingMyPayRoundId && me) document.getElementById('quickPayTitle').textContent = `${me.name} → ${target.name}`;
-          document.getElementById('quickPayInputLabel').textContent = `付给 ${target.name} 的积分`;
-        }
+        if (target && !editingMyPayRoundId && me) document.getElementById('quickPayTitle').textContent = `${me.name} → ${target.name}`;
+        updateQuickPayHero();
         if (editingMyPayRoundId) renderQuickPayTargetPicker();
         updateQuickPayMismatchHint();
         updateQuickPayPreview();
@@ -2965,8 +3484,7 @@
         const b = e.target.closest('[data-qp-target]');
         if (!b) return;
         quickPayTargetId = b.dataset.qpTarget;
-        const target = state.currentSession.players.find(p => p.id === quickPayTargetId);
-        if (target) document.getElementById('quickPayInputLabel').textContent = `付给 ${target.name} 的积分`;
+        updateQuickPayHero();
         renderQuickPayTargetPicker();
         updateQuickPayMismatchHint();
         updateQuickPayPreview();
@@ -3063,12 +3581,22 @@
       function handleRoundActionClick(e) {
         if (isSpectatorRestricted() || !mySeatId) return;
         const s = state.currentSession;
+        const backfillBtn = e.target.closest('[data-backfill-round]');
+        if (backfillBtn) {
+          const rid = backfillBtn.dataset.backfillRound;
+          const rNum = backfillBtn.dataset.roundNum || '';
+          const r = s.rounds.find(x => x.id === rid);
+          if (!r) return;
+          const posId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0 && pid !== mySeatId);
+          if (posId) openQuickPay(posId, null, r, rNum);
+          return;
+        }
         const editMyPayBtn = e.target.closest('[data-edit-my-pay]');
         if (editMyPayBtn) {
           const rid = editMyPayBtn.dataset.editMyPay;
           const r = s.rounds.find(x => x.id === rid);
           const within = r && (Date.now() - new Date(r.timestamp).getTime() <= EDIT_WINDOW_MS);
-          if (!r || !within) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
+          if (!r || !within) { showToast('超过 3 分钟已锁定', 'error'); renderAll(); return; }
           const posId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0 && pid !== mySeatId)
             || (s.players.find(p => p.id !== mySeatId) || {}).id;
           if (posId) openQuickPay(posId, r);
@@ -3080,7 +3608,7 @@
           const r = s.rounds.find(x => x.id === rid);
           const owners = r ? (Array.isArray(r.owners) ? r.owners : (r.createdBy ? [r.createdBy] : [])) : [];
           if (!r || !(owners.length === 1 && owners[0] === mySeatId)) { showToast('只能修改自己提交的记录', 'error'); return; }
-          if (!isRoundEditable(rid)) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
+          if (!isRoundEditable(rid)) { showToast('超过 3 分钟已锁定', 'error'); renderAll(); return; }
           openRoundSheet(r);
           return;
         }
@@ -3090,7 +3618,7 @@
           const r = s.rounds.find(x => x.id === rid);
           const owners = r ? (Array.isArray(r.owners) ? r.owners : (r.createdBy ? [r.createdBy] : [])) : [];
           if (!r || !(owners.length === 1 && owners[0] === mySeatId)) { showToast('只能撤销自己提交的记录', 'error'); return; }
-          if (!isRoundEditable(rid)) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
+          if (!isRoundEditable(rid)) { showToast('超过 3 分钟已锁定', 'error'); renderAll(); return; }
           askConfirm('撤销刚刚这轮？', '撤销后分数与公费将恢复至上一轮状态。', () => {
             if (!isRoundEditable(rid)) { showToast('已超过 1 分钟锁定窗口', 'error'); renderAll(); return; }
             if (!s.deletedRoundIds) s.deletedRoundIds = [];
@@ -3109,12 +3637,12 @@
           const idx = s.rounds.findIndex(x => x.id === rid);
           const r = idx !== -1 ? s.rounds[idx] : null;
           const within = r && (Date.now() - new Date(r.timestamp).getTime() <= EDIT_WINDOW_MS);
-          if (!r || !within) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
+          if (!r || !within) { showToast('超过 3 分钟已锁定', 'error'); renderAll(); return; }
           const myEntry = r.entries && r.entries[mySeatId];
           if (!myEntry || (Number(myEntry.raw) || 0) >= 0) return;
           askConfirm('撤回我的这笔付分？', '仅撤回你本人的付分，不影响同轮其他人的记录。', () => {
             const stillWithin = Date.now() - new Date(r.timestamp).getTime() <= EDIT_WINDOW_MS;
-            if (!stillWithin) { showToast('已超过 1 分钟锁定窗口', 'error'); renderAll(); return; }
+            if (!stillWithin) { showToast('已超过 3 分钟锁定窗口', 'error'); renderAll(); return; }
             const myPaid = Math.abs(Number(myEntry.raw) || 0);
             const posId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0);
             const newRaw = {};
