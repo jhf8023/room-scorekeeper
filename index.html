@@ -629,8 +629,8 @@
               <button type="button" data-deal-preset="2" class="deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 transition-all">2张</button>
               <button type="button" data-deal-preset="3" class="deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 transition-all">3张</button>
               <button type="button" data-deal-preset="4" class="deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 transition-all">4张</button>
-              <button type="button" data-deal-preset="5" class="deal-preset-btn h-10 rounded-xl bg-amber-500 text-[13px] font-bold text-white shadow-sm transition-all">5张</button>
-              <button type="button" data-deal-preset="7" class="deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 transition-all">7张</button>
+              <button type="button" data-deal-preset="5" class="deal-preset-btn h-10 rounded-xl bg-indigo-600 text-[13px] font-bold text-white shadow-sm transition-all">5张</button>
+              <button type="button" data-deal-preset="6" class="deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 transition-all">6张</button>
             </div>
           </div>
 
@@ -2328,9 +2328,9 @@
         // Unrevealed card of OTHER players: indigo/violet card back
         if (!showFace) {
           return `
-            <div class="relative h-16 rounded-lg bg-gradient-to-br from-indigo-600 to-violet-700 border border-indigo-400/50 shadow-sm flex items-center justify-center select-none">
+            <div class="relative h-[74px] rounded-xl bg-gradient-to-br from-indigo-600 to-violet-700 border border-indigo-400/50 shadow-sm flex items-center justify-center select-none">
               ${penaltyBadge}
-              <span class="text-white/75 text-sm font-extrabold">?</span>
+              <span class="text-white/75 text-lg font-extrabold">?</span>
             </div>
           `;
         }
@@ -2368,17 +2368,17 @@
         }
 
         const isJoker = !!card.isJoker || card.rank === '大王' || card.rank === '小王';
-        const rankSize = isJoker ? 'text-xs' : (card.rank === '10' ? 'text-sm' : 'text-base');
-        const suitSize = isJoker ? 'text-base' : 'text-lg';
+        const rankSize = isJoker ? 'text-[15px]' : (card.rank === '10' ? 'text-xl tracking-tight' : 'text-2xl');
+        const suitSize = isJoker ? 'text-xl' : 'text-2xl';
         const collidedTag = isCollided
-          ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-amber-500 text-white text-[8px] leading-tight font-bold whitespace-nowrap shadow-sm">撞牌</span>'
+          ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-amber-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">撞牌</span>'
           : '';
 
         return `
-          <${tag} class="relative h-16 rounded-lg ${cardStyle} flex flex-col items-center justify-center gap-0.5 transition-all select-none">
+          <${tag} class="relative h-[74px] rounded-xl ${cardStyle} flex flex-col items-center justify-center gap-0.5 transition-all select-none">
             ${penaltyBadge}
-            ${card.revealed && isMine && !isCollided ? '<span class="absolute -top-1 -left-1 w-3.5 h-3.5 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-extrabold flex items-center justify-center shadow-sm">✓</span>' : ''}
-            <span class="${rankSize} font-extrabold leading-none ${rankCls}">${escapeHtml(card.rank)}</span>
+            ${card.revealed && isMine && !isCollided ? '<span class="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-extrabold flex items-center justify-center shadow-sm">✓</span>' : ''}
+            <span class="${rankSize} font-black leading-none ${rankCls}">${escapeHtml(card.rank)}</span>
             <span class="${suitSize} leading-none ${suitCls}">${card.suit}</span>
             ${collidedTag}
           </${closeTag}>
