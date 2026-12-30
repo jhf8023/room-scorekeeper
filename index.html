@@ -2316,16 +2316,16 @@
         return { roundNo: cg.roundNo || 1, fullRevealBy: cg.fullRevealBy || null, list: snap };
       }
 
-      function renderMiniCardHtml(card, isMine, otherMatchedRank = false, inVerifyModal = false) {
+      function renderMiniCardHtml(card, isMine, otherMatchedRank = false, inVerifyModal = false, isConfirmedPublic = false) {
         const isRed = card.color === 'red';
-        const showFace = isMine || card.revealed;
+        const showFace = isMine || card.revealed || isConfirmedPublic;
         const penaltyBadge = card.penalty
           ? '<span class="absolute -top-1 -right-1 px-1 rounded bg-orange-500 text-white text-[8px] leading-tight font-extrabold shadow-sm">罚</span>'
           : '';
         // Collided card: someone else already revealed the same rank (or locked by full-reveal)
-        const isCollided = isMine && (!!card.lockedByFullReveal || (!card.revealed && otherMatchedRank));
+        const isCollided = (isMine || isConfirmedPublic) && (!!card.lockedByFullReveal || (!card.revealed && otherMatchedRank));
 
-        // Unrevealed card of OTHER players: indigo/violet card back
+        // Unrevealed card of OTHER players before they confirm: indigo/violet card back
         if (!showFace) {
           return `
             <div class="relative h-[74px] rounded-xl bg-gradient-to-br from-indigo-600 to-violet-700 border border-indigo-400/50 shadow-sm flex items-center justify-center select-none">
@@ -2336,22 +2336,28 @@
         }
 
         const elapsedSinceReveal = card.revealed && card.revealedAt ? (Date.now() - card.revealedAt) : Infinity;
-        // Collided cards CANNOT be toggled; own non-collided cards always remain clickable buttons (expired >15s shows feedback toast)
-        const canToggle = isMine && !isCollided;
+        // Collided cards CANNOT be toggled; own non-collided cards remain clickable buttons (expired >15s shows feedback toast)
+        const canToggle = isMine && !isCollided && (inVerifyModal || !isConfirmedPublic);
         const isLockedByTime = card.revealed && !inVerifyModal && elapsedSinceReveal > REVEAL_TOGGLE_LOCK_MS;
         const tag = canToggle ? `button type="button" data-toggle-card="${card.id}"` : 'div';
         const closeTag = canToggle ? 'button' : 'div';
 
+        const isConfirmedUnrevealed = isConfirmedPublic && !card.revealed && !isCollided;
         let cardStyle = '';
         let rankCls = '';
         let suitCls = '';
-        if (isMine) {
-          if (isCollided) {
-            // Light muted background for collided card, non-clickable
-            cardStyle = 'bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/70 opacity-90';
-            rankCls = isRed ? 'text-rose-500 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300';
-            suitCls = rankCls;
-          } else if (card.revealed) {
+        if (isCollided) {
+          // Light muted background for collided card, non-clickable
+          cardStyle = 'bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/70 opacity-90';
+          rankCls = isRed ? 'text-rose-500 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300';
+          suitCls = rankCls;
+        } else if (isConfirmedUnrevealed) {
+          // After confirming reveal, show unrevealed cards in clear gray for everyone to verify
+          cardStyle = 'bg-slate-200/85 dark:bg-slate-700/80 border border-slate-300 dark:border-slate-600 opacity-85';
+          rankCls = isRed ? 'text-rose-500 dark:text-rose-300' : 'text-slate-600 dark:text-slate-200';
+          suitCls = rankCls;
+        } else if (isMine) {
+          if (card.revealed) {
             cardStyle = 'bg-indigo-100 dark:bg-indigo-200 border-2 border-indigo-600 shadow-sm' + (!isLockedByTime ? ' cursor-pointer active:scale-95' : ' cursor-default');
             rankCls = isRed ? 'text-rose-600' : 'text-slate-900';
             suitCls = rankCls;
@@ -2370,17 +2376,19 @@
         const isJoker = !!card.isJoker || card.rank === '大王' || card.rank === '小王';
         const rankSize = isJoker ? 'text-[15px]' : (card.rank === '10' ? 'text-xl tracking-tight' : 'text-2xl');
         const suitSize = isJoker ? 'text-xl' : 'text-2xl';
-        const collidedTag = isCollided
+        const bottomTag = isCollided
           ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-amber-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">撞牌</span>'
-          : '';
+          : (isConfirmedUnrevealed
+              ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-slate-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">未亮</span>'
+              : '');
 
         return `
-          <${tag} class="relative h-[74px] rounded-xl ${cardStyle} flex flex-col items-center justify-center gap-0.5 transition-all select-none">
+          <${tag} class="relative h-[74px] rounded-xl ${cardStyle} flex flex-col items-center justify-center gap-0.5 select-none">
             ${penaltyBadge}
-            ${card.revealed && isMine && !isCollided ? '<span class="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-extrabold flex items-center justify-center shadow-sm">✓</span>' : ''}
+            ${card.revealed && isMine && !isCollided ? '<span data-rev-check="1" class="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-extrabold flex items-center justify-center shadow-sm">✓</span>' : ''}
             <span class="${rankSize} font-black leading-none ${rankCls}">${escapeHtml(card.rank)}</span>
             <span class="${suitSize} leading-none ${suitCls}">${card.suit}</span>
-            ${collidedTag}
+            ${bottomTag}
           </${closeTag}>
         `;
       }
@@ -2608,18 +2616,21 @@
                     : (cg.confirmedCheckBy && cg.confirmedCheckBy[pid] ? '<span class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0">已确认</span>' : ''))
             : (isFullRevealer ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">已亮牌</span>' : (cg.confirmedCheckBy && cg.confirmedCheckBy[pid] ? '<span class="text-[11px] font-semibold text-indigo-500 shrink-0">已确认</span>' : ''));
 
+          const isConfirmedPublic = hasFullRevealer && !!(cg.confirmedCheckBy && cg.confirmedCheckBy[pid]);
+          const othersRanksForRow = (isMe || isConfirmedPublic) ? (isMe ? othersRevealedForMe : getOthersRevealedRanks(cg, pid)) : null;
+
           return `
             <div class="rounded-xl p-2 ${isMe ? 'bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/70' : 'bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60'} space-y-2">
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${color}"></span>
                   <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(name)}${isMe ? '（我）' : ''}</span>
-                  <span class="text-[11px] font-semibold text-slate-400 tabular-nums shrink-0">${cards.length - myUnrevealedCnt}/${cards.length}</span>
+                  <span class="text-[11px] font-semibold text-slate-400 tabular-nums shrink-0" data-player-card-cnt="${pid}">${cards.length - myUnrevealedCnt}/${cards.length}</span>
                 </div>
                 ${myActionHtml}
               </div>
               <div class="grid grid-cols-7 gap-1">
-                ${cards.map(c => renderMiniCardHtml(c, isMe, isMe && othersRevealedForMe.has(c.rank), false)).join('')}
+                ${cards.map(c => renderMiniCardHtml(c, isMe, !!(othersRanksForRow && othersRanksForRow.has(c.rank)), false, isConfirmedPublic)).join('')}
               </div>
             </div>
           `;
@@ -4243,7 +4254,56 @@
           renderDealModalBody();
         });
       });
+      function patchOwnCardElInPlace(container, card) {
+        if (!container || !card) return;
+        const btn = container.querySelector(`[data-toggle-card="${CSS.escape(card.id)}"]`);
+        if (!btn) return;
+        const isRed = card.color === 'red';
+        const isJoker = !!card.isJoker || card.rank === '大王' || card.rank === '小王';
+        const rankSize = isJoker ? 'text-[15px]' : (card.rank === '10' ? 'text-xl tracking-tight' : 'text-2xl');
+        const suitSize = isJoker ? 'text-xl' : 'text-2xl';
+        const cardStyle = card.revealed
+          ? 'bg-indigo-100 dark:bg-indigo-200 border-2 border-indigo-600 shadow-sm cursor-pointer active:scale-95'
+          : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 shadow-sm cursor-pointer hover:border-indigo-500 active:scale-95';
+        const rankCls = card.revealed
+          ? (isRed ? 'text-rose-600' : 'text-slate-900')
+          : (isRed ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white');
+        btn.className = `relative h-[74px] rounded-xl ${cardStyle} flex flex-col items-center justify-center gap-0.5 select-none`;
+        const oldCheck = btn.querySelector('[data-rev-check]');
+        if (card.revealed && !oldCheck) {
+          const sp = document.createElement('span');
+          sp.dataset.revCheck = '1';
+          sp.className = 'absolute -top-1 -left-1 w-4 h-4 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-extrabold flex items-center justify-center shadow-sm';
+          sp.textContent = '✓';
+          btn.prepend(sp);
+        } else if (!card.revealed && oldCheck) {
+          oldCheck.remove();
+        }
+        const textSpans = [...btn.children].filter(el => !el.dataset.revCheck && !el.classList.contains('absolute'));
+        if (textSpans[0]) textSpans[0].className = `${rankSize} font-black leading-none ${rankCls}`;
+        if (textSpans[1]) textSpans[1].className = `${suitSize} leading-none ${rankCls}`;
+      }
+
+      function updateVerifyAutoPayPreview(targetCg) {
+        const previewEl = document.getElementById('cardVerifyAutoPayPreview');
+        if (!previewEl) return;
+        const pay = (targetCg && targetCg.fullRevealBy && !(targetCg.autoScoredBy && targetCg.autoScoredBy[mySeatId])) ? calcMyAutoScorePay(targetCg) : null;
+        if (pay && pay.amount > 0) {
+          previewEl.textContent = `自动计分：将转给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+          previewEl.classList.remove('hidden');
+        } else {
+          previewEl.classList.add('hidden');
+        }
+      }
+
+      let lastToggleStamp = 0;
+      let lastToggleCardId = '';
       function toggleMyCardState(cid, inVerifyModal = false) {
+        const now = Date.now();
+        if (cid === lastToggleCardId && (now - lastToggleStamp) < 80) return;
+        lastToggleCardId = cid;
+        lastToggleStamp = now;
+
         const cg = state.currentSession.cardGame;
         if (!cg || !mySeatId || !cg.hands || !cg.hands[mySeatId]) return;
         const card = cg.hands[mySeatId].find(c => c.id === cid);
@@ -4252,7 +4312,7 @@
         if (card.lockedByFullReveal || (!card.revealed && othersRanks.has(card.rank))) {
           return; // Collided card cannot be toggled
         }
-        const now = Date.now();
+        const touchedCards = [card];
         if (!card.revealed) {
           card.revealed = true;
           card.revealedAt = now;
@@ -4264,6 +4324,7 @@
                 c.revealed = true;
                 c.revealedAt = now;
                 c.stateAt = now;
+                touchedCards.push(c);
               }
             });
           }
@@ -4283,16 +4344,40 @@
                 c.revealed = false;
                 c.revealedAt = null;
                 c.stateAt = now;
+                touchedCards.push(c);
               }
             });
           }
         }
         cg.updatedAt = now;
-        publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: now });
-        renderCardGamePanel();
-        if (inVerifyModal) openCardVerifyModal();
+        // 1. Instant 0ms in-place DOM patch (zero innerHTML rebuild, never drops fast clicks or flickers)
+        const panel = document.getElementById('cardGamePanel');
+        const verifyGrid = document.getElementById('cardVerifyGrid');
+        touchedCards.forEach(tc => {
+          patchOwnCardElInPlace(panel, tc);
+          if (inVerifyModal) patchOwnCardElInPlace(verifyGrid, tc);
+        });
+        const cntEl = panel && panel.querySelector(`[data-player-card-cnt="${CSS.escape(mySeatId)}"]`);
+        if (cntEl) {
+          const allMine = cg.hands[mySeatId];
+          const revCnt = allMine.filter(c => c.revealed).length;
+          cntEl.textContent = `${revCnt}/${allMine.length}`;
+        }
+        if (inVerifyModal) updateVerifyAutoPayPreview(cg);
+        lastCardPanelHtml = panel ? panel.innerHTML : '';
+        // 2. Async storage + MQTT publish off the pointer/click critical path
+        setTimeout(() => {
+          publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: now });
+        }, 0);
       }
 
+      document.getElementById('cardGamePanel').addEventListener('pointerdown', e => {
+        if (e.button && e.button !== 0) return;
+        const toggleBtn = e.target.closest('[data-toggle-card]');
+        if (!toggleBtn) return;
+        e.preventDefault();
+        toggleMyCardState(toggleBtn.dataset.toggleCard, false);
+      });
       document.getElementById('cardGamePanel').addEventListener('click', e => {
         const toggleBtn = e.target.closest('[data-toggle-card]');
         if (toggleBtn) {
@@ -4406,29 +4491,44 @@
         if (e.target.closest('[data-open-penalty]')) { confirmSelfPenaltyCard(); return; }
       });
 
-      document.getElementById('cardVerifyGrid').addEventListener('click', e => {
-        const btn = e.target.closest('[data-toggle-card]');
-        if (!btn) return;
+      function handleVerifyGridToggle(cid) {
         if (verifyingPrevRound) {
+          const now = Date.now();
+          if (cid === lastToggleCardId && (now - lastToggleStamp) < 80) return;
+          lastToggleCardId = cid;
+          lastToggleStamp = now;
           const cg = state.currentSession.cardGame;
           const pg = cg && cg.prevPendingGame;
           if (!pg || !mySeatId || !pg.hands || !pg.hands[mySeatId]) return;
-          const card = pg.hands[mySeatId].find(c => c.id === btn.dataset.toggleCard);
+          const card = pg.hands[mySeatId].find(c => c.id === cid);
           if (!card) return;
           const othersRanks = getOthersRevealedRanks(pg, mySeatId);
           if (card.lockedByFullReveal || (!card.revealed && othersRanks.has(card.rank))) return;
           const nextRev = !card.revealed;
-          const now = Date.now();
+          const verifyGrid = document.getElementById('cardVerifyGrid');
           pg.hands[mySeatId].forEach(c => {
             if (c.rank === card.rank && !c.lockedByFullReveal) {
               c.revealed = nextRev;
               c.revealedAt = nextRev ? now : null;
+              patchOwnCardElInPlace(verifyGrid, c);
             }
           });
-          openPrevRoundConfirmModal();
+          updateVerifyAutoPayPreview(pg);
           return;
         }
-        toggleMyCardState(btn.dataset.toggleCard, true);
+        toggleMyCardState(cid, true);
+      }
+      document.getElementById('cardVerifyGrid').addEventListener('pointerdown', e => {
+        if (e.button && e.button !== 0) return;
+        const btn = e.target.closest('[data-toggle-card]');
+        if (!btn) return;
+        e.preventDefault();
+        handleVerifyGridToggle(btn.dataset.toggleCard);
+      });
+      document.getElementById('cardVerifyGrid').addEventListener('click', e => {
+        const btn = e.target.closest('[data-toggle-card]');
+        if (!btn) return;
+        handleVerifyGridToggle(btn.dataset.toggleCard);
       });
       document.getElementById('confirmCardVerifyBtn').addEventListener('click', () => {
         const cg = state.currentSession.cardGame;
