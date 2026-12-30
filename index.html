@@ -1062,6 +1062,17 @@
           if (savedDeal.mixWinMode === 'half' || savedDeal.mixWinMode === 'full') dealMixWinMode = savedDeal.mixWinMode;
         }
       } catch (e) {}
+      function mergeDealConfig(localCfg, remoteCfg) {
+        if (!remoteCfg) return localCfg || null;
+        if (!localCfg) return remoteCfg;
+        const lVer = Number(localCfg.ver) || 0;
+        const rVer = Number(remoteCfg.ver) || 0;
+        if (rVer !== lVer) return rVer > lVer ? remoteCfg : localCfg;
+        const lTs = Number(localCfg.updatedAt) || 0;
+        const rTs = Number(remoteCfg.updatedAt) || 0;
+        return rTs >= lTs ? remoteCfg : localCfg;
+      }
+
       function getActiveDealConfig() {
         const sc = (state.currentSession && (state.currentSession.dealConfig || state.currentSession.dealScoreConfig)) || null;
         if (sc && typeof sc === 'object') {
@@ -1459,9 +1470,10 @@
 
         const useRemoteMeta = (remote.updatedAt || 0) >= (local.updatedAt || 0);
         const prevSig = `${local.updatedAt || 0}|${(local.players || []).length}|${(local.rounds || []).length}|${local.cardGame ? (local.cardGame.id + '_' + (local.cardGame.updatedAt || 0)) : ''}|${JSON.stringify(local.dealConfig || local.dealScoreConfig || null)}`;
-        const nextDealCfg = useRemoteMeta
-          ? (remote.dealConfig || remote.dealScoreConfig || local.dealConfig || local.dealScoreConfig || null)
-          : (local.dealConfig || local.dealScoreConfig || remote.dealConfig || remote.dealScoreConfig || null);
+        const nextDealCfg = mergeDealConfig(
+          local.dealConfig || local.dealScoreConfig || null,
+          remote.dealConfig || remote.dealScoreConfig || null
+        );
         state.currentSession = {
           ...local,
           title: useRemoteMeta ? (remote.title || local.title) : local.title,
@@ -1489,7 +1501,7 @@
       function applyRemoteEvent(ev) {
         const s = state.currentSession;
         if (!ev || !ev.type) return;
-        const evId = ev.reqId || (ev.player ? ev.player.id : (ev.playerId || (ev.round ? ev.round.id : (ev.roundId || (ev.archive ? ev.archive.id : (ev.cardGame ? `${ev.cardGame.id}_${ev.cardGame.updatedAt || ''}` : (ev.newPin || '')))))));
+        const evId = ev.reqId || (ev.dealConfig ? `dc_${ev.dealConfig.ver || 0}_${ev.dealConfig.updatedAt || 0}` : '') || (ev.player ? ev.player.id : (ev.playerId || (ev.round ? ev.round.id : (ev.roundId || (ev.archive ? ev.archive.id : (ev.cardGame ? `${ev.cardGame.id}_${ev.cardGame.updatedAt || ''}` : (ev.newPin || '')))))));
         const evKey = `${s.roomCode}:${ev.type}:${ev.ts || ''}:${evId}`;
         if (markEventSeen(evKey)) return;
 
@@ -1562,9 +1574,10 @@
           saveLocal(false);
           renderCardGamePanel();
         } else if (ev.type === 'DEAL_CONFIG' && (ev.dealConfig || ev.dealScoreConfig)) {
-          const cfg = ev.dealConfig || ev.dealScoreConfig;
-          s.dealConfig = cfg;
-          s.dealScoreConfig = cfg;
+          const incoming = ev.dealConfig || ev.dealScoreConfig;
+          const merged = mergeDealConfig(s.dealConfig || s.dealScoreConfig || null, incoming);
+          s.dealConfig = merged;
+          s.dealScoreConfig = merged;
           syncLocalDealVarsFromRoom();
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal(false);
@@ -4368,17 +4381,21 @@
         const uVal = parseFloat(document.getElementById('dealScoreUnitInput')?.value);
         if (Number.isFinite(uVal) && uVal > 0) dealScoreUnit = cleanNum(uVal);
         saveDealConfigLocal();
+        const prevCfg = state.currentSession.dealConfig || state.currentSession.dealScoreConfig || null;
+        const now = Date.now();
         const cfg = {
           mode: dealMode,
           uniform: dealUniformCount,
           custom: { ...dealCustomCounts },
           autoScore: !!dealAutoScore,
           unit: dealScoreUnit,
-          mixWinMode: dealMixWinMode === 'full' ? 'full' : 'half'
+          mixWinMode: dealMixWinMode === 'full' ? 'full' : 'half',
+          ver: (Number(prevCfg && prevCfg.ver) || 0) + 1,
+          updatedAt: now
         };
         state.currentSession.dealConfig = cfg;
         state.currentSession.dealScoreConfig = cfg;
-        publishRoomEvent({ type: 'DEAL_CONFIG', dealConfig: cfg, dealScoreConfig: cfg, ts: Date.now() });
+        publishRoomEvent({ type: 'DEAL_CONFIG', dealConfig: cfg, dealScoreConfig: cfg, ts: now });
         closeModal('dealModal');
         renderSummary();
         showToast('发牌设置已同步全房', 'success');
@@ -5220,6 +5237,7 @@
       // Startup: paint UI first, then load MQTT asynchronously
       checkAutoArchive();
       markMySeatActiveIfWaiting();
+      syncLocalDealVarsFromRoom();
       renderAll();
       startAutoArchiveTimer();
       connectRealtimeRoom(state.currentSession.roomCode, state.currentSession.roomPin);
