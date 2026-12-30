@@ -206,7 +206,7 @@
             <span class="text-xl leading-none">🃏</span>
             <span>发牌</span>
           </button>
-          <button id="openDealConfigBtn" type="button" title="设置发牌张数" class="min-h-[54px] px-4 bg-amber-600 hover:bg-amber-700 text-amber-50 text-sm font-extrabold border-l border-amber-400/40 tabular-nums shrink-0 transition-colors">
+          <button id="openDealConfigBtn" type="button" title="设置发牌张数" class="min-h-[54px] min-w-[92px] px-6 bg-amber-600 hover:bg-amber-700 text-amber-50 text-sm font-extrabold border-l border-amber-400/40 tabular-nums shrink-0 inline-flex items-center justify-center transition-colors">
             <span id="dealCountBadge">5张</span>
           </button>
         </div>
@@ -2652,7 +2652,7 @@
               <span class="text-[11px] font-semibold text-slate-400 tabular-nums shrink-0">剩${remDeck}张</span>
               ${allRevealed ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 truncate">已全亮</span>' : ''}
             </div>
-            ${!restricted ? `
+            ${!restricted && !cg.fullRevealBy ? `
               <div class="flex items-center gap-1.5 shrink-0">
                 <button type="button" data-open-penalty="1" class="min-h-[32px] px-2.5 rounded-lg bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 border border-orange-200/80 dark:border-orange-800/60 text-xs font-bold">+罚牌</button>
               </div>
@@ -2838,6 +2838,10 @@
         const s = state.currentSession;
         if (isSpectatorRestricted() || !mySeatId) return;
         const cg = s.cardGame;
+        if (cg && cg.fullRevealBy) {
+          showToast('已有人亮牌，本局不可再罚牌');
+          return;
+        }
         if (!cg || !cg.deck || cg.deck.length === 0) {
           showToast('牌堆已空', 'error');
           return;
@@ -2850,6 +2854,7 @@
       function applyPenaltyCard(pid) {
         const s = state.currentSession;
         const cg = s.cardGame;
+        if (cg && cg.fullRevealBy) { showToast('已有人亮牌，本局不可再罚牌'); closeModal('penaltyModal'); return; }
         if (!cg || !cg.deck || cg.deck.length === 0) { showToast('牌堆已空', 'error'); closeModal('penaltyModal'); return; }
         const card = cg.deck.shift();
         card.penalty = true;
