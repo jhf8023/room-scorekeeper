@@ -62,7 +62,7 @@
     }
     /* Prevent iOS Safari zoom on small inputs without crushing large numeric display inputs */
     @supports (-webkit-touch-callout: none) {
-      input:not(#quickPayInput), select, textarea { font-size: 16px; }
+      input:not(#quickPayInput):not([data-payer-input]), select, textarea { font-size: 16px; }
     }
     .tabular-nums { font-variant-numeric: tabular-nums; }
     input[type=number]::-webkit-inner-spin-button,
@@ -201,10 +201,15 @@
 
       <!-- Primary Action Buttons -->
       <div id="roomActionRow" class="flex items-center gap-2">
-        <button id="openDealModalBtn" type="button" class="min-h-[48px] px-4 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-bold text-sm shadow-sm inline-flex items-center justify-center gap-1.5 shrink-0 transition-all">
-          <span>🃏</span>
-          <span>发牌</span>
-        </button>
+        <div class="inline-flex rounded-xl overflow-hidden shadow-sm shrink-0">
+          <button id="openDealModalBtn" type="button" class="min-h-[48px] pl-3.5 pr-3 bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-bold text-sm inline-flex items-center justify-center gap-1 transition-all">
+            <span>🃏</span>
+            <span>发牌</span>
+          </button>
+          <button id="openDealConfigBtn" type="button" title="设置发牌张数" class="min-h-[48px] px-2.5 bg-amber-600 hover:bg-amber-700 text-amber-50 text-xs font-extrabold border-l border-amber-400/40 tabular-nums transition-colors">
+            <span id="dealCountBadge">5张</span>
+          </button>
+        </div>
         <button id="openRoundSheetBtn" class="flex-1 min-h-[48px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm flex items-center justify-center gap-1.5 transition-all">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
           <span>整轮记分</span>
@@ -586,27 +591,28 @@
       </div>
       <div class="p-4 overflow-y-auto space-y-3.5">
         <div id="dealUniformWrap" class="space-y-2.5">
-          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">每人发几张牌（初始仅本人可见）</div>
+          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">每人张数（保存后每局沿用）</div>
           <div class="grid grid-cols-5 gap-1.5">
-            <button type="button" data-deal-preset="1" class="deal-preset-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-extrabold text-slate-800 dark:text-slate-100">1张</button>
-            <button type="button" data-deal-preset="2" class="deal-preset-btn min-h-[42px] rounded-xl bg-amber-500 text-sm font-extrabold text-white">2张</button>
+            <button type="button" data-deal-preset="2" class="deal-preset-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-extrabold text-slate-800 dark:text-slate-100">2张</button>
             <button type="button" data-deal-preset="3" class="deal-preset-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-extrabold text-slate-800 dark:text-slate-100">3张</button>
             <button type="button" data-deal-preset="4" class="deal-preset-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-extrabold text-slate-800 dark:text-slate-100">4张</button>
-            <button type="button" data-deal-preset="5" class="deal-preset-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-extrabold text-slate-800 dark:text-slate-100">5张</button>
+            <button type="button" data-deal-preset="5" class="deal-preset-btn min-h-[42px] rounded-xl bg-amber-500 text-sm font-extrabold text-white">5张</button>
+            <button type="button" data-deal-preset="7" class="deal-preset-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-extrabold text-slate-800 dark:text-slate-100">7张</button>
           </div>
           <div class="flex items-center justify-between pt-1">
-            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">自定义每人张数</span>
-            <input id="dealUniformInput" type="number" min="1" max="13" value="2" class="w-20 h-10 text-center text-base font-extrabold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-amber-500">
+            <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">自定义张数</span>
+            <input id="dealUniformInput" type="number" min="1" max="13" value="5" class="w-20 h-10 text-center text-base font-extrabold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-amber-500">
           </div>
         </div>
         <div id="dealCustomWrap" class="hidden space-y-2">
-          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">为每位成员单独设定发牌张数（0 = 本局不发牌）</div>
+          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">每人单独张数（0 = 不发）</div>
           <div id="dealCustomList" class="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden"></div>
         </div>
         <div id="dealSummaryHint" class="rounded-xl bg-slate-50 dark:bg-slate-800/80 px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 text-center tabular-nums"></div>
       </div>
-      <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 shrink-0">
-        <button id="confirmDealBtn" class="w-full min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm transition-colors">开始发牌</button>
+      <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 shrink-0 flex gap-2">
+        <button id="saveDealConfigOnlyBtn" type="button" class="px-4 min-h-[46px] rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-sm shrink-0">仅保存</button>
+        <button id="confirmDealBtn" class="flex-1 min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm transition-colors">保存并发牌</button>
       </div>
     </div>
   </div>
@@ -917,9 +923,21 @@
       let quickPayTargetId = null;
       let editingMyPayRoundId = null;
       let backfillRoundId = null;
-      let dealMode = 'uniform'; // 'uniform' | 'custom'
-      let dealUniformCount = 2;
+      let dealMode = 'uniform';
+      let cardHistoryExpanded = false; // 'uniform' | 'custom'
+      let dealUniformCount = 5;
       let dealCustomCounts = {};
+      try {
+        const savedDeal = JSON.parse(localStorage.getItem('jfx_deal_cfg') || 'null');
+        if (savedDeal) {
+          if (savedDeal.mode === 'custom' || savedDeal.mode === 'uniform') dealMode = savedDeal.mode;
+          if (Number(savedDeal.uniform) >= 1) dealUniformCount = Math.min(13, Number(savedDeal.uniform));
+          if (savedDeal.custom && typeof savedDeal.custom === 'object') dealCustomCounts = savedDeal.custom;
+        }
+      } catch (e) {}
+      function saveDealConfigLocal() {
+        try { localStorage.setItem('jfx_deal_cfg', JSON.stringify({ mode: dealMode, uniform: dealUniformCount, custom: dealCustomCounts })); } catch (e) {}
+      }
       let quickPayDir = 'pay'; // unused legacy var removed in UI
       let sheetMode = 'single'; // 'single' | 'multi'
       let sheetScorerId = null;
@@ -1088,6 +1106,57 @@
         setTimeout(() => { recentChangedPlayerIds.clear(); }, 700);
       }
 
+      function mergeCardGame(localCg, remoteCg) {
+        if (!remoteCg) return localCg || null;
+        if (!localCg) return remoteCg;
+        if (localCg.id !== remoteCg.id) {
+          const lTs = localCg.startedAt || localCg.updatedAt || 0;
+          const rTs = remoteCg.startedAt || remoteCg.updatedAt || 0;
+          return rTs >= lTs ? remoteCg : localCg;
+        }
+        const base = (remoteCg.updatedAt || 0) >= (localCg.updatedAt || 0) ? remoteCg : localCg;
+        const other = base === remoteCg ? localCg : remoteCg;
+        const mergedHands = {};
+        const allPids = new Set([...Object.keys(localCg.hands || {}), ...Object.keys(remoteCg.hands || {})]);
+        const dealtIds = new Set();
+        allPids.forEach(pid => {
+          const bCards = Array.isArray(base.hands && base.hands[pid]) ? base.hands[pid] : [];
+          const oCards = Array.isArray(other.hands && other.hands[pid]) ? other.hands[pid] : [];
+          const byId = new Map();
+          bCards.forEach(c => { if (c && c.id) byId.set(c.id, { ...c }); });
+          oCards.forEach(c => {
+            if (!c || !c.id) return;
+            const ex = byId.get(c.id);
+            if (!ex) byId.set(c.id, { ...c });
+            else {
+              ex.revealed = !!(ex.revealed || c.revealed);
+              ex.penalty = !!(ex.penalty || c.penalty);
+            }
+          });
+          const arr = Array.from(byId.values());
+          arr.forEach(c => dealtIds.add(c.id));
+          mergedHands[pid] = arr;
+        });
+        const mergedDeck = (Array.isArray(base.deck) ? base.deck : []).filter(c => c && !dealtIds.has(c.id));
+        const histMap = new Map();
+        [...(other.history || []), ...(base.history || [])].forEach(h => {
+          if (!h) return;
+          const k = h.id || `r_${h.roundNo}`;
+          const ex = histMap.get(k);
+          if (!ex || (h.finishedAt || 0) >= (ex.finishedAt || 0)) histMap.set(k, h);
+        });
+        const mergedHistory = Array.from(histMap.values())
+          .sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0))
+          .slice(0, 10);
+        return {
+          ...base,
+          deck: mergedDeck,
+          hands: mergedHands,
+          history: mergedHistory,
+          updatedAt: Math.max(localCg.updatedAt || 0, remoteCg.updatedAt || 0)
+        };
+      }
+
       function applyRemoteSession(remote, fromBc = false) {
         if (!remote || remote.roomCode !== state.currentSession.roomCode) return;
         lastRemoteSnapshotTs = Date.now();
@@ -1127,8 +1196,6 @@
         const mergedRounds = Array.from(roundMap.values()).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
 
         const useRemoteMeta = (remote.updatedAt || 0) >= (local.updatedAt || 0);
-        const localCgTs = (local.cardGame && local.cardGame.updatedAt) || 0;
-        const remoteCgTs = (remote.cardGame && remote.cardGame.updatedAt) || 0;
         state.currentSession = {
           ...local,
           title: useRemoteMeta ? (remote.title || local.title) : local.title,
@@ -1138,7 +1205,7 @@
           deletedPlayerIds: Array.from(delPlayerSet),
           rounds: mergedRounds,
           deletedRoundIds: Array.from(delRoundSet),
-          cardGame: remoteCgTs >= localCgTs ? (remote.cardGame || local.cardGame || null) : local.cardGame,
+          cardGame: mergeCardGame(local.cardGame, remote.cardGame),
           lastActivityAt: mergedRounds.length ? new Date(mergedRounds[mergedRounds.length - 1].timestamp).getTime() : null,
           updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0)
         };
@@ -1151,7 +1218,7 @@
       function applyRemoteEvent(ev) {
         const s = state.currentSession;
         if (!ev || !ev.type) return;
-        const evId = ev.player ? ev.player.id : (ev.playerId || (ev.round ? ev.round.id : (ev.roundId || (ev.archive ? ev.archive.id : (ev.newPin || '')))));
+        const evId = ev.player ? ev.player.id : (ev.playerId || (ev.round ? ev.round.id : (ev.roundId || (ev.archive ? ev.archive.id : (ev.cardGame ? `${ev.cardGame.id}_${ev.cardGame.updatedAt || ''}` : (ev.newPin || ''))))));
         const evKey = `${s.roomCode}:${ev.type}:${ev.ts || ''}:${evId}`;
         if (markEventSeen(evKey)) return;
 
@@ -1217,13 +1284,10 @@
           saveLocal();
           renderAll();
         } else if (ev.type === 'CARD_UPDATE' && ev.cardGame) {
-          const curTs = (s.cardGame && s.cardGame.updatedAt) || 0;
-          if ((ev.cardGame.updatedAt || 0) >= curTs) {
-            s.cardGame = ev.cardGame;
-            s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
-            saveLocal();
-            renderAll();
-          }
+          s.cardGame = mergeCardGame(s.cardGame, ev.cardGame);
+          s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+          saveLocal();
+          renderAll();
         } else if (ev.type === 'ARCHIVE' && ev.archive && ev.nextSession) {
           if (ev.archive.roomCode === s.roomCode) addArchiveDedup(ev.archive);
           if ((Number(ev.nextSession.sessionEpoch) || 0) <= (Number(s.sessionEpoch) || 0)) {
@@ -1815,6 +1879,8 @@
 
         const actionRow = document.getElementById('roomActionRow');
         if (actionRow) actionRow.classList.toggle('hidden', restricted);
+        const dealBadge = document.getElementById('dealCountBadge');
+        if (dealBadge) dealBadge.textContent = dealMode === 'custom' ? '自定义' : `${dealUniformCount}张`;
         const csvBtn = document.getElementById('exportCsvBtn');
         if (csvBtn) csvBtn.classList.toggle('hidden', restricted || !myPlayer);
       }
@@ -1944,50 +2010,84 @@
         return names;
       }
 
+      function getOthersRevealedRanks(cg, myPid) {
+        const set = new Set();
+        if (!cg || !cg.hands) return set;
+        Object.keys(cg.hands).forEach(pid => {
+          if (pid === myPid) return;
+          (cg.hands[pid] || []).forEach(c => {
+            if (c.revealed) set.add(c.rank);
+          });
+        });
+        return set;
+      }
+
       function buildCurrentRevealedCardSnapshot() {
         const cg = state.currentSession.cardGame;
         if (!cg || !cg.hands) return null;
         const s = state.currentSession;
         const snap = [];
         Object.keys(cg.hands).forEach(pid => {
-          const cards = (cg.hands[pid] || []).filter(c => c.revealed);
-          if (cards.length > 0) {
-            const p = s.players.find(x => x.id === pid);
-            snap.push({
-              pid,
-              name: p ? p.name : '成员',
-              cards: cards.map(c => ({ suit: c.suit, rank: c.rank, color: c.color, penalty: !!c.penalty }))
-            });
-          }
+          const allCards = cg.hands[pid] || [];
+          if (!allCards.length) return;
+          const p = s.players.find(x => x.id === pid);
+          const othersRanks = getOthersRevealedRanks(cg, pid);
+          const revealed = allCards.filter(c => c.revealed).map(c => ({ suit: c.suit, rank: c.rank, color: c.color, penalty: !!c.penalty }));
+          const unrevealed = allCards.filter(c => !c.revealed).map(c => ({
+            suit: c.suit, rank: c.rank, color: c.color, penalty: !!c.penalty,
+            otherMatched: othersRanks.has(c.rank)
+          }));
+          snap.push({ pid, name: p ? p.name : '成员', revealed, unrevealed });
         });
-        return snap.length ? { roundNo: cg.roundNo || 1, list: snap } : null;
+        if (!snap.length) return null;
+        if (!Array.isArray(cg.history)) cg.history = [];
+        const summary = {};
+        snap.forEach(item => { summary[item.pid] = { name: item.name, revealed: item.revealed, unrevealed: item.unrevealed }; });
+        const histEntry = { id: cg.id, roundNo: cg.roundNo || 1, finishedAt: Date.now(), summary };
+        const hIdx = cg.history.findIndex(h => h && (h.id === cg.id || h.roundNo === histEntry.roundNo));
+        if (hIdx !== -1) cg.history[hIdx] = histEntry;
+        else cg.history.unshift(histEntry);
+        cg.history = cg.history.slice(0, 10);
+        cg.updatedAt = Date.now();
+        return { roundNo: cg.roundNo || 1, list: snap };
       }
 
-      function renderMiniCardHtml(card, isMine) {
+      function renderMiniCardHtml(card, isMine, otherMatchedRank = false) {
         const isRed = card.color === 'red';
         const showFace = isMine || card.revealed;
         const penaltyBadge = card.penalty
-          ? '<span class="absolute -top-1.5 -right-1.5 px-1 py-0.2 rounded bg-orange-500 text-white text-[9px] leading-tight font-extrabold shadow-sm">罚</span>'
+          ? '<span class="absolute -top-1 -right-1 px-1 rounded bg-orange-500 text-white text-[8px] leading-tight font-extrabold shadow-sm">罚</span>'
           : '';
+        // Only visible to the card holder: mark unrevealed cards whose rank was already revealed by someone else
+        const matchedBadge = (isMine && !card.revealed && otherMatchedRank)
+          ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-violet-600 text-white text-[8px] leading-tight font-bold whitespace-nowrap shadow-sm">他已亮</span>'
+          : '';
+
         if (!showFace) {
           return `
-            <div class="relative w-11 h-14 rounded-lg bg-gradient-to-br from-indigo-600 to-violet-700 border border-indigo-400/50 shadow-sm flex items-center justify-center select-none shrink-0">
+            <div class="relative h-14 rounded-lg bg-gradient-to-br from-indigo-600 to-violet-700 border border-indigo-400/50 shadow-sm flex items-center justify-center select-none">
               ${penaltyBadge}
-              <span class="text-white/75 text-sm font-extrabold">?</span>
+              <span class="text-white/75 text-xs font-extrabold">?</span>
             </div>
           `;
         }
         const canRevealClick = isMine && !card.revealed;
         const tag = canRevealClick ? `button type="button" data-reveal-card="${card.id}"` : 'div';
         const closeTag = canRevealClick ? 'button' : 'div';
-        const faceBorder = card.revealed
-          ? 'border-emerald-400 dark:border-emerald-500 ring-1 ring-emerald-400/40'
-          : 'border-slate-300 dark:border-slate-600 hover:border-indigo-500 active:scale-95';
+
+        // Clear contrast: Revealed = crisp white + bold emerald border + ✓; Unrevealed (mine) = muted dashed card
+        const cardStyle = card.revealed
+          ? 'bg-white dark:bg-slate-800 border-2 border-emerald-500 shadow-sm'
+          : (otherMatchedRank
+              ? 'bg-violet-50/75 dark:bg-violet-950/40 border-2 border-dashed border-violet-400 dark:border-violet-500 active:scale-95'
+              : 'bg-slate-100/90 dark:bg-slate-800/40 border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-indigo-500 active:scale-95');
+
         return `
-          <${tag} class="relative w-12 h-16 rounded-lg bg-white dark:bg-slate-800 border ${faceBorder} shadow-sm flex flex-col items-center justify-center gap-0.5 transition-all shrink-0 select-none">
+          <${tag} class="relative h-14 rounded-lg ${cardStyle} flex flex-col items-center justify-center transition-all select-none">
             ${penaltyBadge}
-            <span class="text-sm font-extrabold leading-none ${isRed ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'}">${card.suit}${card.rank}</span>
-            ${isMine ? `<span class="text-[9px] font-bold leading-none ${card.revealed ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-500 dark:text-indigo-400'}">${card.revealed ? '已亮' : '点亮牌'}</span>` : ''}
+            ${card.revealed ? '<span class="absolute -top-1 -left-1 w-3.5 h-3.5 rounded-full bg-emerald-500 text-white text-[9px] font-extrabold flex items-center justify-center shadow-sm">✓</span>' : ''}
+            <span class="text-xs font-extrabold leading-none ${isRed ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'} ${!card.revealed ? 'opacity-80' : ''}">${card.suit}${card.rank}</span>
+            ${matchedBadge}
           </${closeTag}>
         `;
       }
@@ -2007,8 +2107,8 @@
         const unrevealedNames = getUnrevealedPlayerNames(cg);
         const allRevealed = unrevealedNames.length === 0;
         const remDeck = (cg.deck || []).length;
+        const othersRevealedForMe = getOthersRevealedRanks(cg, mySeatId);
 
-        // Sort players so "me" is always on top
         const playerIds = Object.keys(cg.hands).sort((a, b) => (a === mySeatId ? -1 : b === mySeatId ? 1 : 0));
         const rowsHtml = playerIds.map(pid => {
           const cards = cg.hands[pid] || [];
@@ -2020,17 +2120,17 @@
           const myUnrevealedCnt = cards.filter(c => !c.revealed).length;
 
           return `
-            <div class="rounded-xl p-2.5 ${isMe ? 'bg-indigo-50/60 dark:bg-indigo-950/35 border border-indigo-200/80 dark:border-indigo-800/70' : 'bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60'} space-y-2">
+            <div class="rounded-xl p-2 ${isMe ? 'bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/70' : 'bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60'} space-y-2">
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${color}"></span>
-                  <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(name)}${isMe ? '（我的手牌）' : ''}</span>
-                  <span class="text-[11px] font-semibold text-slate-400 tabular-nums shrink-0">${cards.length}张</span>
+                  <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(name)}${isMe ? '（我）' : ''}</span>
+                  <span class="text-[11px] font-semibold text-slate-400 tabular-nums shrink-0">${cards.length - myUnrevealedCnt}/${cards.length}</span>
                 </div>
-                ${isMe && myUnrevealedCnt > 0 ? `<button type="button" data-reveal-all-mine="1" class="min-h-[30px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0">全部亮牌</button>` : (myUnrevealedCnt === 0 ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">已全亮</span>' : '<span class="text-[11px] text-slate-400 shrink-0">未全亮</span>')}
+                ${isMe && myUnrevealedCnt > 0 ? `<button type="button" data-reveal-all-mine="1" class="min-h-[28px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0">全亮</button>` : (myUnrevealedCnt === 0 ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">已全亮</span>' : '')}
               </div>
-              <div class="flex flex-wrap gap-2 pt-0.5">
-                ${cards.map(c => renderMiniCardHtml(c, isMe)).join('')}
+              <div class="grid grid-cols-7 gap-1.5">
+                ${cards.map(c => renderMiniCardHtml(c, isMe, isMe && othersRevealedForMe.has(c.rank))).join('')}
               </div>
             </div>
           `;
@@ -2038,17 +2138,15 @@
 
         panel.innerHTML = `
           <div class="flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <div class="flex items-center gap-1.5">
-                <span class="text-xs font-extrabold text-slate-900 dark:text-white">🃏 第 ${cg.roundNo || 1} 局手牌</span>
-                <span class="text-[11px] font-semibold text-slate-400 tabular-nums">牌堆剩 ${remDeck} 张</span>
-              </div>
-              ${allRevealed ? '<div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">全员已亮牌，可记分或重新发牌</div>' : '<div class="text-[11px] text-slate-400 mt-0.5">仅本人可点亮自己的牌，他人暗牌不可见</div>'}
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="text-xs font-extrabold text-slate-900 dark:text-white shrink-0">🃏 第${cg.roundNo || 1}局</span>
+              <span class="text-[11px] font-semibold text-slate-400 tabular-nums shrink-0">剩${remDeck}张</span>
+              ${allRevealed ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 truncate">已全亮</span>' : ''}
             </div>
             ${!restricted ? `
               <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" data-open-penalty="1" class="min-h-[34px] px-2.5 rounded-lg bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 border border-orange-200/80 dark:border-orange-800/60 text-xs font-bold">+罚牌</button>
-                <button type="button" data-redeal-cards="1" class="min-h-[34px] px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">重发</button>
+                <button type="button" data-open-penalty="1" class="min-h-[32px] px-2.5 rounded-lg bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 border border-orange-200/80 dark:border-orange-800/60 text-xs font-bold">+罚牌</button>
+                <button type="button" data-redeal-cards="1" class="min-h-[32px] px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold">重发</button>
               </div>
             ` : ''}
           </div>
@@ -2056,24 +2154,26 @@
         `;
       }
 
-      function openDealModalFlow() {
+      function quickDealFlow() {
         const s = state.currentSession;
-        if (isSpectatorRestricted() || !mySeatId) { showToast('请先入座后再发牌'); return; }
-        if (s.players.length < 1) { showToast('至少需要 1 人入座才能发牌', 'error'); return; }
+        if (isSpectatorRestricted() || !mySeatId) { showToast('请先入座'); return; }
+        if (s.players.length < 1) { showToast('请先入座', 'error'); return; }
         const unrevealed = getUnrevealedPlayerNames(s.cardGame);
         if (unrevealed.length > 0) {
           askConfirm(
-            '还有人未亮牌，确定重新发牌？',
-            `${unrevealed.join('、')} 还有未亮出的暗牌。重新发牌将开启新一局手牌，确定继续吗？`,
-            () => showDealSetupModal()
+            '还有人未亮牌',
+            `${unrevealed.join('、')} 尚未亮牌，确定重发？`,
+            () => executeDealCards(),
+            '重新发牌'
           );
           return;
         }
-        showDealSetupModal();
+        executeDealCards();
       }
 
-      function showDealSetupModal() {
+      function openDealConfigModal() {
         const s = state.currentSession;
+        if (isSpectatorRestricted() || !mySeatId) { showToast('请先入座'); return; }
         s.players.forEach(p => {
           if (dealCustomCounts[p.id] === undefined) dealCustomCounts[p.id] = dealUniformCount;
         });
@@ -2122,19 +2222,20 @@
         const totalNeed = s.players.reduce((sum, p) => sum + (isUniform ? dealUniformCount : (Number(dealCustomCounts[p.id]) || 0)), 0);
         const hint = document.getElementById('dealSummaryHint');
         if (totalNeed > 52) {
-          hint.innerHTML = `<span class="text-rose-600 dark:text-rose-400">共需 ${totalNeed} 张，超过 52 张牌堆上限</span>`;
+          hint.innerHTML = `<span class="text-rose-600 dark:text-rose-400">共 ${totalNeed} 张，超过 52 张</span>`;
         } else {
-          hint.textContent = `共发 ${totalNeed} 张牌 · 发完后牌堆剩余 ${52 - totalNeed} 张（可用于临时罚牌）`;
+          hint.textContent = `共发 ${totalNeed} 张 · 剩 ${52 - totalNeed} 张`;
         }
       }
 
       function executeDealCards() {
+        saveDealConfigLocal();
         const s = state.currentSession;
         const isUniform = dealMode === 'uniform';
         const counts = {};
         let totalNeed = 0;
         s.players.forEach(p => {
-          const c = Math.max(0, Math.min(13, parseInt(isUniform ? dealUniformCount : (dealCustomCounts[p.id] ?? 0), 10) || 0));
+          const c = Math.max(0, Math.min(13, parseInt(isUniform ? dealUniformCount : (dealCustomCounts[p.id] ?? dealUniformCount), 10) || 0));
           counts[p.id] = c;
           totalNeed += c;
         });
@@ -2149,6 +2250,8 @@
         });
 
         const prevCg = s.cardGame;
+        if (prevCg) buildCurrentRevealedCardSnapshot();
+        const prevHistory = (prevCg && Array.isArray(prevCg.history)) ? prevCg.history.slice(0, 10) : [];
         const nextRoundNo = prevCg ? (Number(prevCg.roundNo) || 1) + 1 : 1;
         const cg = {
           id: uid('cg'),
@@ -2156,36 +2259,26 @@
           startedAt: Date.now(),
           updatedAt: Date.now(),
           deck,
-          hands
+          hands,
+          history: prevHistory
         };
         s.cardGame = cg;
         publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: Date.now() });
         closeModal('dealModal');
         renderAll();
-        showToast(`第 ${nextRoundNo} 局已发牌`, 'success');
       }
 
-      function openPenaltyModal() {
+      function confirmSelfPenaltyCard() {
         const s = state.currentSession;
         if (isSpectatorRestricted() || !mySeatId) return;
         const cg = s.cardGame;
         if (!cg || !cg.deck || cg.deck.length === 0) {
-          showToast('牌堆已空，无法继续罚牌', 'error');
+          showToast('牌堆已空', 'error');
           return;
         }
-        document.getElementById('penaltyPlayerList').innerHTML = s.players.map(p => {
-          const curCnt = (cg.hands && cg.hands[p.id]) ? cg.hands[p.id].length : 0;
-          return `
-            <button type="button" data-penalty-pid="${p.id}" class="min-h-[48px] px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-orange-50 dark:hover:bg-orange-950/50 border border-slate-200 dark:border-slate-700 hover:border-orange-400 flex items-center justify-between gap-2 text-left transition-colors">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="w-3 h-3 rounded-full shrink-0" style="background:${p.color}"></span>
-                <span class="text-sm font-bold text-slate-900 dark:text-white truncate">${escapeHtml(p.name)}</span>
-              </div>
-              <span class="text-xs font-bold text-orange-600 dark:text-orange-400 shrink-0 tabular-nums">${curCnt}→${curCnt + 1}</span>
-            </button>
-          `;
-        }).join('');
-        openModal('penaltyModal');
+        askConfirm('给自己罚 1 张牌？', '随机补发 1 张暗牌给自己。', () => {
+          applyPenaltyCard(mySeatId);
+        }, '确认罚牌');
       }
 
       function applyPenaltyCard(pid) {
@@ -2282,10 +2375,21 @@
               `
               : '';
 
+        const fmtCardTag = c => `<span class="inline-flex items-center font-bold ${c.color === 'red' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}">${c.suit}${c.rank}${c.penalty ? '<sup class="text-orange-500">罚</sup>' : ''}</span>`;
         const cardSnapHtml = (r.cardSnapshot && Array.isArray(r.cardSnapshot.list) && r.cardSnapshot.list.length)
-          ? `<div class="pt-1 border-t border-slate-100 dark:border-slate-800 flex flex-wrap gap-x-2.5 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-              <span class="font-bold text-amber-600 dark:text-amber-400">🃏 亮牌</span>
-              ${r.cardSnapshot.list.map(item => `<span>${escapeHtml(item.name)}: ${item.cards.map(c => `<strong class="${c.color === 'red' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}">${c.suit}${c.rank}${c.penalty ? '(罚)' : ''}</strong>`).join(' ')}</span>`).join('')}
+          ? `<div class="pt-1.5 border-t border-slate-100 dark:border-slate-800 space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+              ${r.cardSnapshot.list.map(item => {
+                const rev = Array.isArray(item.revealed) ? item.revealed : (Array.isArray(item.cards) ? item.cards : []);
+                const unrev = Array.isArray(item.unrevealed) ? item.unrevealed : [];
+                const otherMatched = unrev.filter(c => c.otherMatched);
+                const pureUnrev = unrev.filter(c => !c.otherMatched);
+                return `<div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
+                  <span class="font-bold text-slate-700 dark:text-slate-200 shrink-0">${escapeHtml(item.name)}</span>
+                  ${rev.length ? `<span>亮: ${rev.map(fmtCardTag).join(' ')}</span>` : ''}
+                  ${pureUnrev.length ? `<span class="text-slate-400">未亮: ${pureUnrev.map(fmtCardTag).join(' ')}</span>` : ''}
+                  ${otherMatched.length ? `<span class="text-violet-600 dark:text-violet-400">他亮同号: ${otherMatched.map(fmtCardTag).join(' ')}</span>` : ''}
+                </div>`;
+              }).join('')}
             </div>`
           : '';
 
@@ -2507,9 +2611,10 @@
       // ================= MODALS =================
       function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
       function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
-      function askConfirm(title, msg, cb) {
+      function askConfirm(title, msg, cb, okText = '确定') {
         document.getElementById('confirmTitle').textContent = title;
         document.getElementById('confirmMsg').textContent = msg;
+        document.getElementById('confirmOkBtn').textContent = okText || '确定';
         confirmCb = cb;
         openModal('confirmModal');
       }
@@ -3411,7 +3516,14 @@
       });
 
       // Card dealing & reveal events
-      document.getElementById('openDealModalBtn').addEventListener('click', openDealModalFlow);
+      document.getElementById('openDealModalBtn').addEventListener('click', quickDealFlow);
+      document.getElementById('openDealConfigBtn').addEventListener('click', openDealConfigModal);
+      document.getElementById('saveDealConfigOnlyBtn').addEventListener('click', () => {
+        saveDealConfigLocal();
+        closeModal('dealModal');
+        renderSummary();
+        showToast('发牌张数已保存', 'success');
+      });
       document.getElementById('cardGamePanel').addEventListener('click', e => {
         const revealBtn = e.target.closest('[data-reveal-card]');
         if (revealBtn) {
@@ -3435,12 +3547,11 @@
             cg.updatedAt = Date.now();
             publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: Date.now() });
             renderCardGamePanel();
-            showToast('已全部亮牌', 'success');
           }
           return;
         }
-        if (e.target.closest('[data-open-penalty]')) { openPenaltyModal(); return; }
-        if (e.target.closest('[data-redeal-cards]')) { openDealModalFlow(); return; }
+        if (e.target.closest('[data-open-penalty]')) { confirmSelfPenaltyCard(); return; }
+        if (e.target.closest('[data-redeal-cards]')) { quickDealFlow(); return; }
       });
       document.querySelectorAll('.deal-mode-btn').forEach(b => {
         b.addEventListener('click', () => { dealMode = b.dataset.dealMode; renderDealModalBody(); });
@@ -3620,7 +3731,7 @@
           if (!r || !(owners.length === 1 && owners[0] === mySeatId)) { showToast('只能撤销自己提交的记录', 'error'); return; }
           if (!isRoundEditable(rid)) { showToast('超过 3 分钟已锁定', 'error'); renderAll(); return; }
           askConfirm('撤销刚刚这轮？', '撤销后分数与公费将恢复至上一轮状态。', () => {
-            if (!isRoundEditable(rid)) { showToast('已超过 1 分钟锁定窗口', 'error'); renderAll(); return; }
+            if (!isRoundEditable(rid)) { showToast('已超过 3 分钟锁定窗口', 'error'); renderAll(); return; }
             if (!s.deletedRoundIds) s.deletedRoundIds = [];
             s.deletedRoundIds.push(rid);
             s.rounds = s.rounds.filter(x => x.id !== rid);
