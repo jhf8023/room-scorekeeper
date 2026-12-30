@@ -633,6 +633,26 @@
     </div>
   </div>
 
+  <!-- MODAL: Card Verify after someone Full-Reveals -->
+  <div id="cardVerifyModal" class="fixed inset-0 z-50 hidden bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 dark:text-white text-base">🃏 核对本局亮牌</h3>
+        <button data-close-modal="cardVerifyModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-3">
+        <div id="cardVerifyDesc" class="rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 leading-relaxed"></div>
+        <div id="cardVerifyGrid" class="grid grid-cols-5 gap-2"></div>
+        <div class="text-[11px] text-slate-400 dark:text-slate-500 text-center">点击牌可切换亮/未亮；同号锁定牌不可切换</div>
+      </div>
+      <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 shrink-0">
+        <button id="confirmCardVerifyBtn" class="w-full min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-colors">确认无误</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: Confirm -->
   <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-xs w-full shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
@@ -1975,6 +1995,9 @@
       }
 
       // ================= CARD DEALING / BILLIARDS DRAW SYSTEM =================
+      const REVEAL_TOGGLE_LOCK_MS = 15 * 1000; // 15s lock after revealing a card
+      let cardVerifyPoppedCgId = null;
+
       function buildShuffledDeck() {
         const suits = [
           { s: '♠', c: 'black' },
@@ -1986,9 +2009,12 @@
         const deck = [];
         suits.forEach(({ s, c }) => {
           ranks.forEach(r => {
-            deck.push({ id: `${s}_${r}`, suit: s, rank: r, color: c, revealed: false, penalty: false });
+            deck.push({ id: `${s}_${r}`, suit: s, rank: r, color: c, revealed: false, penalty: false, revealedAt: null, lockedByFullReveal: false });
           });
         });
+        // Complete 54-card deck including Big & Small Joker
+        deck.push({ id: 'JOKER_BIG', suit: '👑', rank: '大王', color: 'red', isJoker: true, revealed: false, penalty: false, revealedAt: null, lockedByFullReveal: false });
+        deck.push({ id: 'JOKER_SMALL', suit: '🃏', rank: '小王', color: 'black', isJoker: true, revealed: false, penalty: false, revealedAt: null, lockedByFullReveal: false });
         for (let i = deck.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           const tmp = deck[i]; deck[i] = deck[j]; deck[j] = tmp;
@@ -2052,44 +2078,97 @@
         return { roundNo: cg.roundNo || 1, list: snap };
       }
 
-      function renderMiniCardHtml(card, isMine, otherMatchedRank = false) {
+      function renderMiniCardHtml(card, isMine, otherMatchedRank = false, inVerifyModal = false) {
         const isRed = card.color === 'red';
         const showFace = isMine || card.revealed;
         const penaltyBadge = card.penalty
           ? '<span class="absolute -top-1 -right-1 px-1 rounded bg-orange-500 text-white text-[8px] leading-tight font-extrabold shadow-sm">罚</span>'
           : '';
-        // Only visible to the card holder: mark unrevealed cards whose rank was already revealed by someone else
         const matchedBadge = (isMine && !card.revealed && otherMatchedRank)
           ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-violet-600 text-white text-[8px] leading-tight font-bold whitespace-nowrap shadow-sm">他已亮</span>'
           : '';
 
+        // Unrevealed card of OTHER players: indigo/violet card back
         if (!showFace) {
           return `
-            <div class="relative h-14 rounded-lg bg-gradient-to-br from-indigo-600 to-violet-700 border border-indigo-400/50 shadow-sm flex items-center justify-center select-none">
+            <div class="relative h-16 rounded-lg bg-gradient-to-br from-indigo-600 to-violet-700 border border-indigo-400/50 shadow-sm flex items-center justify-center select-none">
               ${penaltyBadge}
-              <span class="text-white/75 text-xs font-extrabold">?</span>
+              <span class="text-white/75 text-sm font-extrabold">?</span>
             </div>
           `;
         }
-        const canRevealClick = isMine && !card.revealed;
-        const tag = canRevealClick ? `button type="button" data-reveal-card="${card.id}"` : 'div';
-        const closeTag = canRevealClick ? 'button' : 'div';
 
-        // Clear contrast: Revealed = crisp white + bold emerald border + ✓; Unrevealed (mine) = muted dashed card
-        const cardStyle = card.revealed
-          ? 'bg-white dark:bg-slate-800 border-2 border-emerald-500 shadow-sm'
-          : (otherMatchedRank
-              ? 'bg-violet-50/75 dark:bg-violet-950/40 border-2 border-dashed border-violet-400 dark:border-violet-500 active:scale-95'
-              : 'bg-slate-100/90 dark:bg-slate-800/40 border-2 border-dashed border-slate-300 dark:border-slate-600 hover:border-indigo-500 active:scale-95');
+        const lockedByFull = !!card.lockedByFullReveal;
+        const elapsedSinceReveal = card.revealed && card.revealedAt ? (Date.now() - card.revealedAt) : Infinity;
+        const canToggle = isMine && !lockedByFull && (inVerifyModal || !card.revealed || elapsedSinceReveal <= REVEAL_TOGGLE_LOCK_MS);
+        const tag = canToggle ? `button type="button" data-toggle-card="${card.id}"` : 'div';
+        const closeTag = canToggle ? 'button' : 'div';
+
+        // Visual design:
+        // - Unrevealed (mine): crisp WHITE card (easy to read remaining balls)
+        // - Revealed (mine): flips to CARD-BACK color (indigo->violet gradient) with white/light text so clearly distinguished!
+        // - Revealed (others): crisp white card with emerald check
+        let cardStyle = '';
+        let rankCls = '';
+        let suitCls = '';
+        if (isMine) {
+          if (card.revealed) {
+            cardStyle = 'bg-gradient-to-br from-indigo-600 to-violet-700 border-2 border-indigo-400 shadow-sm' + (canToggle ? ' active:scale-95' : '');
+            rankCls = isRed ? 'text-rose-200' : 'text-white';
+            suitCls = isRed ? 'text-rose-200' : 'text-indigo-100';
+          } else {
+            cardStyle = otherMatchedRank
+              ? 'bg-white dark:bg-slate-800 border-2 border-violet-400 dark:border-violet-500 shadow-sm active:scale-95'
+              : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 shadow-sm hover:border-indigo-500 active:scale-95';
+            rankCls = isRed ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white';
+            suitCls = rankCls;
+          }
+        } else {
+          // Other player's revealed card
+          cardStyle = 'bg-white dark:bg-slate-800 border-2 border-emerald-500 shadow-sm';
+          rankCls = isRed ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white';
+          suitCls = rankCls;
+        }
+
+        const isJoker = !!card.isJoker || card.rank === '大王' || card.rank === '小王';
+        const rankSize = isJoker ? 'text-xs' : (card.rank === '10' ? 'text-sm' : 'text-base');
+        const suitSize = isJoker ? 'text-base' : 'text-lg';
+        const lockTag = (isMine && lockedByFull)
+          ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-slate-900/85 text-white text-[8px] leading-tight font-bold whitespace-nowrap">同号锁</span>'
+          : '';
 
         return `
-          <${tag} class="relative h-14 rounded-lg ${cardStyle} flex flex-col items-center justify-center transition-all select-none">
+          <${tag} class="relative h-16 rounded-lg ${cardStyle} flex flex-col items-center justify-center gap-0.5 transition-all select-none">
             ${penaltyBadge}
-            ${card.revealed ? '<span class="absolute -top-1 -left-1 w-3.5 h-3.5 rounded-full bg-emerald-500 text-white text-[9px] font-extrabold flex items-center justify-center shadow-sm">✓</span>' : ''}
-            <span class="text-xs font-extrabold leading-none ${isRed ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'} ${!card.revealed ? 'opacity-80' : ''}">${card.suit}${card.rank}</span>
-            ${matchedBadge}
+            ${card.revealed && isMine ? '<span class="absolute -top-1 -left-1 w-3.5 h-3.5 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-extrabold flex items-center justify-center shadow-sm">✓</span>' : ''}
+            <span class="${rankSize} font-extrabold leading-none ${rankCls}">${escapeHtml(card.rank)}</span>
+            <span class="${suitSize} leading-none ${suitCls}">${card.suit}</span>
+            ${lockTag || matchedBadge}
           </${closeTag}>
         `;
+      }
+
+      function openCardVerifyModal() {
+        const s = state.currentSession;
+        const cg = s.cardGame;
+        if (!cg || !cg.fullRevealBy || !mySeatId || mySeatId === cg.fullRevealBy) return;
+        const myCards = (cg.hands && cg.hands[mySeatId]) ? cg.hands[mySeatId] : [];
+        if (!myCards.length) return;
+        const fuller = s.players.find(p => p.id === cg.fullRevealBy);
+        document.getElementById('cardVerifyDesc').textContent = `「${fuller ? fuller.name : '成员'}」已确认全亮！请核对你的牌：该亮的请点亮（与全亮者同数字的牌已默认点亮锁定）。`;
+        const othersRanks = getOthersRevealedRanks(cg, mySeatId);
+        document.getElementById('cardVerifyGrid').innerHTML = myCards.map(c => renderMiniCardHtml(c, true, othersRanks.has(c.rank), true)).join('');
+        openModal('cardVerifyModal');
+      }
+
+      function maybeShowCardVerifyModal() {
+        const cg = state.currentSession.cardGame;
+        if (!cg || !cg.fullRevealBy || !mySeatId || mySeatId === cg.fullRevealBy) return;
+        if (!cg.hands || !cg.hands[mySeatId] || !cg.hands[mySeatId].length) return;
+        if (cg.confirmedCheckBy && cg.confirmedCheckBy[mySeatId]) return;
+        if (cardVerifyPoppedCgId === cg.id) return;
+        cardVerifyPoppedCgId = cg.id;
+        openCardVerifyModal();
       }
 
       function renderCardGamePanel() {
@@ -2119,6 +2198,17 @@
           const isMe = pid === mySeatId;
           const myUnrevealedCnt = cards.filter(c => !c.revealed).length;
 
+          const hasFullRevealer = !!cg.fullRevealBy;
+          const isFullRevealer = cg.fullRevealBy === pid;
+          const needMyVerify = isMe && hasFullRevealer && !isFullRevealer && !(cg.confirmedCheckBy && cg.confirmedCheckBy[pid]);
+          const myActionHtml = isMe
+            ? (!hasFullRevealer && myUnrevealedCnt > 0
+                ? `<button type="button" data-reveal-all-mine="1" class="min-h-[28px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0">全亮</button>`
+                : needMyVerify
+                  ? `<button type="button" data-open-card-verify="1" class="min-h-[28px] px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold shrink-0">核对亮牌</button>`
+                  : (isFullRevealer ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">已全亮</span>' : (cg.confirmedCheckBy && cg.confirmedCheckBy[pid] ? '<span class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0">已核对</span>' : '')))
+            : (isFullRevealer ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">已全亮</span>' : (cg.confirmedCheckBy && cg.confirmedCheckBy[pid] ? '<span class="text-[11px] font-semibold text-indigo-500 shrink-0">已核对</span>' : ''));
+
           return `
             <div class="rounded-xl p-2 ${isMe ? 'bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/70' : 'bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60'} space-y-2">
               <div class="flex items-center justify-between gap-2">
@@ -2127,10 +2217,10 @@
                   <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(name)}${isMe ? '（我）' : ''}</span>
                   <span class="text-[11px] font-semibold text-slate-400 tabular-nums shrink-0">${cards.length - myUnrevealedCnt}/${cards.length}</span>
                 </div>
-                ${isMe && myUnrevealedCnt > 0 ? `<button type="button" data-reveal-all-mine="1" class="min-h-[28px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0">全亮</button>` : (myUnrevealedCnt === 0 ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">已全亮</span>' : '')}
+                ${myActionHtml}
               </div>
-              <div class="grid grid-cols-7 gap-1.5">
-                ${cards.map(c => renderMiniCardHtml(c, isMe, isMe && othersRevealedForMe.has(c.rank))).join('')}
+              <div class="grid grid-cols-7 gap-1">
+                ${cards.map(c => renderMiniCardHtml(c, isMe, isMe && othersRevealedForMe.has(c.rank), false)).join('')}
               </div>
             </div>
           `;
@@ -2152,6 +2242,7 @@
           </div>
           <div class="space-y-2">${rowsHtml}</div>
         `;
+        maybeShowCardVerifyModal();
       }
 
       function quickDealFlow() {
@@ -2221,10 +2312,10 @@
 
         const totalNeed = s.players.reduce((sum, p) => sum + (isUniform ? dealUniformCount : (Number(dealCustomCounts[p.id]) || 0)), 0);
         const hint = document.getElementById('dealSummaryHint');
-        if (totalNeed > 52) {
-          hint.innerHTML = `<span class="text-rose-600 dark:text-rose-400">共 ${totalNeed} 张，超过 52 张</span>`;
+        if (totalNeed > 54) {
+          hint.innerHTML = `<span class="text-rose-600 dark:text-rose-400">共 ${totalNeed} 张，超过 54 张</span>`;
         } else {
-          hint.textContent = `共发 ${totalNeed} 张 · 剩 ${52 - totalNeed} 张`;
+          hint.textContent = `共发 ${totalNeed} 张 · 剩 ${54 - totalNeed} 张`;
         }
       }
 
@@ -2240,7 +2331,7 @@
           totalNeed += c;
         });
         if (totalNeed <= 0) { showToast('请至少发 1 张牌', 'error'); return; }
-        if (totalNeed > 52) { showToast('总发牌数不能超过 52 张', 'error'); return; }
+        if (totalNeed > 54) { showToast('总发牌数不能超过 54 张', 'error'); return; }
 
         const deck = buildShuffledDeck();
         const hands = {};
@@ -2253,6 +2344,7 @@
         if (prevCg) buildCurrentRevealedCardSnapshot();
         const prevHistory = (prevCg && Array.isArray(prevCg.history)) ? prevCg.history.slice(0, 10) : [];
         const nextRoundNo = prevCg ? (Number(prevCg.roundNo) || 1) + 1 : 1;
+        cardVerifyPoppedCgId = null;
         const cg = {
           id: uid('cg'),
           roundNo: nextRoundNo,
@@ -2260,6 +2352,10 @@
           updatedAt: Date.now(),
           deck,
           hands,
+          fullRevealBy: null,
+          fullRevealAt: null,
+          fullRevealRanks: [],
+          confirmedCheckBy: {},
           history: prevHistory
         };
         s.cardGame = cg;
@@ -3467,7 +3563,7 @@
       document.querySelectorAll('.bottom-tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
       document.getElementById('viewAllRoundsLink').addEventListener('click', () => switchTab('rounds'));
       document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.closeModal)));
-      ['seatModal', 'quickPayModal', 'roundSheetModal', 'feeModal', 'roomModal', 'reportModal', 'archiveDetailModal', 'dealModal', 'penaltyModal', 'confirmModal'].forEach(mid => {
+      ['seatModal', 'quickPayModal', 'roundSheetModal', 'feeModal', 'roomModal', 'reportModal', 'archiveDetailModal', 'dealModal', 'penaltyModal', 'cardVerifyModal', 'confirmModal'].forEach(mid => {
         document.getElementById(mid).addEventListener('click', e => { if (e.target.id === mid) closeModal(mid); });
       });
       document.getElementById('confirmOkBtn').addEventListener('click', () => {
@@ -3524,34 +3620,101 @@
         renderSummary();
         showToast('发牌张数已保存', 'success');
       });
-      document.getElementById('cardGamePanel').addEventListener('click', e => {
-        const revealBtn = e.target.closest('[data-reveal-card]');
-        if (revealBtn) {
-          const cid = revealBtn.dataset.revealCard;
-          const cg = state.currentSession.cardGame;
-          if (!cg || !mySeatId || !cg.hands || !cg.hands[mySeatId]) return;
-          const card = cg.hands[mySeatId].find(c => c.id === cid);
-          if (!card || card.revealed) return;
+      function toggleMyCardState(cid, inVerifyModal = false) {
+        const cg = state.currentSession.cardGame;
+        if (!cg || !mySeatId || !cg.hands || !cg.hands[mySeatId]) return;
+        const card = cg.hands[mySeatId].find(c => c.id === cid);
+        if (!card) return;
+        if (card.lockedByFullReveal) { showToast('与全亮者同号，不可切换'); return; }
+        if (!card.revealed) {
           card.revealed = true;
-          cg.updatedAt = Date.now();
-          publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: Date.now() });
-          renderCardGamePanel();
+          card.revealedAt = Date.now();
+        } else {
+          // Allow un-revealing within 15s (or during verify modal check)
+          const elapsed = card.revealedAt ? (Date.now() - card.revealedAt) : Infinity;
+          if (!inVerifyModal && elapsed > REVEAL_TOGGLE_LOCK_MS) {
+            showToast('亮牌已超 15 秒，不可取消');
+            return;
+          }
+          card.revealed = false;
+          card.revealedAt = null;
+        }
+        cg.updatedAt = Date.now();
+        publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: Date.now() });
+        renderCardGamePanel();
+        if (inVerifyModal) openCardVerifyModal();
+      }
+
+      document.getElementById('cardGamePanel').addEventListener('click', e => {
+        const toggleBtn = e.target.closest('[data-toggle-card]');
+        if (toggleBtn) {
+          toggleMyCardState(toggleBtn.dataset.toggleCard, false);
+          return;
+        }
+        if (e.target.closest('[data-open-card-verify]')) {
+          openCardVerifyModal();
           return;
         }
         if (e.target.closest('[data-reveal-all-mine]')) {
           const cg = state.currentSession.cardGame;
           if (!cg || !mySeatId || !cg.hands || !cg.hands[mySeatId]) return;
-          let changed = false;
-          cg.hands[mySeatId].forEach(c => { if (!c.revealed) { c.revealed = true; changed = true; } });
-          if (changed) {
-            cg.updatedAt = Date.now();
-            publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: Date.now() });
-            renderCardGamePanel();
-          }
+          if (cg.fullRevealBy) { showToast('本局已有人全亮'); return; }
+          askConfirm(
+            '确认全部亮牌？',
+            '每局仅允许一人全亮。请仔细核对你的牌是否都已打进，确认后将全部亮出并通知其他人核对。',
+            () => {
+              const curCg = state.currentSession.cardGame;
+              if (!curCg || curCg.fullRevealBy || !curCg.hands || !curCg.hands[mySeatId]) return;
+              const now = Date.now();
+              const myRanks = new Set();
+              curCg.hands[mySeatId].forEach(c => {
+                c.revealed = true;
+                if (!c.revealedAt) c.revealedAt = now;
+                myRanks.add(c.rank);
+              });
+              curCg.fullRevealBy = mySeatId;
+              curCg.fullRevealAt = now;
+              curCg.fullRevealRanks = Array.from(myRanks);
+              if (!curCg.confirmedCheckBy) curCg.confirmedCheckBy = {};
+              curCg.confirmedCheckBy[mySeatId] = true;
+              // Auto-reveal & lock matching-rank cards on all other players' hands
+              Object.keys(curCg.hands).forEach(pid => {
+                if (pid === mySeatId) return;
+                (curCg.hands[pid] || []).forEach(c => {
+                  if (myRanks.has(c.rank)) {
+                    c.revealed = true;
+                    c.revealedAt = c.revealedAt || now;
+                    c.lockedByFullReveal = true;
+                  }
+                });
+              });
+              curCg.updatedAt = now;
+              publishRoomEvent({ type: 'CARD_UPDATE', cardGame: curCg, ts: now });
+              renderCardGamePanel();
+              showToast('已全部亮牌，等待其他人核对', 'success');
+            },
+            '确认全亮'
+          );
           return;
         }
         if (e.target.closest('[data-open-penalty]')) { confirmSelfPenaltyCard(); return; }
         if (e.target.closest('[data-redeal-cards]')) { quickDealFlow(); return; }
+      });
+
+      document.getElementById('cardVerifyGrid').addEventListener('click', e => {
+        const btn = e.target.closest('[data-toggle-card]');
+        if (btn) toggleMyCardState(btn.dataset.toggleCard, true);
+      });
+      document.getElementById('confirmCardVerifyBtn').addEventListener('click', () => {
+        const cg = state.currentSession.cardGame;
+        if (cg && mySeatId) {
+          if (!cg.confirmedCheckBy) cg.confirmedCheckBy = {};
+          cg.confirmedCheckBy[mySeatId] = true;
+          cg.updatedAt = Date.now();
+          publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: Date.now() });
+        }
+        closeModal('cardVerifyModal');
+        renderCardGamePanel();
       });
       document.querySelectorAll('.deal-mode-btn').forEach(b => {
         b.addEventListener('click', () => { dealMode = b.dataset.dealMode; renderDealModalBody(); });
