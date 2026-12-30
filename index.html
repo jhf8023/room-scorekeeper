@@ -4,20 +4,38 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>计分侠 — 团队桌面活动记分工具</title>
+  <script>
+    // Apply theme before paint to prevent FOUC
+    (function() {
+      try {
+        var saved = localStorage.getItem('jfx_theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        if (saved === 'dark' || (!saved && prefersDark)) document.documentElement.classList.add('dark');
+      } catch (e) {}
+    })();
+  </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script defer onload="window.lucide && lucide.createIcons()" src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = { darkMode: 'class' };
+  </script>
   <style>
     :root {
-      --bg: #f4f6f9;
+      --bg: #f4f6fa;
       --surface: #ffffff;
+      --surface-soft: #f8fafc;
       --ink: #0f172a;
       --muted: #64748b;
       --line: rgba(15, 23, 42, 0.08);
+      --accent: #4f46e5;
+    }
+    html.dark {
+      --bg: #0b1120;
+      --surface: #131c2e;
+      --surface-soft: #1b263b;
+      --ink: #f1f5f9;
+      --muted: #94a3b8;
+      --line: rgba(148, 163, 184, 0.14);
+      --accent: #6366f1;
     }
     html, body {
       height: 100%;
@@ -29,7 +47,7 @@
       -webkit-text-size-adjust: 100%;
     }
     body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
       background-color: var(--bg);
       color: var(--ink);
       -webkit-font-smoothing: antialiased;
@@ -42,8 +60,9 @@
       overscroll-behavior-y: contain;
       -webkit-overflow-scrolling: touch;
     }
+    /* Prevent iOS Safari zoom on small inputs without crushing large numeric display inputs */
     @supports (-webkit-touch-callout: none) {
-      input, select, textarea { font-size: 16px !important; }
+      input:not(#quickPayInput), select, textarea { font-size: 16px; }
     }
     .tabular-nums { font-variant-numeric: tabular-nums; }
     input[type=number]::-webkit-inner-spin-button,
@@ -52,12 +71,20 @@
     .card {
       background: var(--surface);
       border: 1px solid var(--line);
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     }
-    .fade-in { animation: fadeIn 0.14s ease-out; }
+    html.dark .card {
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+    }
+    .fade-in { animation: fadeIn 0.15s ease-out; }
     @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(3px); }
+      from { opacity: 0; transform: translateY(4px); }
       to { opacity: 1; transform: translateY(0); }
+    }
+    .score-flash { animation: scoreFlash 0.65s ease-out; }
+    @keyframes scoreFlash {
+      0% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.45); transform: scale(1.015); }
+      100% { box-shadow: 0 0 0 10px rgba(99, 102, 241, 0); transform: scale(1); }
     }
     .pulse-dot { animation: pulseDot 2s infinite; }
     @keyframes pulseDot {
@@ -67,114 +94,130 @@
     .dock-bar {
       padding-bottom: max(8px, env(safe-area-inset-bottom));
     }
+    .modal-safe-footer {
+      padding-bottom: max(14px, env(safe-area-inset-bottom));
+    }
     .h-scroll::-webkit-scrollbar { display: none; }
     .h-scroll { -ms-overflow-style: none; scrollbar-width: none; }
   </style>
 </head>
-<body class="h-[100dvh] flex flex-col overflow-hidden">
+<body class="h-[100dvh] flex flex-col overflow-hidden text-slate-900 dark:text-slate-100">
 
   <!-- Compact Top Navigation Bar -->
-  <header class="shrink-0 z-30 w-full bg-white/95 backdrop-blur border-b border-slate-200/80">
-    <div class="max-w-xl mx-auto px-3.5 h-12 flex items-center justify-between gap-2">
+  <header class="shrink-0 z-30 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200/80 dark:border-slate-800">
+    <div class="max-w-xl mx-auto px-3 h-13 py-1.5 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
-        <span class="text-base font-extrabold tracking-tight text-slate-900 whitespace-nowrap">计分侠</span>
-        <button id="openRoomModalBtn" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200/80 transition-colors min-h-[32px]">
+        <span class="text-base font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">计分侠</span>
+        <button id="openRoomModalBtn" class="inline-flex items-center gap-1.5 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 transition-colors min-h-[36px]">
           <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400 pulse-dot shrink-0"></span>
-          <span id="roomCodeLabel" class="text-xs font-bold text-slate-800 tabular-nums whitespace-nowrap">#8842</span>
-          <i id="roomPinIcon" data-lucide="lock" class="w-3 h-3 text-slate-400 shrink-0"></i>
-          <i data-lucide="chevron-down" class="w-3 h-3 text-slate-400 shrink-0"></i>
+          <span id="roomCodeLabel" class="text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums whitespace-nowrap">#8842</span>
+          <span id="roomPinIcon" class="inline-flex items-center text-slate-400 dark:text-slate-500 shrink-0">
+            <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </span>
+          <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
         </button>
       </div>
 
       <div class="flex items-center gap-1 shrink-0">
-        <button id="quickShareBtn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-100 min-h-[32px] whitespace-nowrap transition-colors">
-          <i data-lucide="share-2" class="w-3.5 h-3.5"></i><span>邀请</span>
+        <button id="quickShareBtn" class="inline-flex items-center gap-1 px-2.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[36px] whitespace-nowrap transition-colors">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/></svg>
+          <span>邀请</span>
         </button>
-        <button id="openFeeModalBtn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-100 min-h-[32px] whitespace-nowrap transition-colors">
-          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i><span>公费</span>
+        <button id="openReportModalBtn" class="inline-flex items-center gap-1 px-2.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 min-h-[36px] whitespace-nowrap transition-colors">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/></svg>
+          <span>战报</span>
         </button>
-        <button id="openReportModalBtn" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-100 min-h-[32px] whitespace-nowrap transition-colors">
-          <i data-lucide="file-text" class="w-3.5 h-3.5"></i><span>战报</span>
+        <button id="themeToggleBtn" type="button" title="切换深浅色主题" aria-label="切换深浅色主题" class="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+          <svg id="themeIconSun" class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+          <svg id="themeIconMoon" class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
         </button>
       </div>
     </div>
   </header>
 
-  <!-- Main Content (Compact spacing, utilizes full screen height) -->
-  <main class="scroll-area w-full max-w-xl mx-auto flex-1 px-3 pt-2.5 pb-4 space-y-2.5">
+  <!-- Main Content -->
+  <main class="scroll-area w-full max-w-xl mx-auto flex-1 px-3 pt-2.5 pb-5 space-y-3">
 
     <!-- TAB 1: SCOREBOARD (MAIN) -->
-    <section id="tab-room" class="tab-panel space-y-2.5 fade-in">
+    <section id="tab-room" class="tab-panel space-y-3 fade-in">
 
-      <!-- Compact 1-Strip Summary Metrics -->
-      <div class="w-full card rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 hover:border-slate-300 transition-colors">
-        <button type="button" id="feeSummaryBarBtn" class="flex items-center gap-3 min-w-0 text-left flex-1">
-          <div>
-            <div class="text-[11px] font-medium text-slate-500 flex items-center gap-1">
+      <!-- Compact Summary Metrics Card (Click left half to open Fee Rules) -->
+      <div class="w-full card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 transition-colors">
+        <button type="button" id="feeSummaryBarBtn" class="flex items-center gap-3.5 min-w-0 text-left flex-1 py-0.5 rounded-lg active:opacity-80">
+          <div class="min-w-0">
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1">
               <span>公费池</span>
-              <span id="feeRateBadge" class="text-amber-700 font-semibold">20%</span>
+              <span id="feeRateBadge" class="text-amber-600 dark:text-amber-400 font-bold">20%</span>
+              <svg class="w-3 h-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
             </div>
             <div class="flex items-baseline gap-1 tabular-nums">
-              <span id="heroTotalFee" class="text-xl font-extrabold text-slate-900 leading-tight">0</span>
-              <span id="heroCapText" class="text-[11px] text-slate-400">上限选填</span>
+              <span id="heroTotalFee" class="text-xl font-extrabold text-slate-900 dark:text-white leading-tight">0</span>
+              <span id="heroCapText" class="text-[11px] text-slate-400 dark:text-slate-500">不封顶</span>
             </div>
           </div>
-          <div class="h-7 w-px bg-slate-200/80 shrink-0"></div>
+          <div class="h-7 w-px bg-slate-200/80 dark:bg-slate-700/80 shrink-0"></div>
           <div>
-            <div class="text-[11px] font-medium text-slate-500">已记轮次</div>
+            <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">已记轮次</div>
             <div class="flex items-baseline gap-0.5 tabular-nums">
-              <span id="heroRoundCount" class="text-xl font-extrabold text-slate-900 leading-tight">0</span>
-              <span class="text-[11px] text-slate-400">轮</span>
+              <span id="heroRoundCount" class="text-xl font-extrabold text-slate-900 dark:text-white leading-tight">0</span>
+              <span class="text-[11px] text-slate-400 dark:text-slate-500">轮</span>
             </div>
           </div>
         </button>
-        <button type="button" id="syncStatusActionBtn" title="点击重试连接或立即同步" class="text-right shrink-0 rounded-lg px-2 py-1 -mr-1.5 hover:bg-slate-100 active:scale-[0.98] transition-all">
-          <div id="syncStatusLabel" class="text-xs font-semibold text-amber-600">连接中 · 重试</div>
-          <div id="roleStatusLabel" class="text-[11px] text-slate-400 mt-0.5">围观中</div>
+        <button type="button" id="syncStatusActionBtn" title="点击重试连接或立即同步" class="text-right shrink-0 rounded-xl px-2.5 py-1.5 -mr-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.98] transition-all min-h-[40px]">
+          <div id="syncStatusLabel" class="text-xs font-semibold text-amber-600 dark:text-amber-400">连接中</div>
+          <div id="roleStatusLabel" class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 max-w-[110px] truncate">当前围观中</div>
         </button>
       </div>
 
       <!-- Progress bar when fee cap is set -->
-      <div id="heroProgressWrap" class="hidden -mt-1.5 px-1">
-        <div class="h-1 w-full bg-slate-200 rounded-full overflow-hidden">
+      <div id="heroProgressWrap" class="hidden -mt-2 px-1">
+        <div class="h-1.5 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
           <div id="heroProgressBar" class="h-full bg-amber-500 rounded-full transition-all duration-300" style="width: 0%"></div>
         </div>
       </div>
 
+      <!-- Non-intrusive Last Report Banner (only shown when current room has a previous archive and 0 rounds) -->
+      <button type="button" id="lastArchiveBannerBtn" class="hidden w-full card rounded-xl px-3.5 py-2 flex items-center justify-between gap-2 text-left hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors min-h-[40px]">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 text-[10px] font-bold shrink-0">上场战报</span>
+          <span id="lastArchiveBannerText" class="text-xs font-semibold text-slate-700 dark:text-slate-200 truncate"></span>
+        </div>
+        <span class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 shrink-0">查看 →</span>
+      </button>
+
       <!-- Seat Control Strip -->
       <div class="flex items-center justify-between gap-2 px-0.5">
         <div class="flex items-center gap-1.5 min-w-0">
-          <span class="text-xs font-bold text-slate-600 shrink-0">当前座位 (<span id="seatCountLabel">0</span>)</span>
-          <span id="seatLockBadge" class="hidden px-1.5 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-bold shrink-0">已锁座</span>
+          <span class="text-xs font-bold text-slate-600 dark:text-slate-400 shrink-0">当前座位 (<span id="seatCountLabel">0</span>)</span>
+          <span id="seatLockBadge" class="hidden px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold shrink-0">已锁座</span>
         </div>
         <div class="flex items-center gap-1.5 shrink-0">
-          <button id="toggleSeatLockBtn" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors">
+          <button id="toggleSeatLockBtn" class="min-h-[36px] px-3 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
             锁定座位
           </button>
-          <button id="takeSeatBtn" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 transition-colors">
+          <button id="takeSeatBtn" class="min-h-[36px] px-3 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
             我要入座
           </button>
         </div>
       </div>
 
-      <!-- HORIZONTAL Scoreboard Cards Row -->
-      <div id="playerHorizontalWrap" class="w-full">
-        <!-- Rendered horizontally: responsive grid or horizontal scroll -->
-      </div>
+      <!-- Scoreboard Cards Grid -->
+      <div id="playerHorizontalWrap" class="w-full"></div>
 
-      <!-- Primary Compact Action Button -->
-      <button id="openRoundSheetBtn" class="w-full min-h-[46px] px-4 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-[0.99] text-white font-bold text-sm shadow-sm flex items-center justify-center gap-1.5 transition-all">
-        <i data-lucide="plus" class="w-4 h-4"></i>
+      <!-- Primary Action Button -->
+      <button id="openRoundSheetBtn" class="w-full min-h-[48px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm flex items-center justify-center gap-1.5 transition-all">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
         <span>整轮记分</span>
       </button>
 
       <!-- Recent Activity Feed -->
       <div class="space-y-2 pt-0.5">
         <div class="flex items-center justify-between px-0.5">
-          <h2 class="text-xs font-bold text-slate-500">最近记录</h2>
-          <button id="viewAllRoundsLink" class="text-xs font-semibold text-slate-700 hover:text-slate-900">全部明细</button>
+          <h2 class="text-xs font-bold text-slate-500 dark:text-slate-400">最近记录</h2>
+          <button id="viewAllRoundsLink" class="min-h-[36px] px-2 -mr-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">全部明细</button>
         </div>
-        <div id="recentFeedList" class="space-y-1.5"></div>
+        <div id="recentFeedList" class="space-y-2"></div>
       </div>
     </section>
 
@@ -182,39 +225,50 @@
     <section id="tab-rounds" class="tab-panel hidden space-y-3 fade-in">
       <div class="flex items-center justify-between px-0.5">
         <div>
-          <h2 class="text-base font-extrabold text-slate-900">本场明细</h2>
-          <p class="text-[11px] text-slate-400">30秒内可改</p>
+          <h2 class="text-base font-extrabold text-slate-900 dark:text-white">本场明细</h2>
+          <p class="text-[11px] text-slate-400 dark:text-slate-500">最新一轮 1 分钟内可修改或撤销</p>
         </div>
-        <button id="exportCsvBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 transition-colors">导出 CSV</button>
+        <button id="exportCsvBtn" class="min-h-[36px] px-3 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors">导出 CSV</button>
       </div>
-      <div id="allRoundsList" class="space-y-1.5"></div>
+      <div id="allRoundsList" class="space-y-2"></div>
     </section>
 
     <!-- TAB 3: STATS & ARCHIVES -->
     <section id="tab-stats" class="tab-panel hidden space-y-3 fade-in">
       <div class="flex items-center justify-between gap-2">
-        <div class="inline-flex rounded-lg bg-slate-200/70 p-0.5 text-xs font-semibold">
-          <button data-stats-scope="current" class="stats-scope-btn px-3 py-1.5 rounded-md bg-white text-slate-900 shadow-xs">本场</button>
-          <button data-stats-scope="all" class="stats-scope-btn px-3 py-1.5 rounded-md text-slate-600">历史总榜</button>
+        <div class="inline-flex rounded-xl bg-slate-200/80 dark:bg-slate-800 p-1 text-xs font-semibold">
+          <button data-stats-scope="current" class="stats-scope-btn min-h-[34px] px-3.5 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">本场</button>
+          <button data-stats-scope="all" class="stats-scope-btn min-h-[34px] px-3.5 rounded-lg text-slate-600 dark:text-slate-400">本房总榜</button>
         </div>
-        <button id="archiveSessionBtn" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors">
-          <i data-lucide="archive" class="w-3.5 h-3.5"></i>存档开新场
+        <button id="archiveSessionBtn" class="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>
+          <span>存档开新场</span>
         </button>
       </div>
 
-      <div class="card rounded-xl p-3">
+      <!-- Editable Session Title Strip -->
+      <div class="card rounded-xl px-3.5 py-2 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <span class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 shrink-0">当前场次</span>
+          <input id="sessionTitleInput" type="text" maxlength="24" class="flex-1 min-w-0 bg-transparent text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none focus:underline" aria-label="场次名称">
+        </div>
+        <span class="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">点击可改名</span>
+      </div>
+
+      <div class="card rounded-2xl p-3.5">
         <div class="flex items-center justify-between mb-2">
-          <h3 id="chartTitle" class="text-xs font-bold text-slate-700">积分走势</h3>
-          <span id="chartMeta" class="text-xs font-semibold text-slate-500 tabular-nums"></span>
+          <h3 id="chartTitle" class="text-xs font-bold text-slate-700 dark:text-slate-300">积分走势</h3>
+          <span id="chartMeta" class="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums"></span>
         </div>
         <div class="relative h-48">
+          <div id="chartLoadingHint" class="hidden absolute inset-0 flex items-center justify-center text-xs text-slate-400">图表加载中...</div>
           <canvas id="statsChart"></canvas>
         </div>
       </div>
 
-      <div class="card rounded-xl overflow-hidden">
+      <div class="card rounded-2xl overflow-hidden">
         <table class="w-full text-xs text-left">
-          <thead class="bg-slate-50 text-slate-500 border-b border-slate-100">
+          <thead class="bg-slate-50 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800">
             <tr>
               <th class="py-2.5 px-3 font-semibold">成员</th>
               <th class="py-2.5 px-2.5 font-semibold text-right">净分</th>
@@ -222,176 +276,198 @@
               <th class="py-2.5 px-3 font-semibold text-right">得/失</th>
             </tr>
           </thead>
-          <tbody id="statsTableBody" class="divide-y divide-slate-100 tabular-nums"></tbody>
+          <tbody id="statsTableBody" class="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums"></tbody>
         </table>
       </div>
 
       <div class="space-y-2 pt-0.5">
         <div class="flex items-center justify-between px-0.5">
           <div>
-            <h3 class="text-xs font-bold text-slate-700">历史存档 (<span id="archivesCountText">0</span>)</h3>
-            <p class="text-[11px] text-slate-400">1小时无操作自动存档</p>
+            <h3 class="text-xs font-bold text-slate-700 dark:text-slate-300">本房存档 (<span id="archivesCountText">0</span>)</h3>
+            <p class="text-[11px] text-slate-400 dark:text-slate-500">1小时无新记录自动存档</p>
           </div>
-          <div class="flex items-center gap-2 text-xs font-semibold text-slate-600">
-            <button id="exportJsonBtn" class="hover:text-slate-900">备份</button>
-            <span class="text-slate-300">|</span>
-            <label class="hover:text-slate-900 cursor-pointer">
+          <div class="flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
+            <button id="exportJsonBtn" class="min-h-[36px] px-2 hover:text-indigo-600 dark:hover:text-indigo-400">备份</button>
+            <span class="text-slate-300 dark:text-slate-700">|</span>
+            <label class="min-h-[36px] px-2 inline-flex items-center hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer">
               导入<input id="importJsonInput" type="file" accept=".json" class="hidden">
             </label>
           </div>
         </div>
-        <div id="archivesList" class="space-y-1.5"></div>
+        <div id="archivesList" class="space-y-2"></div>
       </div>
     </section>
   </main>
 
-  <!-- FULL-WIDTH SOLID BOTTOM NAVIGATION BAR (Zero gap, anchored to bottom edge) -->
-  <nav class="dock-bar shrink-0 w-full z-40 bg-white border-t border-slate-200/90 shadow-[0_-4px_16px_rgba(15,23,42,0.05)]">
+  <!-- BOTTOM NAVIGATION BAR -->
+  <nav class="dock-bar shrink-0 w-full z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-t border-slate-200/90 dark:border-slate-800 shadow-[0_-4px_16px_rgba(15,23,42,0.04)]">
     <div class="max-w-xl mx-auto grid grid-cols-3 h-14">
-      <button data-tab="room" class="bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-900 font-bold transition-colors">
-        <i data-lucide="layout-grid" class="w-5 h-5"></i>
+      <button data-tab="room" class="bottom-tab flex flex-col items-center justify-center gap-0.5 text-indigo-600 dark:text-indigo-400 font-bold transition-colors">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
         <span class="text-[11px]">记分</span>
       </button>
-      <button data-tab="rounds" class="bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-slate-700 font-medium transition-colors">
-        <i data-lucide="clock" class="w-5 h-5"></i>
+      <button data-tab="rounds" class="bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 font-medium transition-colors">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         <span class="text-[11px]">明细</span>
       </button>
-      <button data-tab="stats" class="bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-slate-700 font-medium transition-colors">
-        <i data-lucide="bar-chart-2" class="w-5 h-5"></i>
+      <button data-tab="stats" class="bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 font-medium transition-colors">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/></svg>
         <span class="text-[11px]">统计</span>
       </button>
     </div>
   </nav>
 
-  <!-- MODAL: Take a Seat ("我要入座") -->
-  <div id="seatModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md shadow-2xl overflow-hidden fade-in">
-      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
-        <h3 id="seatModalTitle" class="font-bold text-slate-900 text-base">我要入座</h3>
-        <button data-close-modal="seatModal" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
-          <i data-lucide="x" class="w-5 h-5"></i>
+  <!-- MODAL: Take a Seat ("我要入座" / 昵称与座位管理) -->
+  <div id="seatModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="seatModalTitle" class="font-bold text-slate-900 dark:text-white text-base">我要入座</h3>
+        <button data-close-modal="seatModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
-      <div class="p-4 space-y-3.5">
+      <div class="p-4 modal-safe-footer space-y-3.5">
         <div>
-          <label for="seatNameInput" class="block text-xs font-semibold text-slate-600 mb-1.5">填写你的昵称</label>
+          <label for="seatNameInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">填写你的昵称</label>
           <input id="seatNameInput" type="text" maxlength="12" placeholder="例如：小王、阿明"
-            class="w-full px-3.5 py-2.5 text-base font-bold rounded-xl border border-slate-200 focus:outline-none focus:border-slate-900">
+            class="w-full px-3.5 py-2.5 text-base font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
         </div>
-        <div id="existingSeatsPicker" class="hidden space-y-1.5">
-          <div class="text-xs font-medium text-slate-500">当前座位</div>
-          <div id="existingSeatsList" class="flex flex-wrap gap-1.5"></div>
+        <div id="existingSeatsPicker" class="hidden space-y-2">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">当前座位（点 × 可移除）</div>
+          <div id="existingSeatsList" class="flex flex-wrap gap-2"></div>
         </div>
-        <button id="confirmSeatBtn" class="w-full min-h-[46px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition-colors">
-          确认入座
-        </button>
+        <div class="flex gap-2">
+          <button id="leaveSeatBtn" type="button" class="hidden min-h-[46px] px-4 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-sm transition-colors shrink-0">
+            离座围观
+          </button>
+          <button id="confirmSeatBtn" class="flex-1 min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-colors">
+            确认入座
+          </button>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- MODAL: Quick Transfer Score (Presets: 15, 30, 60, 90 + +30) -->
-  <div id="quickPayModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md shadow-2xl overflow-hidden fade-in">
-      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
-        <h3 id="quickPayTitle" class="font-bold text-slate-900 text-base">记一笔分</h3>
-        <button data-close-modal="quickPayModal" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
-          <i data-lucide="x" class="w-5 h-5"></i>
+  <!-- MODAL: Quick Score (Support Pay & Receive toggle + Clear) -->
+  <div id="quickPayModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="quickPayTitle" class="font-bold text-slate-900 dark:text-white text-base">快捷记分</h3>
+        <button data-close-modal="quickPayModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
-      <div class="p-4 space-y-3.5">
-        <div class="text-center">
-          <label for="quickPayInput" class="block text-xs font-medium text-slate-500 mb-1">扣除积分</label>
-          <input id="quickPayInput" type="number" min="0" step="any" placeholder="0"
-            class="w-full text-center text-4xl font-extrabold text-rose-600 tabular-nums py-1.5 border-b border-slate-200 focus:border-slate-900 focus:outline-none">
+      <div class="p-4 modal-safe-footer space-y-3.5">
+        <!-- Direction Switcher: Pay vs Receive -->
+        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+          <button type="button" data-qp-dir="pay" class="qp-dir-btn min-h-[38px] rounded-lg text-xs font-bold bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 shadow-sm transition-all">我付给 TA</button>
+          <button type="button" data-qp-dir="receive" class="qp-dir-btn min-h-[38px] rounded-lg text-xs font-bold text-slate-500 dark:text-slate-400 transition-all">TA 付给我</button>
+        </div>
+
+        <div class="text-center relative">
+          <label id="quickPayInputLabel" for="quickPayInput" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">付出积分</label>
+          <div class="relative flex items-center justify-center">
+            <input id="quickPayInput" type="number" inputmode="decimal" min="0" max="999999" step="any" placeholder="0"
+              class="w-full text-center text-4xl font-extrabold text-rose-600 dark:text-rose-400 bg-transparent tabular-nums py-1.5 border-b border-slate-200 dark:border-slate-700 focus:border-indigo-500 focus:outline-none">
+            <button type="button" id="clearQuickPayBtn" class="absolute right-0 min-h-[36px] px-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">清零</button>
+          </div>
         </div>
         <div class="grid grid-cols-5 gap-1.5">
-          <button type="button" data-quick-set="15" class="quick-set-btn min-h-[42px] rounded-lg bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-900 tabular-nums">15</button>
-          <button type="button" data-quick-set="30" class="quick-set-btn min-h-[42px] rounded-lg bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-900 tabular-nums">30</button>
-          <button type="button" data-quick-set="60" class="quick-set-btn min-h-[42px] rounded-lg bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-900 tabular-nums">60</button>
-          <button type="button" data-quick-set="90" class="quick-set-btn min-h-[42px] rounded-lg bg-slate-100 hover:bg-slate-200 text-sm font-bold text-slate-900 tabular-nums">90</button>
-          <button type="button" data-quick-add="30" class="quick-add-btn min-h-[42px] rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold tabular-nums">+30</button>
+          <button type="button" data-quick-set="15" class="quick-set-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">15</button>
+          <button type="button" data-quick-set="30" class="quick-set-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">30</button>
+          <button type="button" data-quick-set="60" class="quick-set-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">60</button>
+          <button type="button" data-quick-set="90" class="quick-set-btn min-h-[42px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">90</button>
+          <button type="button" data-quick-add="30" class="quick-add-btn min-h-[42px] rounded-xl bg-indigo-50 dark:bg-indigo-950 hover:bg-indigo-100 dark:hover:bg-indigo-900 text-indigo-700 dark:text-indigo-300 text-sm font-bold tabular-nums">+30</button>
         </div>
-        <div id="quickPayPreview" class="hidden rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600 text-center tabular-nums"></div>
-        <button id="confirmQuickPayBtn" class="w-full min-h-[46px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition-colors">
+        <div id="quickPayPreview" class="hidden rounded-xl bg-slate-50 dark:bg-slate-800/80 px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 text-center tabular-nums"></div>
+        <button id="confirmQuickPayBtn" class="w-full min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-sm transition-colors">
           确认记录
         </button>
       </div>
     </div>
   </div>
 
-  <!-- MODAL: Full Round Entry / 30s Edit (+15, +30) -->
-  <div id="roundSheetModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in">
-      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between shrink-0">
-        <div>
-          <h3 id="roundSheetTitle" class="font-bold text-slate-900 text-base">整轮记分</h3>
+  <!-- MODAL: Full Round Entry / Edit (Single Winner & Multi-Winner Modes) -->
+  <div id="roundSheetModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 gap-2">
+        <h3 id="roundSheetTitle" class="font-bold text-slate-900 dark:text-white text-base">整轮记分</h3>
+        <div class="flex items-center gap-2">
+          <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
+            <button type="button" data-sheet-mode="single" class="sheet-mode-btn px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">单赢家</button>
+            <button type="button" data-sheet-mode="multi" class="sheet-mode-btn px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400">多人得分</button>
+          </div>
+          <button data-close-modal="roundSheetModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
         </div>
-        <button data-close-modal="roundSheetModal" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
       </div>
       <div class="p-4 overflow-y-auto space-y-3.5">
-        <div>
-          <div class="text-xs font-bold text-slate-700 mb-1.5">1. 本轮得分方</div>
+        <div id="scorerPickerWrap">
+          <div class="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">1. 本轮得分方</div>
           <div id="scorerPickerGrid" class="flex flex-wrap gap-1.5"></div>
         </div>
         <div>
-          <div class="text-xs font-bold text-slate-700 mb-1.5">2. 各成员扣除分值</div>
+          <div class="flex items-center justify-between mb-1.5">
+            <div id="payerSectionLabel" class="text-xs font-bold text-slate-700 dark:text-slate-300">2. 各成员扣除分值</div>
+            <button type="button" id="clearAllSheetInputsBtn" class="min-h-[32px] px-2 text-xs font-semibold text-slate-400 hover:text-rose-600 dark:hover:text-rose-400">全部清零</button>
+          </div>
           <div id="payerInputsList" class="space-y-2"></div>
         </div>
-        <div id="autoScorerSummary" class="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-0.5"></div>
-        <input id="roundSheetNote" type="text" maxlength="30" placeholder="备注（选填）"
-          class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:border-slate-900">
+        <div id="autoScorerSummary" class="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 p-3 space-y-1"></div>
+        <input id="roundSheetNote" type="text" maxlength="30" placeholder="备注（选填，如：自摸、炸弹）"
+          class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
       </div>
-      <div class="px-4 py-3 border-t border-slate-100 bg-slate-50 shrink-0">
-        <button id="submitRoundSheetBtn" class="w-full min-h-[46px] rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm transition-colors">
+      <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 shrink-0">
+        <button id="submitRoundSheetBtn" class="w-full min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-sm transition-colors">
           确认记录本轮
         </button>
       </div>
     </div>
   </div>
 
-  <!-- MODAL: Public Fee Rules (Default 20%, Cap Optional) -->
-  <div id="feeModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in">
-      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
+  <!-- MODAL: Public Fee Rules -->
+  <div id="feeModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
+      <div class="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <div>
-          <h3 class="font-bold text-slate-900 text-base">公费规则</h3>
+          <h3 class="font-bold text-slate-900 dark:text-white text-base">公费规则</h3>
+          <p class="text-[11px] text-slate-400 dark:text-slate-500">仅从每轮正分赢家中按比例抽成</p>
         </div>
-        <label class="inline-flex items-center gap-2 cursor-pointer">
-          <span id="feeToggleText" class="text-xs font-semibold text-slate-600">已开启</span>
+        <label class="inline-flex items-center gap-2 cursor-pointer min-h-[36px]">
+          <span id="feeToggleText" class="text-xs font-semibold text-slate-600 dark:text-slate-300">已开启</span>
           <input id="feeEnabledToggle" type="checkbox" class="sr-only peer" checked>
-          <div class="w-10 h-5 bg-slate-200 rounded-full peer peer-checked:bg-slate-900 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5 relative"></div>
+          <div class="w-11 h-6 bg-slate-200 dark:bg-slate-700 rounded-full peer peer-checked:bg-indigo-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5 relative"></div>
         </label>
       </div>
       <div id="feeModalBody" class="p-4 space-y-4">
         <div class="space-y-2">
-          <div class="text-xs font-bold text-slate-700">比例</div>
+          <div class="text-xs font-bold text-slate-700 dark:text-slate-300">抽成比例</div>
           <div class="flex items-center gap-2">
-            <button type="button" data-rate="10" class="quick-rate-btn h-9 flex-1 text-xs font-bold rounded-lg bg-slate-100 text-slate-700">10%</button>
-            <button type="button" data-rate="15" class="quick-rate-btn h-9 flex-1 text-xs font-bold rounded-lg bg-slate-100 text-slate-700">15%</button>
-            <button type="button" data-rate="20" class="quick-rate-btn h-9 flex-1 text-xs font-bold rounded-lg bg-slate-900 text-white">20%</button>
+            <button type="button" data-rate="10" class="quick-rate-btn h-10 flex-1 text-xs font-bold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">10%</button>
+            <button type="button" data-rate="15" class="quick-rate-btn h-10 flex-1 text-xs font-bold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">15%</button>
+            <button type="button" data-rate="20" class="quick-rate-btn h-10 flex-1 text-xs font-bold rounded-xl bg-indigo-600 text-white">20%</button>
             <div class="relative w-20 shrink-0">
-              <input id="feeRateInput" type="number" min="0" max="100" step="0.5"
-                class="w-full h-9 pl-2.5 pr-6 text-sm font-bold tabular-nums rounded-lg border border-slate-200 focus:outline-none focus:border-slate-900">
+              <input id="feeRateInput" type="number" inputmode="decimal" min="0" max="100" step="0.5"
+                class="w-full h-10 pl-2.5 pr-6 text-sm font-bold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
               <span class="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-slate-400 font-semibold">%</span>
             </div>
           </div>
         </div>
 
         <div class="space-y-2">
-          <div class="text-xs font-bold text-slate-700">上限 <span class="font-normal text-slate-400">（选填）</span></div>
+          <div class="text-xs font-bold text-slate-700 dark:text-slate-300">封顶上限 <span class="font-normal text-slate-400">（留空不封顶）</span></div>
           <div class="grid grid-cols-2 gap-2">
-            <input id="sessionCapInput" type="number" min="0" step="1" placeholder="本场上限"
-              class="w-full h-9 px-3 text-sm font-semibold tabular-nums rounded-lg border border-slate-200 focus:outline-none focus:border-slate-900">
-            <input id="roundCapInput" type="number" min="0" step="1" placeholder="单轮上限"
-              class="w-full h-9 px-3 text-sm font-semibold tabular-nums rounded-lg border border-slate-200 focus:outline-none focus:border-slate-900">
+            <input id="sessionCapInput" type="number" inputmode="decimal" min="0" max="999999" step="1" placeholder="本场上限"
+              class="w-full h-10 px-3 text-sm font-semibold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
+            <input id="roundCapInput" type="number" inputmode="decimal" min="0" max="999999" step="1" placeholder="单轮上限"
+              class="w-full h-10 px-3 text-sm font-semibold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
           </div>
         </div>
 
         <div class="flex items-center justify-between pt-1">
-          <label for="feeRoundingSelect" class="text-xs font-bold text-slate-700">取整</label>
-          <select id="feeRoundingSelect" class="h-9 px-3 text-xs font-semibold rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
+          <label for="feeRoundingSelect" class="text-xs font-bold text-slate-700 dark:text-slate-300">取整方式</label>
+          <select id="feeRoundingSelect" class="h-10 px-3 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
             <option value="round">四舍五入</option>
             <option value="ceil">向上取整</option>
             <option value="floor">向下取整</option>
@@ -399,101 +475,103 @@
           </select>
         </div>
       </div>
-      <div class="px-4 py-3 border-t border-slate-100 bg-slate-50">
-        <button data-close-modal="feeModal" class="w-full min-h-[44px] rounded-xl bg-slate-900 text-white text-sm font-bold">完成</button>
+      <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95">
+        <button data-close-modal="feeModal" class="w-full min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">完成</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL: Room Security, PIN & Switcher -->
-  <div id="roomModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in">
-      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="font-bold text-slate-900 text-base">房间设置</h3>
-        <button data-close-modal="roomModal" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
-          <i data-lucide="x" class="w-5 h-5"></i>
+  <div id="roomModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 dark:text-white text-base">房间设置</h3>
+        <button data-close-modal="roomModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
-      <div class="p-4 space-y-3">
-        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-center space-y-2.5">
+      <div class="p-4 modal-safe-footer space-y-3">
+        <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 text-center space-y-2.5">
           <div class="flex items-center justify-center gap-2 flex-wrap">
-            <span id="roomModalCode" class="text-2xl font-extrabold text-slate-900 tracking-widest tabular-nums">8842</span>
-            <button type="button" id="roomModalPinPill" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 tabular-nums hover:border-slate-400 transition-colors">
+            <span id="roomModalCode" class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-widest tabular-nums">8842</span>
+            <button type="button" id="roomModalPinPill" class="inline-flex items-center gap-1 px-2.5 min-h-[32px] rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums hover:border-indigo-400 transition-colors">
               <span id="roomModalPinText">密码 6688</span>
-              <i data-lucide="pencil" class="w-3 h-3 text-slate-400"></i>
+              <svg class="w-3 h-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
             </button>
           </div>
           <div id="inlinePinEditRow" class="hidden flex items-center gap-2 pt-0.5">
             <input id="roomPinEditInput" type="text" maxlength="6" placeholder="新密码（留空无密码）"
-              class="flex-1 min-w-0 h-9 px-3 text-xs font-bold tabular-nums rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
-            <button id="saveRoomPinBtn" class="w-16 h-9 rounded-lg bg-slate-900 text-white text-xs font-bold shrink-0">保存</button>
+              class="flex-1 min-w-0 h-10 px-3 text-xs font-bold tabular-nums rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
+            <button id="saveRoomPinBtn" class="w-16 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0">保存</button>
           </div>
-          <div id="roomSyncDetail" class="text-xs text-emerald-600 font-semibold">在线</div>
-          <button id="createNewRoomBtn" class="w-full h-9 inline-flex items-center justify-center gap-1 rounded-lg bg-white border border-slate-200 text-slate-800 text-xs font-bold hover:bg-slate-100 transition-colors">
-            <i data-lucide="plus" class="w-3.5 h-3.5"></i>新建空房
+          <div id="roomSyncDetail" class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold">在线</div>
+          <button id="createNewRoomBtn" class="w-full min-h-[40px] inline-flex items-center justify-center gap-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+            <span>新建空房</span>
           </button>
         </div>
 
-        <div class="p-3 rounded-xl border border-slate-200/80 space-y-2">
-          <div class="text-xs font-bold text-slate-700">切换房间</div>
+        <div class="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700 space-y-2">
+          <div class="text-xs font-bold text-slate-700 dark:text-slate-300">切换房间</div>
           <div class="flex items-center gap-2">
-            <input id="joinRoomCodeInput" type="text" maxlength="8" placeholder="房号"
-              class="flex-1 min-w-0 h-9 px-3 text-xs font-bold tabular-nums rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
+            <input id="joinRoomCodeInput" type="text" maxlength="10" placeholder="房号（如 8842）"
+              class="flex-1 min-w-0 h-10 px-3 text-xs font-bold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
             <input id="joinRoomPinInput" type="text" maxlength="6" placeholder="密码"
-              class="w-20 h-9 px-3 text-xs font-bold tabular-nums rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
-            <button id="confirmJoinRoomBtn" class="w-16 h-9 rounded-lg bg-slate-900 text-white text-xs font-bold shrink-0">进入</button>
+              class="w-20 h-10 px-3 text-xs font-bold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
+            <button id="confirmJoinRoomBtn" class="w-16 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0">进入</button>
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- MODAL: Report (NO transfer plan) -->
-  <div id="reportModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in">
-      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="font-bold text-slate-900 text-base">本场战报</h3>
-        <button data-close-modal="reportModal" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
-          <i data-lucide="x" class="w-5 h-5"></i>
+  <!-- MODAL: Report -->
+  <div id="reportModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 dark:text-white text-base">本场战报</h3>
+        <button data-close-modal="reportModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
       <div id="reportBody" class="p-4 overflow-y-auto space-y-3"></div>
-      <div class="px-4 py-3 border-t border-slate-100 bg-slate-50 flex gap-2">
-        <button id="copyReportBtn" class="flex-1 min-h-[44px] rounded-xl bg-slate-900 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5">
-          <i data-lucide="copy" class="w-4 h-4"></i>复制战报
+      <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 flex gap-2">
+        <button id="copyReportBtn" class="flex-1 min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold inline-flex items-center justify-center gap-1.5">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+          <span>复制战报</span>
         </button>
-        <button data-close-modal="reportModal" class="px-4 rounded-xl bg-slate-200 text-slate-700 text-sm font-bold">关闭</button>
+        <button data-close-modal="reportModal" class="px-4 min-h-[44px] rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-bold">关闭</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL: Archive Detail -->
-  <div id="archiveDetailModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-white rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in">
-      <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between">
-        <h3 id="archiveDetailTitle" class="font-bold text-slate-900 text-base truncate">历史战报</h3>
-        <button data-close-modal="archiveDetailModal" class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg">
-          <i data-lucide="x" class="w-5 h-5"></i>
+  <div id="archiveDetailModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="archiveDetailTitle" class="font-bold text-slate-900 dark:text-white text-base truncate">历史战报</h3>
+        <button data-close-modal="archiveDetailModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
       <div id="archiveDetailBody" class="p-4 overflow-y-auto space-y-3"></div>
-      <div class="px-4 py-3 border-t border-slate-100 bg-slate-50 flex gap-2">
-        <button id="copyArchiveBtn" class="flex-1 min-h-[44px] rounded-xl bg-slate-900 text-white text-sm font-bold">复制战报</button>
-        <button data-close-modal="archiveDetailModal" class="px-4 rounded-xl bg-slate-200 text-slate-700 text-sm font-bold">关闭</button>
+      <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 flex gap-2">
+        <button id="copyArchiveBtn" class="flex-1 min-h-[44px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold">复制战报</button>
+        <button data-close-modal="archiveDetailModal" class="px-4 min-h-[44px] rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-bold">关闭</button>
       </div>
     </div>
   </div>
 
   <!-- MODAL: Confirm -->
-  <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-slate-950/45 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-xs w-full shadow-2xl overflow-hidden fade-in">
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-xs w-full shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
       <div class="p-4 space-y-1.5">
-        <h3 id="confirmTitle" class="font-bold text-slate-900 text-sm">确认操作</h3>
-        <p id="confirmMsg" class="text-xs text-slate-600 leading-relaxed"></p>
+        <h3 id="confirmTitle" class="font-bold text-slate-900 dark:text-white text-sm">确认操作</h3>
+        <p id="confirmMsg" class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed"></p>
       </div>
-      <div class="px-4 py-3 border-t border-slate-100 bg-slate-50 flex justify-end gap-2">
-        <button data-close-modal="confirmModal" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200">取消</button>
-        <button id="confirmOkBtn" class="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">确定</button>
+      <div class="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 flex justify-end gap-2">
+        <button data-close-modal="confirmModal" class="min-h-[36px] px-3.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800">取消</button>
+        <button id="confirmOkBtn" class="min-h-[36px] px-4 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">确定</button>
       </div>
     </div>
   </div>
@@ -511,17 +589,14 @@
         'wss://broker.emqx.io:8084/mqtt',
         'wss://broker.hivemq.com:8884/mqtt'
       ];
-      const EDIT_WINDOW_MS = 30 * 1000;
+      const EDIT_WINDOW_MS = 60 * 1000; // 1 minute edit/undo window
       const AUTO_ARCHIVE_MS = 60 * 60 * 1000;
+      const MAX_SCORE = 999999;
 
-      const COLORS = ['#1e293b', '#0f766e', '#b45309', '#be123c', '#1d4ed8', '#6d28d9', '#047857', '#c2410c'];
-      const MODE_LABELS = {
-        scorers_only: '仅得分方',
-        top_scorer: '仅本轮最高',
-        all_members: '全员分摊',
-        payers_only: '仅失分方'
-      };
+      const COLORS = ['#4f46e5', '#0f766e', '#b45309', '#be123c', '#1d4ed8', '#7c3aed', '#047857', '#c2410c'];
       const CLIENT_ID = 'u_' + Math.random().toString(36).slice(2, 10);
+
+      const LOCK_SVG = '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
 
       function uid(p = 'id') {
         return `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -534,7 +609,26 @@
         const d = new Date();
         return `${d.getMonth() + 1}月${d.getDate()}日 记分场`;
       }
-      // Read BOTH query (?room=&k=) AND hash (#room=&k=) for full WeChat/browser compatibility
+      function sanitizeRoomCode(raw) {
+        return String(raw || '').trim().replace(/^#+/, '').replace(/\s+/g, '');
+      }
+      function clampScore(v) {
+        const n = Number(v);
+        if (!Number.isFinite(n)) return 0;
+        return Math.max(0, Math.min(MAX_SCORE, cleanNum(n)));
+      }
+      function debounce(fn, wait) {
+        let t = null;
+        return function(...args) {
+          clearTimeout(t);
+          t = setTimeout(() => fn.apply(this, args), wait);
+        };
+      }
+      function isWeChatOrIOS() {
+        const ua = navigator.userAgent || '';
+        return /MicroMessenger|iPhone|iPad|iPod/i.test(ua);
+      }
+
       function getUrlParams() {
         try {
           const searchStr = (window.location.search || '').replace(/&amp;/g, '&');
@@ -542,7 +636,7 @@
           const hashStr = (window.location.hash || '').replace(/^[#?]+/, '').replace(/&amp;/g, '&');
           const hp = new URLSearchParams(hashStr.includes('=') ? hashStr : '');
           return {
-            room: (qp.get('room') || hp.get('room') || '').trim(),
+            room: sanitizeRoomCode(qp.get('room') || hp.get('room') || ''),
             pin: (qp.get('k') || hp.get('k') || '').trim()
           };
         } catch (e) { return { room: '', pin: '' }; }
@@ -559,7 +653,6 @@
         return `${code}_${simpleHash(`${code}:${pin || ''}`)}`;
       }
 
-      // New room starts completely EMPTY — members click "我要入座"
       function defaultSession(roomCode, pin) {
         return {
           id: `sess_${roomCode || '8842'}_0`,
@@ -571,14 +664,13 @@
           updatedAt: 0,
           createdAt: new Date().toISOString(),
           lastActivityAt: null,
-          players: [],            // Empty by default!
+          players: [],
           deletedPlayerIds: [],
           feeConfig: {
             enabled: true,
-            rate: 20,             // Default 20%
-            sessionCap: 0,        // Optional (empty = no cap)
+            rate: 20,
+            sessionCap: 0,
             roundCap: 0,
-            mode: 'scorers_only',
             rounding: 'round'
           },
           rounds: [],
@@ -595,6 +687,7 @@
             if (p && Array.isArray(p.players)) {
               if (!Array.isArray(p.deletedRoundIds)) p.deletedRoundIds = [];
               if (!Array.isArray(p.deletedPlayerIds)) p.deletedPlayerIds = [];
+              if (!Array.isArray(p.rounds)) p.rounds = [];
               if (!p.feeConfig) p.feeConfig = defaultSession(code, pin).feeConfig;
               return p;
             }
@@ -625,6 +718,22 @@
         return [];
       }
 
+      // Strictly filter archives by current roomCode to prevent cross-room leaks
+      function getRoomArchives(roomCode = state.currentSession.roomCode) {
+        return (state.archives || []).filter(a => a && a.roomCode === roomCode);
+      }
+
+      function addArchiveDedup(arch) {
+        if (!arch || !arch.id || !arch.roomCode) return false;
+        const exists = state.archives.some(a =>
+          a.id === arch.id ||
+          (a.roomCode === arch.roomCode && arch.sessionEpoch !== undefined && a.sessionEpoch === arch.sessionEpoch)
+        );
+        if (exists) return false;
+        state.archives.unshift(arch);
+        return true;
+      }
+
       const urlParams = getUrlParams();
       let initialCode = urlParams.room;
       let initialPin = urlParams.pin;
@@ -636,7 +745,6 @@
             initialCode = savedCode;
             initialPin = savedPin !== null ? savedPin : '';
           } else {
-            // 首次裸开链接：随机生成新房间号和密码，避免所有人撞进同一个默认房
             initialCode = randDigits(4);
             initialPin = randDigits(4);
             localStorage.setItem(STORAGE_PREFIX + 'last_code', initialCode);
@@ -673,44 +781,91 @@
       let activeTab = 'room';
       let statsScope = 'current';
       let quickPayTargetId = null;
+      let quickPayDir = 'pay'; // 'pay' | 'receive'
+      let sheetMode = 'single'; // 'single' | 'multi'
       let sheetScorerId = null;
-      let sheetPayerInputs = {};
+      let sheetPayerInputs = {}; // single: payerId -> amount; multi: playerId -> signed or separate? We use sheetMultiSign + sheetPayerInputs
+      let sheetMultiSign = {}; // playerId -> 1 (win) | -1 (lose)
       let editingRoundId = null;
       let viewingArchiveId = null;
       let confirmCb = null;
       let chartInstance = null;
+      let chartTypeCurrent = null;
+      let isSubmittingScore = false;
+      let pendingRemoveSeatId = null;
+      let pendingRemoveTimer = null;
+      let recentChangedPlayerIds = new Set();
 
       let mqttConns = [];
       let connectionGen = 0;
       let syncState = 'connecting';
       let mqttLoadPromise = null;
+      let chartLoadPromise = null;
+      let syncReplyTimer = null;
+      let lastRemoteSnapshotTs = 0;
+
+      // FIFO dedup cache (keep latest 150)
+      const seenEventQueue = [];
       const seenEventKeys = new Set();
+      function markEventSeen(key) {
+        if (seenEventKeys.has(key)) return true;
+        seenEventKeys.add(key);
+        seenEventQueue.push(key);
+        if (seenEventQueue.length > 150) {
+          const oldest = seenEventQueue.shift();
+          seenEventKeys.delete(oldest);
+        }
+        return false;
+      }
+
       const MQTT_CDNS = [
         'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js',
         'https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js',
         'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js'
       ];
+      const CHART_CDNS = [
+        'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
+        'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js'
+      ];
 
-      function ensureMqttLoaded() {
-        if (typeof window.mqtt !== 'undefined') return Promise.resolve(true);
-        if (mqttLoadPromise) return mqttLoadPromise;
-        mqttLoadPromise = (async () => {
-          for (const src of MQTT_CDNS) {
-            if (typeof window.mqtt !== 'undefined') return true;
+      function loadScriptSequential(urls, checkFn) {
+        return (async () => {
+          for (const src of urls) {
+            if (checkFn()) return true;
             const ok = await new Promise((resolve) => {
               const sc = document.createElement('script');
               sc.src = src;
               sc.async = true;
-              const tm = setTimeout(() => { sc.onload = sc.onerror = null; resolve(false); }, 6000);
-              sc.onload = () => { clearTimeout(tm); resolve(typeof window.mqtt !== 'undefined'); };
+              const tm = setTimeout(() => { sc.onload = sc.onerror = null; resolve(false); }, 6500);
+              sc.onload = () => { clearTimeout(tm); resolve(checkFn()); };
               sc.onerror = () => { clearTimeout(tm); resolve(false); };
               document.head.appendChild(sc);
             });
             if (ok) return true;
           }
-          return typeof window.mqtt !== 'undefined';
-        })().finally(() => { mqttLoadPromise = null; });
+          return checkFn();
+        })();
+      }
+
+      function ensureMqttLoaded() {
+        if (typeof window.mqtt !== 'undefined') return Promise.resolve(true);
+        if (mqttLoadPromise) return mqttLoadPromise;
+        mqttLoadPromise = loadScriptSequential(MQTT_CDNS, () => typeof window.mqtt !== 'undefined')
+          .finally(() => { mqttLoadPromise = null; });
         return mqttLoadPromise;
+      }
+
+      function ensureChartLoaded() {
+        if (typeof window.Chart !== 'undefined') return Promise.resolve(true);
+        if (chartLoadPromise) return chartLoadPromise;
+        const hint = document.getElementById('chartLoadingHint');
+        if (hint) hint.classList.remove('hidden');
+        chartLoadPromise = loadScriptSequential(CHART_CDNS, () => typeof window.Chart !== 'undefined')
+          .finally(() => {
+            chartLoadPromise = null;
+            if (hint) hint.classList.add('hidden');
+          });
+        return chartLoadPromise;
       }
 
       let bc = null;
@@ -720,7 +875,7 @@
           bc.onmessage = (ev) => {
             const curKey = roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
             if (ev.data && ev.data.topicKey === curKey && ev.data.sender !== CLIENT_ID) {
-              applyRemoteSession(ev.data.session, false);
+              applyRemoteSession(ev.data.session);
             }
           };
         }
@@ -740,8 +895,7 @@
         } catch (e) {}
       }
 
-      // ================= CONFLICT-FREE REALTIME MERGE (NEVER RESETS NAMES/SEATS) =================
-
+      // ================= CONFLICT-FREE REALTIME MERGE =================
       function mergePlayers(localArr, remoteArr, delIds) {
         const delSet = new Set(delIds || []);
         const map = new Map();
@@ -754,7 +908,6 @@
           if (!ex) {
             map.set(p.id, p);
           } else {
-            // Preserve newer modification or keep existing seated member
             const useRemote = (p.updatedAt || 0) >= (ex.updatedAt || 0);
             map.set(p.id, useRemote ? p : ex);
           }
@@ -764,14 +917,22 @@
 
       function syncRemoteLastArchive(remote) {
         if (remote && remote.lastArchive && typeof remote.lastArchive === 'object' && remote.lastArchive.id) {
-          if (!state.archives.some(a => a.id === remote.lastArchive.id)) {
-            state.archives.unshift(remote.lastArchive);
+          if (remote.lastArchive.roomCode === state.currentSession.roomCode) {
+            addArchiveDedup(remote.lastArchive);
           }
         }
       }
 
-      function applyRemoteSession(remote, showNotice) {
+      function flashPlayers(playerIds) {
+        recentChangedPlayerIds = new Set(playerIds || []);
+        setTimeout(() => { recentChangedPlayerIds.clear(); }, 700);
+      }
+
+      function applyRemoteSession(remote) {
         if (!remote || remote.roomCode !== state.currentSession.roomCode) return;
+        lastRemoteSnapshotTs = Date.now();
+        if (syncReplyTimer) { clearTimeout(syncReplyTimer); syncReplyTimer = null; }
+
         const local = state.currentSession;
         const localEpoch = Number(local.sessionEpoch) || 0;
         const remoteEpoch = Number(remote.sessionEpoch) || 0;
@@ -787,14 +948,12 @@
           syncRemoteLastArchive(remote);
           saveLocal();
           renderAll();
-          if (showNotice) showToast('房间已开启新一轮');
           return;
         }
         if (remoteEpoch < localEpoch) return;
 
         const delRoundSet = new Set([...(local.deletedRoundIds || []), ...(remote.deletedRoundIds || [])]);
         const delPlayerSet = new Set([...(local.deletedPlayerIds || []), ...(remote.deletedPlayerIds || [])]);
-
         const mergedPlayers = mergePlayers(local.players, remote.players, Array.from(delPlayerSet));
 
         const roundMap = new Map();
@@ -806,10 +965,7 @@
         });
         const mergedRounds = Array.from(roundMap.values()).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
 
-        const prevRounds = (local.rounds || []).length;
-        const prevPlayers = (local.players || []).length;
         const useRemoteMeta = (remote.updatedAt || 0) >= (local.updatedAt || 0);
-
         state.currentSession = {
           ...local,
           title: useRemoteMeta ? (remote.title || local.title) : local.title,
@@ -824,31 +980,39 @@
         };
 
         syncRemoteLastArchive(remote);
-
         saveLocal();
         renderAll();
-        if (showNotice && (mergedRounds.length !== prevRounds || mergedPlayers.length !== prevPlayers)) {
-          showToast('房间数据已实时同步');
-        }
       }
 
       function applyRemoteEvent(ev) {
         const s = state.currentSession;
         if (!ev || !ev.type) return;
-        const evId = ev.player ? ev.player.id : (ev.playerId || (ev.round ? ev.round.id : (ev.roundId || (ev.archive ? ev.archive.id : ''))));
+        const evId = ev.player ? ev.player.id : (ev.playerId || (ev.round ? ev.round.id : (ev.roundId || (ev.archive ? ev.archive.id : (ev.newPin || '')))));
         const evKey = `${s.roomCode}:${ev.type}:${ev.ts || ''}:${evId}`;
-        if (seenEventKeys.has(evKey)) return;
-        seenEventKeys.add(evKey);
-        if (seenEventKeys.size > 300) seenEventKeys.clear();
+        if (markEventSeen(evKey)) return;
+
+        if (ev.type === 'PIN_CHANGED' && ev.roomCode === s.roomCode && typeof ev.newPin === 'string') {
+          if ((s.roomPin || '') === ev.newPin) return;
+          s.roomPin = ev.newPin;
+          s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+          saveLocal();
+          saveMySeatId(s.roomCode, ev.newPin, mySeatId);
+          connectRealtimeRoom(s.roomCode, ev.newPin);
+          renderSummary();
+          return;
+        }
 
         if (ev.type === 'SEAT_JOIN' && ev.player) {
-          const prev = s.players.find(p => p.id === ev.player.id);
-          const changed = !prev || prev.name !== ev.player.name || (ev.player.updatedAt || 0) > (prev.updatedAt || 0);
           s.players = mergePlayers(s.players, [ev.player], s.deletedPlayerIds);
+          // Sync renamed player's display name into local rounds
+          (s.rounds || []).forEach(r => {
+            if (r.playerNames && r.playerNames[ev.player.id]) {
+              r.playerNames[ev.player.id] = ev.player.name;
+            }
+          });
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal();
           renderAll();
-          if (changed) showToast(`${ev.player.name} 已入座`);
         } else if (ev.type === 'ADD_ROUND' && ev.round) {
           const delSet = new Set(s.deletedRoundIds || []);
           if (!delSet.has(ev.round.id) && !s.rounds.some(r => r.id === ev.round.id)) {
@@ -856,9 +1020,10 @@
             s.rounds.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
             s.lastActivityAt = new Date(s.rounds[s.rounds.length - 1].timestamp).getTime();
             s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+            const changedIds = Object.keys(ev.round.entries || {}).filter(pid => ev.round.entries[pid].raw !== 0);
+            flashPlayers(changedIds);
             saveLocal();
             renderAll();
-            showToast('收到新记录，已同步');
           }
         } else if (ev.type === 'EDIT_ROUND' && ev.round) {
           const idx = s.rounds.findIndex(r => r.id === ev.round.id);
@@ -867,22 +1032,18 @@
             s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
             saveLocal();
             renderAll();
-            showToast('本轮记录已更新');
           }
         } else if (ev.type === 'DELETE_ROUND' && ev.roundId) {
           if (!s.deletedRoundIds) s.deletedRoundIds = [];
           if (!s.deletedRoundIds.includes(ev.roundId)) s.deletedRoundIds.push(ev.roundId);
-          const had = s.rounds.some(r => r.id === ev.roundId);
           s.rounds = s.rounds.filter(r => r.id !== ev.roundId);
           s.lastActivityAt = s.rounds.length ? new Date(s.rounds[s.rounds.length - 1].timestamp).getTime() : null;
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal();
           renderAll();
-          if (had) showToast('本轮记录已撤销');
         } else if (ev.type === 'DELETE_PLAYER' && ev.playerId) {
           if (!s.deletedPlayerIds) s.deletedPlayerIds = [];
           if (!s.deletedPlayerIds.includes(ev.playerId)) s.deletedPlayerIds.push(ev.playerId);
-          const target = s.players.find(p => p.id === ev.playerId);
           s.players = s.players.filter(p => p.id !== ev.playerId);
           if (mySeatId === ev.playerId) {
             mySeatId = null;
@@ -891,9 +1052,8 @@
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal();
           renderAll();
-          if (target) showToast(`已移除座位「${target.name}」`);
         } else if (ev.type === 'ARCHIVE' && ev.archive && ev.nextSession) {
-          if (!state.archives.some(a => a.id === ev.archive.id)) state.archives.unshift(ev.archive);
+          if (ev.archive.roomCode === s.roomCode) addArchiveDedup(ev.archive);
           if ((Number(ev.nextSession.sessionEpoch) || 0) <= (Number(s.sessionEpoch) || 0)) {
             saveLocal();
             renderAll();
@@ -905,7 +1065,6 @@
           };
           saveLocal();
           renderAll();
-          showToast('已存档并开启新场次');
         }
       }
 
@@ -925,22 +1084,23 @@
         if (syncState === 'online') {
           dot.className = 'w-2 h-2 rounded-full bg-emerald-500 pulse-dot shrink-0';
           label.textContent = '实时在线';
-          label.className = 'text-xs font-semibold text-emerald-600';
-          if (detail) { detail.textContent = '在线'; detail.className = 'text-xs text-emerald-600 font-semibold'; }
+          label.className = 'text-xs font-semibold text-emerald-600 dark:text-emerald-400';
+          if (detail) { detail.textContent = '实时同步已连接'; detail.className = 'text-xs text-emerald-600 dark:text-emerald-400 font-semibold'; }
         } else if (syncState === 'connecting') {
           dot.className = 'w-2 h-2 rounded-full bg-amber-400 pulse-dot shrink-0';
-          label.textContent = '连接中 · 重试';
-          label.className = 'text-xs font-semibold text-amber-600';
-          if (detail) { detail.textContent = '连接中'; detail.className = 'text-xs text-amber-600 font-semibold'; }
+          label.textContent = '连接中';
+          label.className = 'text-xs font-semibold text-amber-600 dark:text-amber-400';
+          if (detail) { detail.textContent = '正在连接实时通道...'; detail.className = 'text-xs text-amber-600 dark:text-amber-400 font-semibold'; }
         } else {
           dot.className = 'w-2 h-2 rounded-full bg-rose-400 shrink-0';
-          label.textContent = '离线 · 点击重连';
-          label.className = 'text-xs font-semibold text-rose-600';
-          if (detail) { detail.textContent = '离线'; detail.className = 'text-xs text-rose-600 font-semibold'; }
+          label.textContent = '离线 · 重连';
+          label.className = 'text-xs font-semibold text-rose-600 dark:text-rose-400';
+          if (detail) { detail.textContent = '当前离线（本地记分正常保存）'; detail.className = 'text-xs text-rose-600 dark:text-rose-400 font-semibold'; }
         }
       }
 
       function closeAllMqttConns() {
+        if (syncReplyTimer) { clearTimeout(syncReplyTimer); syncReplyTimer = null; }
         mqttConns.forEach(c => {
           try { if (c.client) c.client.end(true); } catch (e) {}
         });
@@ -992,7 +1152,7 @@
                   client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: Date.now() } }), { qos: 1, retain: false });
                 } catch (e) {}
                 if (state.currentSession.players.length > 0 || state.currentSession.rounds.length > 0 || state.currentSession.updatedAt > 0) {
-                  publishSnapshotToConn(entry);
+                  publishSnapshotToConn(entry, true);
                 }
               });
             });
@@ -1003,11 +1163,19 @@
                 const msg = JSON.parse(payload.toString());
                 if (!msg || msg.sender === CLIENT_ID) return;
                 if (topic === topicState && msg.session) {
-                  applyRemoteSession(msg.session, true);
+                  applyRemoteSession(msg.session);
                 } else if (topic === topicEvent && msg.event) {
                   if (msg.event.type === 'SYNC_REQ') {
+                    // Random backoff (150~650ms) to avoid N-device reply storm
                     if (state.currentSession.players.length > 0 || state.currentSession.rounds.length > 0 || state.currentSession.updatedAt > 0) {
-                      publishSnapshotToConn(entry);
+                      const reqTs = Date.now();
+                      if (syncReplyTimer) clearTimeout(syncReplyTimer);
+                      syncReplyTimer = setTimeout(() => {
+                        syncReplyTimer = null;
+                        if (myGen !== connectionGen) return;
+                        if (lastRemoteSnapshotTs >= reqTs) return; // Someone else already replied
+                        publishSnapshotToConn(entry, true);
+                      }, 150 + Math.floor(Math.random() * 500));
                     }
                   } else {
                     applyRemoteEvent(msg.event);
@@ -1061,52 +1229,59 @@
                 entry.client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: Date.now() } }), { qos: 1, retain: false });
               } catch (e) {}
               if (s.players.length > 0 || s.rounds.length > 0 || s.updatedAt > 0) {
-                publishSnapshotToConn(entry);
+                publishSnapshotToConn(entry, true);
               }
             });
           });
-          if (manual) showToast('已发送同步请求', 'success');
+          if (manual) showToast('已同步最新数据', 'success');
         } catch (e) {
           connectRealtimeRoom(s.roomCode, s.roomPin);
         }
       }
 
-      function publishSnapshotToConn(entry) {
+      function publishSnapshotToConn(entry, includeLastArchive = false) {
         if (!entry || !entry.client || !entry.client.connected) return;
-        const tk = roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
+        const s = state.currentSession;
+        const tk = roomTopicKey(s.roomCode, s.roomPin);
         try {
-          const payload = {
-            ...state.currentSession,
-            lastArchive: state.archives[0] || null
-          };
+          const payload = { ...s };
+          if (includeLastArchive) {
+            const roomArchs = getRoomArchives(s.roomCode);
+            if (roomArchs.length > 0) payload.lastArchive = roomArchs[0];
+          }
           entry.client.publish(`${TOPIC_PREFIX}${tk}/state`, JSON.stringify({ sender: CLIENT_ID, session: payload }), { qos: 1, retain: true });
         } catch (e) {}
       }
 
-      function publishRoomSnapshot() {
+      function publishRoomSnapshot(includeLastArchive = false) {
         saveLocal();
-        mqttConns.forEach(entry => publishSnapshotToConn(entry));
+        mqttConns.forEach(entry => publishSnapshotToConn(entry, includeLastArchive));
       }
 
-      function publishRoomEvent(eventObj) {
+      function publishRoomEvent(eventObj, customTopicKey = null) {
         state.currentSession.updatedAt = Date.now();
         saveLocal();
-        const tk = roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
+        const tk = customTopicKey || roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
         const evStr = JSON.stringify({ sender: CLIENT_ID, event: eventObj });
-        const stStr = JSON.stringify({
-          sender: CLIENT_ID,
-          session: { ...state.currentSession, lastArchive: state.archives[0] || null }
-        });
+        const includeArch = eventObj.type === 'ARCHIVE';
+        const stPayload = { ...state.currentSession };
+        if (includeArch) {
+          const roomArchs = getRoomArchives(state.currentSession.roomCode);
+          if (roomArchs.length > 0) stPayload.lastArchive = roomArchs[0];
+        }
+        const stStr = JSON.stringify({ sender: CLIENT_ID, session: stPayload });
         mqttConns.forEach(entry => {
           if (!entry.client || !entry.client.connected) return;
           try {
             entry.client.publish(`${TOPIC_PREFIX}${tk}/event`, evStr, { qos: 1, retain: false });
-            entry.client.publish(`${TOPIC_PREFIX}${tk}/state`, stStr, { qos: 1, retain: true });
+            if (!customTopicKey) {
+              entry.client.publish(`${TOPIC_PREFIX}${tk}/state`, stStr, { qos: 1, retain: true });
+            }
           } catch (e) {}
         });
       }
 
-      // ================= 30s EDIT WINDOW & 1h AUTO-ARCHIVE =================
+      // ================= 5m EDIT WINDOW & 1h AUTO-ARCHIVE =================
       function getLatestRound() {
         const r = state.currentSession.rounds || [];
         return r.length ? r[r.length - 1] : null;
@@ -1123,6 +1298,44 @@
         const latest = getLatestRound();
         return !!(latest && latest.id === roundId && getRoundRemainingMs(latest) > 0);
       }
+      function fmtCountdown(ms) {
+        const totalSec = Math.ceil(ms / 1000);
+        if (totalSec >= 60) {
+          const m = Math.floor(totalSec / 60);
+          const s = totalSec % 60;
+          return `${m}:${String(s).padStart(2, '0')}`;
+        }
+        return `${totalSec}s`;
+      }
+
+      function createArchiveSnapshot(s, isAuto) {
+        const snap = JSON.parse(JSON.stringify(s));
+        // Deterministic ID prevents duplicate archives across devices
+        snap.id = `arch_${s.roomCode}_${s.id}`;
+        snap.archivedAt = new Date().toISOString();
+        snap.autoArchived = !!isAuto;
+        return snap;
+      }
+
+      function createNextSession(s) {
+        const nextEpoch = (Number(s.sessionEpoch) || 0) + 1;
+        return {
+          id: `sess_${s.roomCode}_${nextEpoch}`,
+          sessionEpoch: nextEpoch,
+          roomCode: s.roomCode,
+          roomPin: s.roomPin,
+          seatsLocked: s.seatsLocked,
+          title: todayTitle(),
+          createdAt: new Date().toISOString(),
+          updatedAt: Date.now(),
+          lastActivityAt: null,
+          players: s.players.map(p => ({ ...p })),
+          deletedPlayerIds: s.deletedPlayerIds || [],
+          feeConfig: { ...s.feeConfig },
+          rounds: [],
+          deletedRoundIds: []
+        };
+      }
 
       function checkAutoArchive() {
         const s = state.currentSession;
@@ -1132,39 +1345,18 @@
         if (!Number.isFinite(lastTs)) return false;
 
         if (Date.now() - lastTs >= AUTO_ARCHIVE_MS) {
-          const snap = JSON.parse(JSON.stringify(s));
-          snap.id = uid('arch');
-          snap.archivedAt = new Date().toISOString();
-          snap.autoArchived = true;
-          state.archives.unshift(snap);
-
-          // Keep seats & seat names archived for next session in the same room!
-          const nextSess = {
-            id: uid('sess'),
-            sessionEpoch: (Number(s.sessionEpoch) || 0) + 1,
-            roomCode: s.roomCode,
-            roomPin: s.roomPin,
-            seatsLocked: s.seatsLocked,
-            title: todayTitle(),
-            createdAt: new Date().toISOString(),
-            updatedAt: Date.now(),
-            lastActivityAt: null,
-            players: s.players.map(p => ({ ...p })),
-            deletedPlayerIds: s.deletedPlayerIds || [],
-            feeConfig: { ...s.feeConfig },
-            rounds: [],
-            deletedRoundIds: []
-          };
+          const snap = createArchiveSnapshot(s, true);
+          addArchiveDedup(snap);
+          const nextSess = createNextSession(s);
           state.currentSession = nextSess;
           publishRoomEvent({ type: 'ARCHIVE', archive: snap, nextSession: nextSess, ts: Date.now() });
           renderAll();
-          showToast('已超过 1 小时无新记录，已自动存档');
           return true;
         }
         return false;
       }
 
-      // ================= MATH HELPERS =================
+      // ================= MATH & FORMAT HELPERS =================
       function cleanNum(n) { return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0; }
       function roundByRule(val, rule) {
         if (!Number.isFinite(val)) return 0;
@@ -1186,19 +1378,25 @@
       function escapeHtml(s) {
         return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       }
+      function csvCell(val) {
+        const str = String(val === undefined || val === null ? '' : val);
+        return `"${str.replace(/"/g, '""')}"`;
+      }
 
       function showToast(msg, type = 'info') {
         const box = document.getElementById('toastContainer');
+        // Replace existing toast instead of stacking vertically over content
+        box.innerHTML = '';
         const el = document.createElement('div');
-        const cls = type === 'error' ? 'bg-rose-600' : type === 'success' ? 'bg-emerald-600' : 'bg-slate-900';
-        el.className = `${cls} text-white px-4 py-2 rounded-full text-xs font-semibold shadow-lg fade-in`;
+        const cls = type === 'error' ? 'bg-rose-600' : type === 'success' ? 'bg-emerald-600' : 'bg-slate-900 dark:bg-slate-700';
+        el.className = `${cls} text-white px-4 py-2 rounded-full text-xs font-semibold shadow-lg fade-in whitespace-nowrap`;
         el.textContent = msg;
         box.appendChild(el);
         setTimeout(() => {
           el.style.opacity = '0';
           el.style.transition = 'opacity 0.2s';
           setTimeout(() => el.remove(), 220);
-        }, 2000);
+        }, 1800);
       }
 
       function copyText(text, okMsg = '已复制') {
@@ -1211,11 +1409,14 @@
       function fallbackCopy(text, okMsg) {
         const ta = document.createElement('textarea');
         ta.value = text;
+        ta.setAttribute('readonly', '');
         ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
         ta.style.opacity = '0';
         document.body.appendChild(ta);
-        ta.select();
-        try { document.execCommand('copy'); showToast(okMsg, 'success'); } catch (e) { showToast('复制失败', 'error'); }
+        ta.focus();
+        ta.setSelectionRange(0, text.length);
+        try { document.execCommand('copy'); showToast(okMsg, 'success'); } catch (e) { showToast('复制失败，请手动长按复制', 'error'); }
         ta.remove();
       }
 
@@ -1280,16 +1481,24 @@
         return { entries, totalFee: finalTotal, hitCap };
       }
 
+      function validatePlayersExist(session, rawScores) {
+        const validIds = new Set((session.players || []).map(p => p.id));
+        for (const pid of Object.keys(rawScores)) {
+          if (Number(rawScores[pid]) !== 0 && !validIds.has(pid)) return false;
+        }
+        return true;
+      }
+
       function computeSessionStats(session) {
         const map = {};
         (session.players || []).forEach(p => {
-          map[p.id] = { id: p.id, name: p.name, color: p.color, feeExempt: !!p.feeExempt, rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
+          map[p.id] = { id: p.id, name: p.name, color: p.color, rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
         });
         (session.rounds || []).forEach(r => {
           Object.keys(r.entries || {}).forEach(pid => {
             const e = r.entries[pid];
             if (!map[pid]) {
-              map[pid] = { id: pid, name: (r.playerNames && r.playerNames[pid]) || '成员', color: '#64748b', feeExempt: false, rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
+              map[pid] = { id: pid, name: (r.playerNames && r.playerNames[pid]) || '成员', color: '#64748b', rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
             }
             map[pid].rawTotal = cleanNum(map[pid].rawTotal + (e.raw || 0));
             map[pid].feeTotal = cleanNum(map[pid].feeTotal + (e.fee || 0));
@@ -1302,21 +1511,29 @@
       }
 
       function computeAllTimeStats() {
-        const sessions = [...state.archives, state.currentSession].filter(s => s.rounds && s.rounds.length > 0);
-        const byName = {};
+        const roomArchives = getRoomArchives();
+        const sessions = [...roomArchives, state.currentSession].filter(s => s.rounds && s.rounds.length > 0);
+        // Prefer aggregating by playerId so renaming doesn't split a player's history
+        const byKey = {};
+        const nameToKey = {};
         sessions.forEach(sess => {
           computeSessionStats(sess).forEach((st, idx) => {
-            if (!byName[st.name]) {
-              byName[st.name] = { name: st.name, color: st.color || COLORS[idx % COLORS.length], rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
+            const key = st.id || nameToKey[st.name] || `name_${st.name}`;
+            nameToKey[st.name] = key;
+            if (!byKey[key]) {
+              byKey[key] = { id: key, name: st.name, color: st.color || COLORS[idx % COLORS.length], rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
+            } else {
+              // Keep latest session's player name
+              byKey[key].name = st.name;
             }
-            byName[st.name].rawTotal = cleanNum(byName[st.name].rawTotal + st.rawTotal);
-            byName[st.name].feeTotal = cleanNum(byName[st.name].feeTotal + st.feeTotal);
-            byName[st.name].netTotal = cleanNum(byName[st.name].netTotal + st.netTotal);
-            byName[st.name].plusCnt += st.plusCnt;
-            byName[st.name].minusCnt += st.minusCnt;
+            byKey[key].rawTotal = cleanNum(byKey[key].rawTotal + st.rawTotal);
+            byKey[key].feeTotal = cleanNum(byKey[key].feeTotal + st.feeTotal);
+            byKey[key].netTotal = cleanNum(byKey[key].netTotal + st.netTotal);
+            byKey[key].plusCnt += st.plusCnt;
+            byKey[key].minusCnt += st.minusCnt;
           });
         });
-        return Object.values(byName).sort((a, b) => b.netTotal - a.netTotal);
+        return Object.values(byKey).sort((a, b) => b.netTotal - a.netTotal);
       }
 
       function buildTextReport(session) {
@@ -1343,14 +1560,14 @@
         return `${base}?${q}#${q}`;
       }
 
-      // ================= RENDERING =================
+      // ================= RENDERING (ACTIVE-TAB ONLY) =================
       function renderAll() {
         updateSyncIndicator();
         renderSummary();
-        renderRoomView();
-        renderAllRounds();
-        if (activeTab === 'stats') renderStatsTab();
-        if (window.lucide) lucide.createIcons();
+        if (activeTab === 'room') renderRoomView();
+        else if (activeTab === 'rounds') renderAllRounds();
+        else if (activeTab === 'stats') renderStatsTab();
+        syncCountdownTimer();
       }
 
       function renderSummary() {
@@ -1390,67 +1607,68 @@
         document.getElementById('seatCountLabel').textContent = s.players.length;
         document.getElementById('seatLockBadge').classList.toggle('hidden', !s.seatsLocked);
         document.getElementById('toggleSeatLockBtn').textContent = s.seatsLocked ? '解锁座位' : '锁定座位';
-        document.getElementById('takeSeatBtn').textContent = '我要入座';
-        document.getElementById('takeSeatBtn').classList.toggle('hidden', !!myPlayer || !!s.seatsLocked);
+
+        // Hide duplicate "我要入座" in seat bar when room is empty (empty card has the single CTA)
+        const hideSeatBtn = !!myPlayer || !!s.seatsLocked || s.players.length === 0;
+        document.getElementById('takeSeatBtn').classList.toggle('hidden', hideSeatBtn);
+
+        // Non-intrusive last archive banner for current room only
+        const roomArchs = getRoomArchives(s.roomCode);
+        const banner = document.getElementById('lastArchiveBannerBtn');
+        if (s.rounds.length === 0 && roomArchs.length > 0) {
+          const last = roomArchs[0];
+          document.getElementById('lastArchiveBannerText').textContent = `${last.title}（${(last.rounds || []).length}轮 · 公费 ${fmtNum(getSessionTotalFee(last))}）`;
+          banner.dataset.archId = last.id;
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
       }
 
-      function maybeShowLastReportPopup() {
-        const s = state.currentSession;
-        if (!s || s.rounds.length > 0 || !state.archives.length) return;
-        const lastArch = state.archives[0];
-        if (!lastArch || !lastArch.id) return;
-        // 仅在本次进入该房间时弹一次，避免同步刷新重复弹窗
-        const flagKey = `jfx_v7_popped_${lastArch.id}`;
-        try {
-          if (sessionStorage.getItem(flagKey)) return;
-          sessionStorage.setItem(flagKey, '1');
-        } catch (e) {}
-        openArchiveDetail(lastArch.id, '上场战报');
-      }
-
-      // HORIZONTAL Scoreboard Cards
       function renderRoomView() {
         const s = state.currentSession;
         const stats = computeSessionStats(s);
         const statsById = {};
         stats.forEach(st => { statsById[st.id] = st; });
 
-        maybeShowLastReportPopup();
-
         const wrap = document.getElementById('playerHorizontalWrap');
         if (s.players.length === 0) {
           wrap.innerHTML = `
-            <div class="card rounded-xl py-7 px-4 text-center space-y-3">
-              <p class="text-sm font-bold text-slate-700">还没有人入座</p>
-              ${!s.seatsLocked ? `<button type="button" data-open-seat="1" class="inline-flex items-center gap-1 px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-bold">我要入座</button>` : ''}
+            <div class="card rounded-2xl py-8 px-4 text-center space-y-3">
+              <p class="text-sm font-bold text-slate-700 dark:text-slate-200">还没有人入座</p>
+              <p class="text-xs text-slate-400 dark:text-slate-500">点击下方按钮入座，或右上角「邀请」好友同房记分</p>
+              ${!s.seatsLocked ? `<button type="button" data-open-seat="1" class="inline-flex items-center justify-center min-h-[42px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-colors">我要入座</button>` : ''}
             </div>
           `;
         } else {
-          // 1-4 seats -> balanced horizontal grid; 5+ -> compact horizontal scroll row
-          const useGrid = s.players.length <= 4;
+          // 1 seat -> full width; 2+ seats -> spacious 2-col grid so names & large scores never truncate on 375px screens
           const gridCls = s.players.length === 1
-            ? 'grid grid-cols-1 gap-2'
-            : s.players.length === 2
-              ? 'grid grid-cols-2 gap-2'
-              : s.players.length === 3
-                ? 'grid grid-cols-3 gap-2'
-                : 'grid grid-cols-4 gap-1.5';
-          const containerCls = useGrid ? gridCls : 'flex gap-2 overflow-x-auto h-scroll pb-0.5';
+            ? 'grid grid-cols-1 gap-2.5'
+            : 'grid grid-cols-2 gap-2.5';
 
-          wrap.innerHTML = `<div class="${containerCls}">
+          wrap.innerHTML = `<div class="${gridCls}">
             ${s.players.map(p => {
               const st = statsById[p.id] || { netTotal: 0, feeTotal: 0 };
               const isMe = p.id === mySeatId;
               const initial = p.name.trim().slice(0, 1) || '?';
-              const scoreCls = st.netTotal > 0 ? 'text-emerald-600' : st.netTotal < 0 ? 'text-rose-600' : 'text-slate-900';
-              const minW = useGrid ? 'min-w-0' : 'min-w-[100px] shrink-0';
+              const scoreCls = st.netTotal > 0
+                ? 'text-emerald-600 dark:text-emerald-400'
+                : st.netTotal < 0
+                  ? 'text-rose-600 dark:text-rose-400'
+                  : 'text-slate-900 dark:text-slate-100';
+              const flashCls = recentChangedPlayerIds.has(p.id) ? 'score-flash' : '';
+              const ringCls = isMe
+                ? 'ring-2 ring-indigo-600 dark:ring-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/30'
+                : 'hover:border-slate-300 dark:hover:border-slate-600';
 
               return `
-                <button type="button" data-card-player="${p.id}" class="${minW} relative card rounded-xl px-2 py-3 flex flex-col items-center text-center transition-all active:scale-[0.97] ${isMe ? 'ring-2 ring-slate-900 bg-slate-50/70' : 'hover:border-slate-300'}">
-                  <div class="w-9 h-9 rounded-full text-white font-bold text-sm flex items-center justify-center mb-1" style="background:${p.color}">${escapeHtml(initial)}</div>
-                  <div class="text-xs font-bold text-slate-800 truncate w-full">${escapeHtml(p.name)}</div>
-                  <div class="text-xl font-extrabold tabular-nums tracking-tight mt-0.5 ${scoreCls}">${fmtSigned(st.netTotal)}</div>
-                  ${isMe ? '<div class="text-[10px] font-semibold mt-0.5 text-slate-600">我</div>' : (mySeatId ? '<div class="text-[10px] font-semibold mt-0.5 text-slate-400">点付分</div>' : '')}
+                <button type="button" data-card-player="${p.id}" class="min-w-0 relative card rounded-2xl px-3 py-3 flex items-center gap-2.5 text-left transition-all active:scale-[0.98] ${ringCls} ${flashCls}">
+                  ${isMe ? '<span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] leading-none font-bold">我</span>' : ''}
+                  <div class="w-10 h-10 rounded-full text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm" style="background:${p.color}">${escapeHtml(initial)}</div>
+                  <div class="min-w-0 flex-1 ${isMe ? 'pr-4' : ''}">
+                    <div class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(p.name)}</div>
+                    <div class="text-xl font-extrabold tabular-nums tracking-tight leading-snug mt-0.5 ${scoreCls}">${fmtSigned(st.netTotal)}</div>
+                  </div>
                 </button>
               `;
             }).join('')}
@@ -1459,7 +1677,7 @@
 
         const feedEl = document.getElementById('recentFeedList');
         if (s.rounds.length === 0) {
-          feedEl.innerHTML = `<div class="card rounded-xl py-5 px-4 text-center text-xs text-slate-400">暂无记录</div>`;
+          feedEl.innerHTML = `<div class="card rounded-2xl py-6 px-4 text-center text-xs text-slate-400 dark:text-slate-500">暂无记分记录，点击卡片或「整轮记分」开始</div>`;
         } else {
           const recent = [...s.rounds].reverse().slice(0, 6);
           feedEl.innerHTML = recent.map((r, idx) => renderRoundRowHtml(r, s.rounds.length - idx)).join('');
@@ -1474,40 +1692,39 @@
           if (e.raw > 0) scorers.push({ name, ...e });
           else if (e.raw < 0) payers.push({ name, ...e });
         });
-        const payerText = payers.map(l => `${escapeHtml(l.name)} <strong class="text-rose-600">${fmtSigned(l.net)}</strong>`).join('、');
-        const scorerText = scorers.map(w => `${escapeHtml(w.name)} <strong class="text-emerald-600">${fmtSigned(w.net)}</strong>`).join('、');
+        const payerText = payers.map(l => `${escapeHtml(l.name)} <strong class="text-rose-600 dark:text-rose-400">${fmtSigned(l.net)}</strong>`).join('、');
+        const scorerText = scorers.map(w => `${escapeHtml(w.name)} <strong class="text-emerald-600 dark:text-emerald-400">${fmtSigned(w.net)}</strong>`).join('、');
         const timeStr = new Date(r.timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 
         const remMs = getRoundRemainingMs(r);
-        const remSec = Math.ceil(remMs / 1000);
         const canEdit = remMs > 0;
 
         const rightActions = canEdit
           ? `
-            <div class="flex items-center gap-1 shrink-0">
-              <button type="button" data-edit-round="${r.id}" class="px-2 py-0.5 rounded bg-slate-900 text-white text-[11px] font-bold tabular-nums">
-                修改 <span data-countdown-sec="${r.id}">${remSec}</span>s
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" data-edit-round="${r.id}" class="min-h-[34px] px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold tabular-nums">
+                修改 <span data-countdown-sec="${r.id}">${fmtCountdown(remMs)}</span>
               </button>
-              <button type="button" data-undo-round="${r.id}" class="px-2 py-0.5 rounded bg-rose-50 text-rose-600 text-[11px] font-bold">
+              <button type="button" data-undo-round="${r.id}" class="min-h-[34px] px-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-xs font-bold">
                 撤销
               </button>
             </div>
           `
-          : `<span class="inline-flex items-center gap-0.5 text-slate-400 text-[11px] shrink-0"><i data-lucide="lock" class="w-3 h-3"></i>锁定</span>`;
+          : `<span class="inline-flex items-center gap-1 text-slate-400 dark:text-slate-500 text-[11px] shrink-0">${LOCK_SVG}锁定</span>`;
 
         return `
-          <div class="card rounded-xl px-3.5 py-2.5 space-y-1">
+          <div class="card rounded-2xl px-3.5 py-2.5 space-y-1.5">
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 tabular-nums min-w-0">
-                <span class="text-slate-700 font-bold">第${num}轮</span>
-                <span>${timeStr}</span>
-                ${r.totalFee > 0 ? `<span class="text-amber-700">公费 ${fmtNum(r.totalFee)}</span>` : ''}
-                ${r.note ? `<span class="text-slate-500 truncate">· ${escapeHtml(r.note)}</span>` : ''}
+              <div class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500 tabular-nums min-w-0">
+                <span class="text-slate-700 dark:text-slate-200 font-bold shrink-0">第${num}轮</span>
+                <span class="shrink-0">${timeStr}</span>
+                ${r.totalFee > 0 ? `<span class="text-amber-600 dark:text-amber-400 shrink-0">公费 ${fmtNum(r.totalFee)}</span>` : ''}
+                ${r.note ? `<span class="text-slate-500 dark:text-slate-400 truncate">· ${escapeHtml(r.note)}</span>` : ''}
               </div>
               ${rightActions}
             </div>
-            <div class="text-sm text-slate-800 leading-snug tabular-nums">
-              ${payerText || '-'} <span class="text-slate-300 mx-0.5">→</span> ${scorerText || '-'}
+            <div class="text-sm text-slate-800 dark:text-slate-200 leading-snug tabular-nums">
+              ${payerText || '-'} <span class="text-slate-300 dark:text-slate-600 mx-0.5">→</span> ${scorerText || '-'}
             </div>
           </div>
         `;
@@ -1517,7 +1734,7 @@
         const s = state.currentSession;
         const container = document.getElementById('allRoundsList');
         if (s.rounds.length === 0) {
-          container.innerHTML = `<div class="card rounded-xl py-10 text-center text-xs text-slate-400">暂无记录</div>`;
+          container.innerHTML = `<div class="card rounded-2xl py-10 text-center text-xs text-slate-400 dark:text-slate-500">暂无记录</div>`;
           return;
         }
         container.innerHTML = [...s.rounds].reverse().map((r, i) => renderRoundRowHtml(r, s.rounds.length - i)).join('');
@@ -1526,16 +1743,24 @@
       function renderStatsTab() {
         document.querySelectorAll('.stats-scope-btn').forEach(b => {
           const act = b.dataset.statsScope === statsScope;
-          b.className = act ? 'stats-scope-btn px-3 py-1.5 rounded-md bg-white text-slate-900 shadow-xs' : 'stats-scope-btn px-3 py-1.5 rounded-md text-slate-600';
+          b.className = act
+            ? 'stats-scope-btn min-h-[34px] px-3.5 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+            : 'stats-scope-btn min-h-[34px] px-3.5 rounded-lg text-slate-600 dark:text-slate-400';
         });
 
         const s = state.currentSession;
+        const titleInput = document.getElementById('sessionTitleInput');
+        if (titleInput && document.activeElement !== titleInput) titleInput.value = s.title || todayTitle();
+
         const tbody = document.getElementById('statsTableBody');
         const chartTitle = document.getElementById('chartTitle');
         const chartMeta = document.getElementById('chartMeta');
+        const roomArchives = getRoomArchives(s.roomCode);
 
-        if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
-        const ctx = document.getElementById('statsChart').getContext('2d');
+        let chartConfig = null;
+        const isDark = document.documentElement.classList.contains('dark');
+        const gridColor = isDark ? 'rgba(148,163,184,0.12)' : '#f1f5f9';
+        const tickColor = isDark ? '#94a3b8' : '#64748b';
 
         if (statsScope === 'current') {
           const stats = computeSessionStats(s).sort((a, b) => b.netTotal - a.netTotal);
@@ -1544,10 +1769,10 @@
 
           tbody.innerHTML = stats.length ? stats.map(st => `
             <tr>
-              <td class="py-2.5 px-3 font-bold text-slate-800"><span class="inline-block w-2 h-2 rounded-full mr-1.5" style="background:${st.color}"></span>${escapeHtml(st.name)}</td>
-              <td class="py-2.5 px-2.5 text-right font-extrabold ${st.netTotal > 0 ? 'text-emerald-600' : st.netTotal < 0 ? 'text-rose-600' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</td>
-              <td class="py-2.5 px-2.5 text-right font-semibold text-amber-700">${fmtNum(st.feeTotal)}</td>
-              <td class="py-2.5 px-3 text-right text-slate-500">${st.plusCnt}/${st.minusCnt}</td>
+              <td class="py-2.5 px-3 font-bold text-slate-800 dark:text-slate-100"><span class="inline-block w-2 h-2 rounded-full mr-1.5" style="background:${st.color}"></span>${escapeHtml(st.name)}</td>
+              <td class="py-2.5 px-2.5 text-right font-extrabold ${st.netTotal > 0 ? 'text-emerald-600 dark:text-emerald-400' : st.netTotal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</td>
+              <td class="py-2.5 px-2.5 text-right font-semibold text-amber-600 dark:text-amber-400">${fmtNum(st.feeTotal)}</td>
+              <td class="py-2.5 px-3 text-right text-slate-500 dark:text-slate-400">${st.plusCnt}/${st.minusCnt}</td>
             </tr>
           `).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">暂无数据</td></tr>`;
 
@@ -1562,104 +1787,143 @@
             return { label: p.name, data, borderColor: p.color, backgroundColor: p.color + '15', tension: 0.25, borderWidth: 2, pointRadius: 2.5 };
           });
 
-          if (typeof Chart !== 'undefined') {
-            chartInstance = new Chart(ctx, {
-              type: 'line',
-              data: { labels, datasets },
-              options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { position: 'bottom', labels: { boxWidth: 8, font: { size: 11 } } } },
-                scales: { y: { grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+          chartConfig = {
+            type: 'line',
+            data: { labels, datasets },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { position: 'bottom', labels: { boxWidth: 8, color: tickColor, font: { size: 11 } } } },
+              scales: {
+                y: { grid: { color: gridColor }, ticks: { color: tickColor } },
+                x: { grid: { display: false }, ticks: { color: tickColor } }
               }
-            });
-          }
+            }
+          };
         } else {
           const allStats = computeAllTimeStats();
-          const allSessions = [...state.archives, s].filter(x => x.rounds && x.rounds.length > 0);
+          const allSessions = [...roomArchives, s].filter(x => x.rounds && x.rounds.length > 0);
           const totalFeeAll = cleanNum(allSessions.reduce((a, x) => a + getSessionTotalFee(x), 0));
-          chartTitle.textContent = '历史累计积分';
+          chartTitle.textContent = '本房历史累计积分';
           chartMeta.textContent = `${allSessions.length} 场 · 公费 ${fmtNum(totalFeeAll)}`;
 
           tbody.innerHTML = allStats.length ? allStats.map(st => `
             <tr>
-              <td class="py-2.5 px-3 font-bold text-slate-800"><span class="inline-block w-2 h-2 rounded-full mr-1.5" style="background:${st.color}"></span>${escapeHtml(st.name)}</td>
-              <td class="py-2.5 px-2.5 text-right font-extrabold ${st.netTotal > 0 ? 'text-emerald-600' : st.netTotal < 0 ? 'text-rose-600' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</td>
-              <td class="py-2.5 px-2.5 text-right font-semibold text-amber-700">${fmtNum(st.feeTotal)}</td>
-              <td class="py-2.5 px-3 text-right text-slate-500">${st.plusCnt}/${st.minusCnt}</td>
+              <td class="py-2.5 px-3 font-bold text-slate-800 dark:text-slate-100"><span class="inline-block w-2 h-2 rounded-full mr-1.5" style="background:${st.color}"></span>${escapeHtml(st.name)}</td>
+              <td class="py-2.5 px-2.5 text-right font-extrabold ${st.netTotal > 0 ? 'text-emerald-600 dark:text-emerald-400' : st.netTotal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</td>
+              <td class="py-2.5 px-2.5 text-right font-semibold text-amber-600 dark:text-amber-400">${fmtNum(st.feeTotal)}</td>
+              <td class="py-2.5 px-3 text-right text-slate-500 dark:text-slate-400">${st.plusCnt}/${st.minusCnt}</td>
             </tr>
           `).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">暂无历史数据</td></tr>`;
 
-          if (typeof Chart !== 'undefined') {
-            chartInstance = new Chart(ctx, {
-              type: 'bar',
-              data: {
-                labels: allStats.length ? allStats.map(x => x.name) : ['暂无'],
-                datasets: [{
-                  label: '累计净分',
-                  data: allStats.length ? allStats.map(x => x.netTotal) : [0],
-                  backgroundColor: allStats.map(x => x.netTotal >= 0 ? '#059669' : '#dc2626'),
-                  borderRadius: 6
-                }]
-              },
-              options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: { legend: { display: false } },
-                scales: { y: { grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+          chartConfig = {
+            type: 'bar',
+            data: {
+              labels: allStats.length ? allStats.map(x => x.name) : ['暂无'],
+              datasets: [{
+                label: '累计净分',
+                data: allStats.length ? allStats.map(x => x.netTotal) : [0],
+                backgroundColor: allStats.map(x => x.netTotal >= 0 ? '#10b981' : '#f43f5e'),
+                borderRadius: 6
+              }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: { legend: { display: false } },
+              scales: {
+                y: { grid: { color: gridColor }, ticks: { color: tickColor } },
+                x: { grid: { display: false }, ticks: { color: tickColor } }
               }
-            });
-          }
+            }
+          };
         }
 
-        document.getElementById('archivesCountText').textContent = state.archives.length;
+        // Lazy-load Chart.js and reuse instance when type is unchanged
+        ensureChartLoaded().then((ok) => {
+          if (!ok || activeTab !== 'stats') return;
+          const canvas = document.getElementById('statsChart');
+          if (!canvas) return;
+          if (chartInstance && chartTypeCurrent === chartConfig.type) {
+            chartInstance.data = chartConfig.data;
+            chartInstance.options = chartConfig.options;
+            chartInstance.update('none');
+          } else {
+            if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
+            chartTypeCurrent = chartConfig.type;
+            chartInstance = new window.Chart(canvas.getContext('2d'), chartConfig);
+          }
+        });
+
+        document.getElementById('archivesCountText').textContent = roomArchives.length;
         const archBox = document.getElementById('archivesList');
-        if (state.archives.length === 0) {
-          archBox.innerHTML = `<div class="card rounded-xl py-6 text-center text-xs text-slate-400">暂无存档</div>`;
+        if (roomArchives.length === 0) {
+          archBox.innerHTML = `<div class="card rounded-2xl py-6 text-center text-xs text-slate-400 dark:text-slate-500">本房暂无历史存档</div>`;
         } else {
-          archBox.innerHTML = state.archives.map(a => {
+          archBox.innerHTML = roomArchives.map(a => {
             const st = computeSessionStats(a).sort((x, y) => y.netTotal - x.netTotal);
             const dt = new Date(a.archivedAt || a.createdAt).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
             return `
-              <div class="card rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <div class="card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
                 <div class="min-w-0">
-                  <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(a.title)} <span class="font-medium text-slate-400">(${(a.rounds || []).length}轮)</span></div>
-                  <div class="text-[11px] text-slate-500 mt-0.5 tabular-nums">${dt} · 公费 ${fmtNum(getSessionTotalFee(a))} · 榜首 ${st[0] ? escapeHtml(st[0].name) : '-'}</div>
+                  <div class="text-xs font-bold text-slate-900 dark:text-white truncate">${escapeHtml(a.title)} <span class="font-medium text-slate-400">(${(a.rounds || []).length}轮)</span></div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">${dt} · 公费 ${fmtNum(getSessionTotalFee(a))} · 榜首 ${st[0] ? escapeHtml(st[0].name) : '-'}</div>
                 </div>
-                <button type="button" data-view-archive="${a.id}" class="px-3 py-1 rounded-lg bg-slate-100 text-slate-800 text-xs font-semibold shrink-0">查看</button>
+                <button type="button" data-view-archive="${a.id}" class="min-h-[36px] px-3.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold shrink-0">查看</button>
               </div>
             `;
           }).join('');
         }
       }
 
-      // Live 1s countdown tick for 30s edit window
-      setInterval(() => {
-        const latest = getLatestRound();
-        if (!latest) return;
-        const nodes = document.querySelectorAll(`[data-countdown-sec="${latest.id}"]`);
-        if (!nodes.length) return;
-        const remMs = getRoundRemainingMs(latest);
-        if (remMs <= 0) {
-          renderRoomView();
-          renderAllRounds();
-          if (window.lucide) lucide.createIcons();
-        } else {
-          const sec = Math.ceil(remMs / 1000);
-          nodes.forEach(n => { n.textContent = String(sec); });
-        }
-      }, 1000);
+      // ================= SMART TIMERS (PAUSE IN BACKGROUND / IDLE) =================
+      let countdownTimer = null;
+      let autoArchiveTimer = null;
 
-      setInterval(checkAutoArchive, 30 * 1000);
+      function syncCountdownTimer() {
+        const latest = getLatestRound();
+        const needTick = !document.hidden && latest && getRoundRemainingMs(latest) > 0;
+        if (needTick && !countdownTimer) {
+          countdownTimer = setInterval(() => {
+            if (document.hidden) return;
+            const cur = getLatestRound();
+            if (!cur) { stopCountdownTimer(); return; }
+            const remMs = getRoundRemainingMs(cur);
+            if (remMs <= 0) {
+              stopCountdownTimer();
+              if (activeTab === 'room') renderRoomView();
+              else if (activeTab === 'rounds') renderAllRounds();
+            } else {
+              const txt = fmtCountdown(remMs);
+              document.querySelectorAll(`[data-countdown-sec="${cur.id}"]`).forEach(n => { n.textContent = txt; });
+            }
+          }, 1000);
+        } else if (!needTick && countdownTimer) {
+          stopCountdownTimer();
+        }
+      }
+      function stopCountdownTimer() {
+        if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
+      }
+      function startAutoArchiveTimer() {
+        if (!autoArchiveTimer) autoArchiveTimer = setInterval(checkAutoArchive, 30 * 1000);
+      }
+      function stopAutoArchiveTimer() {
+        if (autoArchiveTimer) { clearInterval(autoArchiveTimer); autoArchiveTimer = null; }
+      }
+
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
           checkAutoArchive();
           forceSyncRoom(false);
+          startAutoArchiveTimer();
+          syncCountdownTimer();
+        } else {
+          stopCountdownTimer();
+          stopAutoArchiveTimer();
         }
       });
-      window.addEventListener('online', () => {
-        forceSyncRoom(false);
-      });
+      window.addEventListener('online', () => { forceSyncRoom(false); });
 
       // ================= MODALS =================
       function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
@@ -1671,27 +1935,38 @@
         openModal('confirmModal');
       }
 
-      // Take a seat ("我要入座")
-      function openSeatModal() {
+      // Take a seat / Manage seats (inline confirm for removing seats — no modal-on-modal)
+      function renderExistingSeatsList() {
         const s = state.currentSession;
-        const myP = s.players.find(p => p.id === mySeatId);
-        document.getElementById('seatModalTitle').textContent = myP ? '修改昵称' : '我要入座';
-        document.getElementById('confirmSeatBtn').textContent = myP ? '保存昵称' : '确认入座';
-        document.getElementById('seatNameInput').value = myP ? myP.name : '';
-
         const pickerWrap = document.getElementById('existingSeatsPicker');
         const pickerList = document.getElementById('existingSeatsList');
         if (s.players.length > 0) {
           pickerWrap.classList.remove('hidden');
-          pickerList.innerHTML = s.players.map(p => `
-            <div class="inline-flex items-center rounded-lg border overflow-hidden ${p.id === mySeatId ? 'bg-slate-900 border-slate-900 text-white' : 'bg-slate-50 border-slate-200 text-slate-700'}">
-              <span class="pl-2.5 pr-1.5 py-1 text-xs font-semibold">${escapeHtml(p.name)}${p.id === mySeatId ? '（我）' : ''}</span>
-              <button type="button" data-remove-seat="${p.id}" title="移除座位" class="px-1.5 py-1 text-xs font-bold ${p.id === mySeatId ? 'text-slate-300 hover:text-white' : 'text-slate-400 hover:text-rose-600'} border-l ${p.id === mySeatId ? 'border-slate-700' : 'border-slate-200'}">×</button>
-            </div>
-          `).join('');
+          pickerList.innerHTML = s.players.map(p => {
+            const isMe = p.id === mySeatId;
+            const confirming = pendingRemoveSeatId === p.id;
+            return `
+              <div class="inline-flex items-center rounded-xl border overflow-hidden ${isMe ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">
+                <span class="pl-3 pr-2 py-1.5 text-xs font-semibold">${escapeHtml(p.name)}${isMe ? '（我）' : ''}</span>
+                <button type="button" data-remove-seat="${p.id}" title="移除座位" class="min-h-[34px] px-2.5 text-xs font-bold border-l transition-colors ${confirming ? 'bg-rose-600 text-white border-rose-600' : (isMe ? 'text-indigo-200 hover:text-white border-indigo-500' : 'text-slate-400 hover:text-rose-600 border-slate-200 dark:border-slate-700')}">${confirming ? '确认移除?' : '×'}</button>
+              </div>
+            `;
+          }).join('');
         } else {
           pickerWrap.classList.add('hidden');
         }
+      }
+
+      function openSeatModal() {
+        pendingRemoveSeatId = null;
+        if (pendingRemoveTimer) { clearTimeout(pendingRemoveTimer); pendingRemoveTimer = null; }
+        const s = state.currentSession;
+        const myP = s.players.find(p => p.id === mySeatId);
+        document.getElementById('seatModalTitle').textContent = myP ? '我的座位与昵称' : '我要入座';
+        document.getElementById('confirmSeatBtn').textContent = myP ? '保存昵称' : '确认入座';
+        document.getElementById('seatNameInput').value = myP ? myP.name : '';
+        document.getElementById('leaveSeatBtn').classList.toggle('hidden', !myP);
+        renderExistingSeatsList();
         openModal('seatModal');
         setTimeout(() => document.getElementById('seatNameInput').focus(), 60);
       }
@@ -1703,7 +1978,6 @@
 
         const myP = s.players.find(p => p.id === mySeatId);
         if (myP) {
-          // Rename my current seat
           myP.name = name;
           myP.updatedAt = Date.now();
           s.rounds.forEach(r => { if (r.playerNames && r.playerNames[myP.id]) r.playerNames[myP.id] = name; });
@@ -1714,7 +1988,6 @@
             showToast('座位已锁定，暂无法新增入座', 'error');
             return;
           }
-          // Check if same name already exists — reclaim cleanly instead of duplicating
           const sameName = s.players.find(p => (p.name || '').trim().toLowerCase() === name.toLowerCase());
           if (sameName) {
             mySeatId = sameName.id;
@@ -1725,7 +1998,6 @@
               id: uid('seat'),
               name,
               color: COLORS[s.players.length % COLORS.length],
-              feeExempt: false,
               joinedAt: Date.now(),
               updatedAt: Date.now()
             };
@@ -1733,16 +2005,41 @@
             mySeatId = np.id;
             saveMySeatId(s.roomCode, s.roomPin, mySeatId);
             publishRoomEvent({ type: 'SEAT_JOIN', player: np, ts: Date.now() });
-            showToast(`「${name}」入座成功`, 'success');
           }
         }
         closeModal('seatModal');
         renderAll();
       }
 
+      // Quick Pay / Receive
+      function updateQuickPayDirectionUI() {
+        const s = state.currentSession;
+        const me = s.players.find(p => p.id === mySeatId);
+        const target = s.players.find(p => p.id === quickPayTargetId);
+        if (!me || !target) return;
+        const isPay = quickPayDir === 'pay';
+        document.getElementById('quickPayTitle').textContent = isPay ? `${me.name} → ${target.name}` : `${target.name} → ${me.name}`;
+        document.getElementById('quickPayInputLabel').textContent = isPay ? '我付出的积分' : `向 ${target.name} 收取的积分`;
+        const inp = document.getElementById('quickPayInput');
+        inp.classList.toggle('text-rose-600', isPay);
+        inp.classList.toggle('dark:text-rose-400', isPay);
+        inp.classList.toggle('text-emerald-600', !isPay);
+        inp.classList.toggle('dark:text-emerald-400', !isPay);
+
+        document.querySelectorAll('.qp-dir-btn').forEach(b => {
+          const act = b.dataset.qpDir === quickPayDir;
+          if (act) {
+            b.className = `qp-dir-btn min-h-[38px] rounded-lg text-xs font-bold bg-white dark:bg-slate-700 shadow-sm transition-all ${b.dataset.qpDir === 'pay' ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400'}`;
+          } else {
+            b.className = 'qp-dir-btn min-h-[38px] rounded-lg text-xs font-bold text-slate-500 dark:text-slate-400 transition-all';
+          }
+        });
+        updateQuickPayPreview();
+      }
+
       function openQuickPay(targetId) {
         if (!mySeatId || !state.currentSession.players.some(p => p.id === mySeatId)) {
-          showToast('当前为围观状态，请先「我要入座」再记分');
+          showToast('当前为围观状态，请先入座再快捷记分');
           openSeatModal();
           return;
         }
@@ -1751,16 +2048,16 @@
         const target = s.players.find(p => p.id === targetId);
         if (!me || !target || me.id === target.id) return;
         quickPayTargetId = targetId;
-        document.getElementById('quickPayTitle').textContent = `${me.name} → ${target.name}`;
+        quickPayDir = 'pay';
         document.getElementById('quickPayInput').value = '';
-        updateQuickPayPreview();
+        updateQuickPayDirectionUI();
         openModal('quickPayModal');
         setTimeout(() => document.getElementById('quickPayInput').focus(), 60);
       }
 
       function updateQuickPayPreview() {
         const s = state.currentSession;
-        const amt = Math.max(0, parseFloat(document.getElementById('quickPayInput').value) || 0);
+        const amt = clampScore(parseFloat(document.getElementById('quickPayInput').value) || 0);
         const me = s.players.find(p => p.id === mySeatId);
         const target = s.players.find(p => p.id === quickPayTargetId);
         const box = document.getElementById('quickPayPreview');
@@ -1772,41 +2069,60 @@
         box.classList.remove('hidden');
         const raw = {};
         s.players.forEach(p => { raw[p.id] = 0; });
-        raw[me.id] = -amt;
-        raw[target.id] = amt;
+        const payer = quickPayDir === 'pay' ? me : target;
+        const receiver = quickPayDir === 'pay' ? target : me;
+        raw[payer.id] = -amt;
+        raw[receiver.id] = amt;
         const out = calculateRoundOutcome(s, raw);
-        const myNet = out.entries[me.id].net;
-        const tgNet = out.entries[target.id].net;
+        const payerNet = out.entries[payer.id].net;
+        const recvNet = out.entries[receiver.id].net;
         const feeStr = out.totalFee > 0 ? `（公费 ${fmtNum(out.totalFee)}${out.hitCap ? ' · 已封顶' : ''}）` : '（无公费）';
-        box.innerHTML = `${escapeHtml(me.name)} <strong class="text-rose-600">${fmtSigned(myNet)}</strong> · ${escapeHtml(target.name)} <strong class="text-emerald-600">${fmtSigned(tgNet)}</strong> <span class="text-amber-700">${feeStr}</span>`;
+        box.innerHTML = `${escapeHtml(payer.name)} <strong class="text-rose-600 dark:text-rose-400">${fmtSigned(payerNet)}</strong> · ${escapeHtml(receiver.name)} <strong class="text-emerald-600 dark:text-emerald-400">${fmtSigned(recvNet)}</strong> <span class="text-amber-600 dark:text-amber-400">${feeStr}</span>`;
       }
 
       function submitQuickPay() {
+        if (isSubmittingScore) return;
         const s = state.currentSession;
-        const amt = Math.max(0, parseFloat(document.getElementById('quickPayInput').value) || 0);
+        const amt = clampScore(parseFloat(document.getElementById('quickPayInput').value) || 0);
         if (amt <= 0) { showToast('请输入大于 0 的分值', 'error'); return; }
         const raw = {};
         const names = {};
         s.players.forEach(p => { raw[p.id] = 0; names[p.id] = p.name; });
-        raw[mySeatId] = -amt;
-        raw[quickPayTargetId] = amt;
-        const out = calculateRoundOutcome(s, raw);
-        const roundObj = {
-          id: uid('rnd'),
-          timestamp: new Date().toISOString(),
-          note: '',
-          entries: out.entries,
-          playerNames: names,
-          totalFee: out.totalFee
-        };
-        s.rounds.push(roundObj);
-        s.lastActivityAt = Date.now();
-        publishRoomEvent({ type: 'ADD_ROUND', round: roundObj, ts: Date.now() });
-        closeModal('quickPayModal');
-        renderAll();
-        showToast('记录成功（30秒内可改）', 'success');
+        const payerId = quickPayDir === 'pay' ? mySeatId : quickPayTargetId;
+        const receiverId = quickPayDir === 'pay' ? quickPayTargetId : mySeatId;
+        raw[payerId] = -amt;
+        raw[receiverId] = amt;
+        if (!validatePlayersExist(s, raw)) {
+          closeModal('quickPayModal');
+          renderAll();
+          showToast('成员列表已变更，请重试', 'error');
+          return;
+        }
+        isSubmittingScore = true;
+        const btn = document.getElementById('confirmQuickPayBtn');
+        btn.disabled = true;
+        try {
+          const out = calculateRoundOutcome(s, raw);
+          const roundObj = {
+            id: uid('rnd'),
+            timestamp: new Date().toISOString(),
+            note: '',
+            entries: out.entries,
+            playerNames: names,
+            totalFee: out.totalFee
+          };
+          s.rounds.push(roundObj);
+          s.lastActivityAt = Date.now();
+          flashPlayers([payerId, receiverId]);
+          publishRoomEvent({ type: 'ADD_ROUND', round: roundObj, ts: Date.now() });
+          closeModal('quickPayModal');
+          renderAll();
+        } finally {
+          setTimeout(() => { isSubmittingScore = false; btn.disabled = false; }, 280);
+        }
       }
 
+      // Full Round Sheet (Single Winner & Multi-Winner)
       function openRoundSheet(editRound = null) {
         const s = state.currentSession;
         if (s.players.length < 2) {
@@ -1815,27 +2131,37 @@
           return;
         }
         sheetPayerInputs = {};
+        sheetMultiSign = {};
+        s.players.forEach(p => { sheetMultiSign[p.id] = -1; });
+
         if (editRound) {
-          if (!isRoundEditable(editRound.id)) { showToast('已超过 30 秒锁定', 'error'); return; }
+          if (!isRoundEditable(editRound.id)) { showToast('已超过 1 分钟锁定窗口', 'error'); return; }
           editingRoundId = editRound.id;
-          document.getElementById('roundSheetTitle').textContent = '修改本轮（30秒内）';
+          document.getElementById('roundSheetTitle').textContent = '修改本轮';
           document.getElementById('submitRoundSheetBtn').textContent = '保存修改';
           document.getElementById('roundSheetNote').value = editRound.note || '';
-          let detected = s.players[0].id;
-          let maxRaw = -Infinity;
-          Object.keys(editRound.entries || {}).forEach(pid => {
-            const rv = Number(editRound.entries[pid].raw) || 0;
-            if (rv > maxRaw) { maxRaw = rv; detected = pid; }
-          });
-          sheetScorerId = detected;
-          s.players.forEach(p => {
-            if (p.id !== sheetScorerId) {
+
+          const positiveIds = Object.keys(editRound.entries || {}).filter(pid => (Number(editRound.entries[pid].raw) || 0) > 0 && s.players.some(p => p.id === pid));
+          if (positiveIds.length > 1) {
+            sheetMode = 'multi';
+            s.players.forEach(p => {
               const rv = editRound.entries && editRound.entries[p.id] ? Number(editRound.entries[p.id].raw) : 0;
-              sheetPayerInputs[p.id] = rv < 0 ? String(Math.abs(rv)) : '';
-            }
-          });
+              sheetMultiSign[p.id] = rv > 0 ? 1 : -1;
+              sheetPayerInputs[p.id] = rv !== 0 ? String(Math.abs(rv)) : '';
+            });
+          } else {
+            sheetMode = 'single';
+            sheetScorerId = positiveIds[0] || s.players[0].id;
+            s.players.forEach(p => {
+              if (p.id !== sheetScorerId) {
+                const rv = editRound.entries && editRound.entries[p.id] ? Number(editRound.entries[p.id].raw) : 0;
+                sheetPayerInputs[p.id] = rv < 0 ? String(Math.abs(rv)) : '';
+              }
+            });
+          }
         } else {
           editingRoundId = null;
+          sheetMode = 'single';
           if (!sheetScorerId || !s.players.some(p => p.id === sheetScorerId)) sheetScorerId = s.players[0].id;
           document.getElementById('roundSheetTitle').textContent = '整轮记分';
           document.getElementById('submitRoundSheetBtn').textContent = '确认记录本轮';
@@ -1847,33 +2173,76 @@
 
       function renderRoundSheetBody() {
         const s = state.currentSession;
-        document.getElementById('scorerPickerGrid').innerHTML = s.players.map(p => {
-          const act = p.id === sheetScorerId;
-          return `
-            <button type="button" data-pick-scorer="${p.id}" class="px-3.5 py-1.5 rounded-lg text-xs font-bold border ${act ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-200 text-slate-700'}">
-              ${escapeHtml(p.name)}
-            </button>
-          `;
-        }).join('');
+        const isSingle = sheetMode === 'single';
 
-        const others = s.players.filter(p => p.id !== sheetScorerId);
-        document.getElementById('payerInputsList').innerHTML = others.map(p => {
-          const val = sheetPayerInputs[p.id] || '';
-          return `
-            <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0" style="background:${p.color}">${escapeHtml(p.name.slice(0, 1))}</span>
-                <span class="text-xs font-bold text-slate-800 truncate">${escapeHtml(p.name)}</span>
+        document.querySelectorAll('.sheet-mode-btn').forEach(b => {
+          const act = b.dataset.sheetMode === sheetMode;
+          b.className = act
+            ? 'sheet-mode-btn px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+            : 'sheet-mode-btn px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400';
+        });
+
+        document.getElementById('scorerPickerWrap').classList.toggle('hidden', !isSingle);
+        document.getElementById('payerSectionLabel').textContent = isSingle ? '2. 各成员扣除分值' : '各成员本轮得/失分（需收支平衡）';
+
+        if (isSingle) {
+          document.getElementById('scorerPickerGrid').innerHTML = s.players.map(p => {
+            const act = p.id === sheetScorerId;
+            return `
+              <button type="button" data-pick-scorer="${p.id}" class="min-h-[36px] px-3.5 rounded-xl text-xs font-bold border transition-colors ${act ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">
+                ${escapeHtml(p.name)}
+              </button>
+            `;
+          }).join('');
+
+          const others = s.players.filter(p => p.id !== sheetScorerId);
+          document.getElementById('payerInputsList').innerHTML = others.map(p => {
+            const val = sheetPayerInputs[p.id] || '';
+            return `
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0" style="background:${p.color}">${escapeHtml(p.name.slice(0, 1))}</span>
+                    <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(p.name)}</span>
+                  </div>
+                  <input type="number" inputmode="decimal" min="0" max="999999" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
+                    class="w-24 px-2.5 py-1.5 text-right text-base font-extrabold text-rose-600 dark:text-rose-400 tabular-nums rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 focus:outline-none focus:border-indigo-500">
+                </div>
+                <div class="flex items-center justify-end gap-1.5">
+                  <button type="button" data-payer-add="${p.id}" data-amt="15" class="min-h-[34px] px-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">+15</button>
+                  <button type="button" data-payer-add="${p.id}" data-amt="30" class="min-h-[34px] px-3 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-bold tabular-nums">+30</button>
+                  <button type="button" data-payer-clear="${p.id}" class="min-h-[34px] px-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-rose-500">清零</button>
+                </div>
               </div>
-              <div class="flex items-center gap-1 shrink-0">
-                <input type="number" min="0" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
-                  class="w-16 px-2 py-1.5 text-right text-sm font-extrabold text-rose-600 tabular-nums rounded-lg border border-slate-200 bg-white focus:outline-none focus:border-slate-900">
-                <button type="button" data-payer-add="${p.id}" data-amt="15" class="min-h-[34px] px-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 tabular-nums">+15</button>
-                <button type="button" data-payer-add="${p.id}" data-amt="30" class="min-h-[34px] px-2 rounded-lg bg-slate-900 text-white text-xs font-bold tabular-nums">+30</button>
+            `;
+          }).join('');
+        } else {
+          document.getElementById('payerInputsList').innerHTML = s.players.map(p => {
+            const val = sheetPayerInputs[p.id] || '';
+            const sign = sheetMultiSign[p.id] || -1;
+            const isWin = sign > 0;
+            return `
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0" style="background:${p.color}">${escapeHtml(p.name.slice(0, 1))}</span>
+                    <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(p.name)}</span>
+                  </div>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" data-toggle-sign="${p.id}" class="min-h-[34px] px-2.5 rounded-lg text-xs font-bold transition-colors ${isWin ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">${isWin ? '赢 +' : '输 -'}</button>
+                    <input type="number" inputmode="decimal" min="0" max="999999" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
+                      class="w-24 px-2.5 py-1.5 text-right text-base font-extrabold tabular-nums rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 focus:outline-none focus:border-indigo-500 ${isWin ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
+                  </div>
+                </div>
+                <div class="flex items-center justify-end gap-1.5">
+                  <button type="button" data-payer-add="${p.id}" data-amt="15" class="min-h-[34px] px-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">+15</button>
+                  <button type="button" data-payer-add="${p.id}" data-amt="30" class="min-h-[34px] px-3 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-bold tabular-nums">+30</button>
+                  <button type="button" data-payer-clear="${p.id}" class="min-h-[34px] px-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-rose-500">清零</button>
+                </div>
               </div>
-            </div>
-          `;
-        }).join('');
+            `;
+          }).join('');
+        }
 
         updateRoundSheetSummary();
       }
@@ -1881,104 +2250,163 @@
       function getRoundSheetRawMap() {
         const s = state.currentSession;
         const raw = {};
-        let total = 0;
-        s.players.forEach(p => {
-          if (p.id !== sheetScorerId) {
-            const v = Math.max(0, cleanNum(parseFloat(sheetPayerInputs[p.id]) || 0));
-            raw[p.id] = v > 0 ? -v : 0;
-            total = cleanNum(total + v);
-          }
-        });
-        raw[sheetScorerId] = total;
-        return { raw, total };
+        if (sheetMode === 'single') {
+          let total = 0;
+          s.players.forEach(p => {
+            if (p.id !== sheetScorerId) {
+              const v = clampScore(parseFloat(sheetPayerInputs[p.id]) || 0);
+              raw[p.id] = v > 0 ? -v : 0;
+              total = cleanNum(total + v);
+            }
+          });
+          raw[sheetScorerId] = total;
+          return { raw, total, balanced: true, diff: 0 };
+        } else {
+          let posTotal = 0;
+          let negTotal = 0;
+          s.players.forEach(p => {
+            const v = clampScore(parseFloat(sheetPayerInputs[p.id]) || 0);
+            const sign = sheetMultiSign[p.id] || -1;
+            if (v > 0) {
+              raw[p.id] = sign > 0 ? v : -v;
+              if (sign > 0) posTotal = cleanNum(posTotal + v);
+              else negTotal = cleanNum(negTotal + v);
+            } else {
+              raw[p.id] = 0;
+            }
+          });
+          const diff = cleanNum(posTotal - negTotal);
+          return { raw, total: posTotal, negTotal, balanced: Math.abs(diff) < 1e-6 && posTotal > 0, diff };
+        }
       }
 
       function updateRoundSheetSummary() {
         const s = state.currentSession;
-        const scorer = s.players.find(p => p.id === sheetScorerId);
-        const { raw, total } = getRoundSheetRawMap();
+        const { raw, total, negTotal, balanced, diff } = getRoundSheetRawMap();
         const out = calculateRoundOutcome(s, raw, editingRoundId);
-        const entry = out.entries[sheetScorerId] || { raw: 0, fee: 0, net: 0 };
-        document.getElementById('autoScorerSummary').innerHTML = `
-          <div class="flex items-center justify-between text-xs">
-            <span class="font-bold text-slate-700">${escapeHtml(scorer ? scorer.name : '')} 自动净得</span>
-            <span class="text-xl font-extrabold text-emerald-600 tabular-nums">${fmtSigned(entry.net)}</span>
-          </div>
-          <div class="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
-            <span>总分 +${fmtNum(total)}</span>
-            <span>公费 ${fmtNum(out.totalFee)}${out.hitCap ? '（已封顶）' : ''}</span>
-          </div>
-        `;
+        const box = document.getElementById('autoScorerSummary');
+
+        if (sheetMode === 'single') {
+          const scorer = s.players.find(p => p.id === sheetScorerId);
+          const entry = out.entries[sheetScorerId] || { raw: 0, fee: 0, net: 0 };
+          box.innerHTML = `
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-slate-700 dark:text-slate-200">${escapeHtml(scorer ? scorer.name : '')} 自动净得</span>
+              <span class="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">${fmtSigned(entry.net)}</span>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              <span>总得分 +${fmtNum(total)}</span>
+              <span>公费 ${fmtNum(out.totalFee)}${out.hitCap ? '（已封顶）' : ''}</span>
+            </div>
+          `;
+        } else {
+          const statusHtml = total === 0 && negTotal === 0
+            ? '<span class="text-slate-400">请输入各成员赢/输分值</span>'
+            : balanced
+              ? '<span class="text-emerald-600 dark:text-emerald-400 font-bold">收支已平衡 ✓</span>'
+              : `<span class="text-rose-600 dark:text-rose-400 font-bold">差额 ${fmtSigned(diff)}（需赢输相等）</span>`;
+          box.innerHTML = `
+            <div class="flex items-center justify-between text-xs tabular-nums">
+              <span class="font-bold text-slate-700 dark:text-slate-200">赢 +${fmtNum(total)} / 输 -${fmtNum(negTotal)}</span>
+              ${statusHtml}
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+              <span>本轮预计公费</span>
+              <span class="text-amber-600 dark:text-amber-400 font-semibold">${fmtNum(out.totalFee)}${out.hitCap ? '（已封顶）' : ''}</span>
+            </div>
+          `;
+        }
       }
 
       function submitRoundSheet() {
+        if (isSubmittingScore) return;
         const s = state.currentSession;
-        const { raw, total } = getRoundSheetRawMap();
-        if (total <= 0) { showToast('请至少输入一位成员的分值', 'error'); return; }
-        const names = {};
-        s.players.forEach(p => { names[p.id] = p.name; });
-
-        if (editingRoundId) {
-          if (!isRoundEditable(editingRoundId)) {
-            closeModal('roundSheetModal');
-            showToast('已超过 30 秒锁定窗口', 'error');
-            renderAll();
-            return;
-          }
-          const idx = s.rounds.findIndex(r => r.id === editingRoundId);
-          if (idx !== -1) {
-            const out = calculateRoundOutcome(s, raw, editingRoundId);
-            const updatedRound = {
-              ...s.rounds[idx],
-              note: document.getElementById('roundSheetNote').value.trim(),
-              entries: out.entries,
-              playerNames: names,
-              totalFee: out.totalFee,
-              editedAt: Date.now()
-            };
-            s.rounds[idx] = updatedRound;
-            publishRoomEvent({ type: 'EDIT_ROUND', round: updatedRound, ts: Date.now() });
-            editingRoundId = null;
-            closeModal('roundSheetModal');
-            renderAll();
-            showToast('已保存修改', 'success');
-          }
+        const { raw, total, balanced } = getRoundSheetRawMap();
+        if (sheetMode === 'single') {
+          if (total <= 0) { showToast('请至少输入一位成员的分值', 'error'); return; }
+        } else {
+          if (total <= 0 || !balanced) { showToast('多人模式下赢分与输分总和需相等', 'error'); return; }
+        }
+        if (!validatePlayersExist(s, raw)) {
+          closeModal('roundSheetModal');
+          renderAll();
+          showToast('成员列表已变更，请重试', 'error');
           return;
         }
 
-        const out = calculateRoundOutcome(s, raw);
-        const roundObj = {
-          id: uid('rnd'),
-          timestamp: new Date().toISOString(),
-          note: document.getElementById('roundSheetNote').value.trim(),
-          entries: out.entries,
-          playerNames: names,
-          totalFee: out.totalFee
-        };
-        s.rounds.push(roundObj);
-        s.lastActivityAt = Date.now();
-        publishRoomEvent({ type: 'ADD_ROUND', round: roundObj, ts: Date.now() });
-        closeModal('roundSheetModal');
-        renderAll();
-        showToast(`已记录第 ${s.rounds.length} 轮（30秒内可改）`, 'success');
+        isSubmittingScore = true;
+        const btn = document.getElementById('submitRoundSheetBtn');
+        btn.disabled = true;
+
+        try {
+          const names = {};
+          s.players.forEach(p => { names[p.id] = p.name; });
+          const changedIds = Object.keys(raw).filter(pid => raw[pid] !== 0);
+
+          if (editingRoundId) {
+            if (!isRoundEditable(editingRoundId)) {
+              closeModal('roundSheetModal');
+              showToast('已超过 1 分钟锁定窗口', 'error');
+              renderAll();
+              return;
+            }
+            const idx = s.rounds.findIndex(r => r.id === editingRoundId);
+            if (idx !== -1) {
+              const out = calculateRoundOutcome(s, raw, editingRoundId);
+              const updatedRound = {
+                ...s.rounds[idx],
+                note: document.getElementById('roundSheetNote').value.trim(),
+                entries: out.entries,
+                playerNames: names,
+                totalFee: out.totalFee,
+                editedAt: Date.now()
+              };
+              s.rounds[idx] = updatedRound;
+              flashPlayers(changedIds);
+              publishRoomEvent({ type: 'EDIT_ROUND', round: updatedRound, ts: Date.now() });
+              editingRoundId = null;
+              closeModal('roundSheetModal');
+              renderAll();
+              showToast('已保存修改', 'success');
+            }
+            return;
+          }
+
+          const out = calculateRoundOutcome(s, raw);
+          const roundObj = {
+            id: uid('rnd'),
+            timestamp: new Date().toISOString(),
+            note: document.getElementById('roundSheetNote').value.trim(),
+            entries: out.entries,
+            playerNames: names,
+            totalFee: out.totalFee
+          };
+          s.rounds.push(roundObj);
+          s.lastActivityAt = Date.now();
+          flashPlayers(changedIds);
+          publishRoomEvent({ type: 'ADD_ROUND', round: roundObj, ts: Date.now() });
+          closeModal('roundSheetModal');
+          renderAll();
+        } finally {
+          setTimeout(() => { isSubmittingScore = false; btn.disabled = false; }, 280);
+        }
       }
 
       function openFeeModal() { renderFeeModalBody(); openModal('feeModal'); }
       function renderFeeModalBody() {
-        const s = state.currentSession;
-        const cfg = s.feeConfig;
+        const cfg = state.currentSession.feeConfig;
         document.getElementById('feeEnabledToggle').checked = !!cfg.enabled;
         document.getElementById('feeToggleText').textContent = cfg.enabled ? '已开启' : '已关闭';
         const body = document.getElementById('feeModalBody');
-        body.classList.toggle('opacity-45', !cfg.enabled);
+        body.classList.toggle('opacity-50', !cfg.enabled);
         body.classList.toggle('pointer-events-none', !cfg.enabled);
 
         document.getElementById('feeRateInput').value = cfg.rate;
         document.querySelectorAll('.quick-rate-btn').forEach(b => {
           const act = Number(b.dataset.rate) === Number(cfg.rate);
           b.className = act
-            ? 'quick-rate-btn h-9 flex-1 text-xs font-bold rounded-lg bg-slate-900 text-white'
-            : 'quick-rate-btn h-9 flex-1 text-xs font-bold rounded-lg bg-slate-100 text-slate-700';
+            ? 'quick-rate-btn h-10 flex-1 text-xs font-bold rounded-xl bg-indigo-600 text-white'
+            : 'quick-rate-btn h-10 flex-1 text-xs font-bold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200';
         });
         document.getElementById('sessionCapInput').value = cfg.sessionCap > 0 ? cfg.sessionCap : '';
         document.getElementById('roundCapInput').value = cfg.roundCap > 0 ? cfg.roundCap : '';
@@ -1991,24 +2419,24 @@
         const totalFee = getSessionTotalFee(s);
         document.getElementById('reportBody').innerHTML = `
           <div class="grid grid-cols-2 gap-2.5">
-            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-              <div class="text-[11px] font-semibold text-slate-500">已记轮次</div>
-              <div class="text-xl font-extrabold text-slate-900 tabular-nums mt-0.5">${s.rounds.length} 轮</div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
+              <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">已记轮次</div>
+              <div class="text-xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">${s.rounds.length} 轮</div>
             </div>
-            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-              <div class="text-[11px] font-semibold text-slate-500">累计公费</div>
-              <div class="text-xl font-extrabold text-amber-700 tabular-nums mt-0.5">${fmtNum(totalFee)}</div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
+              <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">累计公费</div>
+              <div class="text-xl font-extrabold text-amber-600 dark:text-amber-400 tabular-nums mt-0.5">${fmtNum(totalFee)}</div>
             </div>
           </div>
-          <div class="rounded-xl border border-slate-200 divide-y divide-slate-100">
+          <div class="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
             ${stats.length ? stats.map((st, i) => `
               <div class="px-3.5 py-2.5 flex items-center justify-between text-sm">
                 <div class="flex items-center gap-2 min-w-0">
-                  <span class="w-5 h-5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold flex items-center justify-center shrink-0">${i + 1}</span>
-                  <span class="font-bold text-slate-900 truncate">${escapeHtml(st.name)}</span>
-                  ${st.feeTotal > 0 ? `<span class="text-[11px] text-amber-700 shrink-0">(公费${fmtNum(st.feeTotal)})</span>` : ''}
+                  <span class="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-bold flex items-center justify-center shrink-0">${i + 1}</span>
+                  <span class="font-bold text-slate-900 dark:text-white truncate">${escapeHtml(st.name)}</span>
+                  ${st.feeTotal > 0 ? `<span class="text-[11px] text-amber-600 dark:text-amber-400 shrink-0">(公费${fmtNum(st.feeTotal)})</span>` : ''}
                 </div>
-                <span class="font-extrabold text-base tabular-nums ${st.netTotal > 0 ? 'text-emerald-600' : st.netTotal < 0 ? 'text-rose-600' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</span>
+                <span class="font-extrabold text-base tabular-nums ${st.netTotal > 0 ? 'text-emerald-600 dark:text-emerald-400' : st.netTotal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</span>
               </div>
             `).join('') : '<div class="py-6 text-center text-xs text-slate-400">暂无记录</div>'}
           </div>
@@ -2024,14 +2452,14 @@
         const stats = computeSessionStats(a).sort((x, y) => y.netTotal - x.netTotal);
         document.getElementById('archiveDetailBody').innerHTML = `
           <div class="flex flex-wrap gap-2 text-xs font-semibold">
-            <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">共 ${(a.rounds || []).length} 轮</span>
-            <span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800">公费 ${fmtNum(getSessionTotalFee(a))}</span>
+            <span class="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">共 ${(a.rounds || []).length} 轮</span>
+            <span class="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-400">公费 ${fmtNum(getSessionTotalFee(a))}</span>
           </div>
-          <div class="rounded-xl border border-slate-200 divide-y divide-slate-100">
+          <div class="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
             ${stats.map((st, i) => `
               <div class="px-3.5 py-2.5 flex items-center justify-between text-sm tabular-nums">
-                <span class="font-bold text-slate-900">${i + 1}. ${escapeHtml(st.name)}</span>
-                <span class="font-extrabold ${st.netTotal > 0 ? 'text-emerald-600' : st.netTotal < 0 ? 'text-rose-600' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</span>
+                <span class="font-bold text-slate-900 dark:text-white">${i + 1}. ${escapeHtml(st.name)}</span>
+                <span class="font-extrabold ${st.netTotal > 0 ? 'text-emerald-600 dark:text-emerald-400' : st.netTotal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</span>
               </div>
             `).join('')}
           </div>
@@ -2040,15 +2468,30 @@
       }
 
       function switchToRoom(code, pin) {
-        state.currentSession = loadRoomLocal(code, pin);
-        mySeatId = loadMySeatId(code, pin);
+        const cleanCode = sanitizeRoomCode(code);
+        state.currentSession = loadRoomLocal(cleanCode, pin);
+        mySeatId = loadMySeatId(cleanCode, pin);
         saveLocal();
-        connectRealtimeRoom(code, pin);
+        connectRealtimeRoom(cleanCode, pin);
         checkAutoArchive();
         renderAll();
       }
 
       // ================= EVENTS =================
+      // Block e/E/+/- keys on numeric score inputs
+      document.addEventListener('keydown', e => {
+        if (e.target && e.target.type === 'number' && ['e', 'E', '+', '-'].includes(e.key)) {
+          e.preventDefault();
+        }
+      });
+
+      // Theme toggle
+      document.getElementById('themeToggleBtn').addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        try { localStorage.setItem('jfx_theme', isDark ? 'dark' : 'light'); } catch (e) {}
+        if (activeTab === 'stats') renderStatsTab();
+      });
+
       function switchTab(tab) {
         activeTab = tab;
         document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
@@ -2056,15 +2499,20 @@
         document.querySelectorAll('.bottom-tab').forEach(b => {
           const act = b.dataset.tab === tab;
           b.className = act
-            ? 'bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-900 font-bold transition-colors'
-            : 'bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-400 hover:text-slate-700 font-medium transition-colors';
+            ? 'bottom-tab flex flex-col items-center justify-center gap-0.5 text-indigo-600 dark:text-indigo-400 font-bold transition-colors'
+            : 'bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 font-medium transition-colors';
         });
-        if (tab === 'stats') renderStatsTab();
-        if (window.lucide) lucide.createIcons();
+        if (tab === 'room') renderRoomView();
+        else if (tab === 'rounds') renderAllRounds();
+        else if (tab === 'stats') renderStatsTab();
       }
 
       document.querySelectorAll('.bottom-tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
       document.getElementById('viewAllRoundsLink').addEventListener('click', () => switchTab('rounds'));
+      document.getElementById('lastArchiveBannerBtn').addEventListener('click', (e) => {
+        const aid = e.currentTarget.dataset.archId;
+        if (aid) openArchiveDetail(aid, '上场战报');
+      });
       document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.closeModal)));
       ['seatModal', 'quickPayModal', 'roundSheetModal', 'feeModal', 'roomModal', 'reportModal', 'archiveDetailModal', 'confirmModal'].forEach(mid => {
         document.getElementById(mid).addEventListener('click', e => { if (e.target.id === mid) closeModal(mid); });
@@ -2077,34 +2525,51 @@
       // Seat actions
       document.getElementById('takeSeatBtn').addEventListener('click', openSeatModal);
       document.getElementById('confirmSeatBtn').addEventListener('click', confirmTakeSeat);
+      document.getElementById('leaveSeatBtn').addEventListener('click', () => {
+        const s = state.currentSession;
+        mySeatId = null;
+        saveMySeatId(s.roomCode, s.roomPin, null);
+        closeModal('seatModal');
+        renderAll();
+        showToast('已离座，转为围观模式');
+      });
+
+      // Inline double-click confirm for removing seat (eliminates modal-on-modal)
       document.getElementById('existingSeatsList').addEventListener('click', e => {
         const rm = e.target.closest('[data-remove-seat]');
-        if (rm) {
-          const pid = rm.dataset.removeSeat;
-          const s = state.currentSession;
-          const target = s.players.find(x => x.id === pid);
-          if (!target) return;
-          const hasRounds = (s.rounds || []).some(r => r.entries && r.entries[pid] && (r.entries[pid].raw !== 0 || r.entries[pid].fee !== 0));
-          const tip = hasRounds
-            ? `「${target.name}」在本场已有记分记录，移除后历史轮次仍保留其分数，但不再出现在当前座位列表中。`
-            : `将「${target.name}」从当前房间座位列表中移除，并同步给房间内所有设备。`;
-          askConfirm(`移除座位「${target.name}」？`, tip, () => {
-            if (!s.deletedPlayerIds) s.deletedPlayerIds = [];
-            if (!s.deletedPlayerIds.includes(pid)) s.deletedPlayerIds.push(pid);
-            s.players = s.players.filter(x => x.id !== pid);
-            if (mySeatId === pid) {
-              mySeatId = null;
-              saveMySeatId(s.roomCode, s.roomPin, null);
-            }
-            publishRoomEvent({ type: 'DELETE_PLAYER', playerId: pid, ts: Date.now() });
-            renderAll();
-            if (!document.getElementById('seatModal').classList.contains('hidden')) openSeatModal();
-            showToast(`已移除座位「${target.name}」`);
-          });
+        if (!rm) return;
+        const pid = rm.dataset.removeSeat;
+        const s = state.currentSession;
+        const target = s.players.find(x => x.id === pid);
+        if (!target) return;
+
+        if (pendingRemoveSeatId !== pid) {
+          pendingRemoveSeatId = pid;
+          if (pendingRemoveTimer) clearTimeout(pendingRemoveTimer);
+          pendingRemoveTimer = setTimeout(() => {
+            pendingRemoveSeatId = null;
+            renderExistingSeatsList();
+          }, 3000);
+          renderExistingSeatsList();
           return;
         }
 
+        // Confirmed on second tap
+        pendingRemoveSeatId = null;
+        if (pendingRemoveTimer) { clearTimeout(pendingRemoveTimer); pendingRemoveTimer = null; }
+        if (!s.deletedPlayerIds) s.deletedPlayerIds = [];
+        if (!s.deletedPlayerIds.includes(pid)) s.deletedPlayerIds.push(pid);
+        s.players = s.players.filter(x => x.id !== pid);
+        if (mySeatId === pid) {
+          mySeatId = null;
+          saveMySeatId(s.roomCode, s.roomPin, null);
+        }
+        publishRoomEvent({ type: 'DELETE_PLAYER', playerId: pid, ts: Date.now() });
+        renderAll();
+        openSeatModal();
+        showToast(`已移除座位「${target.name}」`);
       });
+
       document.getElementById('toggleSeatLockBtn').addEventListener('click', () => {
         state.currentSession.seatsLocked = !state.currentSession.seatsLocked;
         state.currentSession.updatedAt = Date.now();
@@ -2126,7 +2591,18 @@
         openQuickPay(pid);
       });
 
+      // Quick pay / receive events
+      document.querySelectorAll('.qp-dir-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          quickPayDir = b.dataset.qpDir;
+          updateQuickPayDirectionUI();
+        });
+      });
       document.getElementById('quickPayInput').addEventListener('input', updateQuickPayPreview);
+      document.getElementById('clearQuickPayBtn').addEventListener('click', () => {
+        document.getElementById('quickPayInput').value = '';
+        updateQuickPayPreview();
+      });
       document.querySelectorAll('.quick-set-btn').forEach(b => {
         b.addEventListener('click', () => {
           document.getElementById('quickPayInput').value = b.dataset.quickSet;
@@ -2136,13 +2612,27 @@
       document.querySelectorAll('.quick-add-btn').forEach(b => {
         b.addEventListener('click', () => {
           const inp = document.getElementById('quickPayInput');
-          inp.value = String(cleanNum((parseFloat(inp.value) || 0) + Number(b.dataset.quickAdd)));
+          inp.value = String(clampScore((parseFloat(inp.value) || 0) + Number(b.dataset.quickAdd)));
           updateQuickPayPreview();
         });
       });
       document.getElementById('confirmQuickPayBtn').addEventListener('click', submitQuickPay);
 
+      // Round sheet events (surgical DOM updates without rebuilding innerHTML)
       document.getElementById('openRoundSheetBtn').addEventListener('click', () => openRoundSheet(null));
+      document.querySelectorAll('.sheet-mode-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          if (sheetMode === b.dataset.sheetMode) return;
+          sheetMode = b.dataset.sheetMode;
+          sheetPayerInputs = {};
+          renderRoundSheetBody();
+        });
+      });
+      document.getElementById('clearAllSheetInputsBtn').addEventListener('click', () => {
+        sheetPayerInputs = {};
+        document.querySelectorAll('#payerInputsList [data-payer-input]').forEach(inp => { inp.value = ''; });
+        updateRoundSheetSummary();
+      });
       document.getElementById('scorerPickerGrid').addEventListener('click', e => {
         const b = e.target.closest('[data-pick-scorer]');
         if (!b) return;
@@ -2157,12 +2647,43 @@
         updateRoundSheetSummary();
       });
       document.getElementById('payerInputsList').addEventListener('click', e => {
-        const btn = e.target.closest('[data-payer-add]');
-        if (!btn) return;
-        const pid = btn.dataset.payerAdd;
-        const cur = parseFloat(sheetPayerInputs[pid]) || 0;
-        sheetPayerInputs[pid] = String(cleanNum(cur + Number(btn.dataset.amt)));
-        renderRoundSheetBody();
+        const toggleSign = e.target.closest('[data-toggle-sign]');
+        if (toggleSign) {
+          const pid = toggleSign.dataset.toggleSign;
+          sheetMultiSign[pid] = (sheetMultiSign[pid] || -1) * -1;
+          const isWin = sheetMultiSign[pid] > 0;
+          toggleSign.textContent = isWin ? '赢 +' : '输 -';
+          toggleSign.className = `min-h-[34px] px-2.5 rounded-lg text-xs font-bold transition-colors ${isWin ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}`;
+          const inp = document.querySelector(`#payerInputsList [data-payer-input="${pid}"]`);
+          if (inp) {
+            inp.classList.toggle('text-emerald-600', isWin);
+            inp.classList.toggle('dark:text-emerald-400', isWin);
+            inp.classList.toggle('text-rose-600', !isWin);
+            inp.classList.toggle('dark:text-rose-400', !isWin);
+          }
+          updateRoundSheetSummary();
+          return;
+        }
+        const clearBtn = e.target.closest('[data-payer-clear]');
+        if (clearBtn) {
+          const pid = clearBtn.dataset.payerClear;
+          sheetPayerInputs[pid] = '';
+          const inp = document.querySelector(`#payerInputsList [data-payer-input="${pid}"]`);
+          if (inp) inp.value = '';
+          updateRoundSheetSummary();
+          return;
+        }
+        const addBtn = e.target.closest('[data-payer-add]');
+        if (addBtn) {
+          const pid = addBtn.dataset.payerAdd;
+          const cur = parseFloat(sheetPayerInputs[pid]) || 0;
+          const next = String(clampScore(cur + Number(addBtn.dataset.amt)));
+          sheetPayerInputs[pid] = next;
+          // Update input value directly without rebuilding list DOM
+          const inp = document.querySelector(`#payerInputsList [data-payer-input="${pid}"]`);
+          if (inp) inp.value = next;
+          updateRoundSheetSummary();
+        }
       });
       document.getElementById('submitRoundSheetBtn').addEventListener('click', submitRoundSheet);
 
@@ -2171,16 +2692,16 @@
         if (editBtn) {
           const rid = editBtn.dataset.editRound;
           const r = state.currentSession.rounds.find(x => x.id === rid);
-          if (!r || !isRoundEditable(rid)) { showToast('超过 30 秒已锁定', 'error'); renderAll(); return; }
+          if (!r || !isRoundEditable(rid)) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
           openRoundSheet(r);
           return;
         }
         const undoBtn = e.target.closest('[data-undo-round]');
         if (undoBtn) {
           const rid = undoBtn.dataset.undoRound;
-          if (!isRoundEditable(rid)) { showToast('超过 30 秒已锁定', 'error'); renderAll(); return; }
-          askConfirm('撤销刚刚这轮？', '仅支持提交后 30 秒内撤销。', () => {
-            if (!isRoundEditable(rid)) { showToast('已超过 30 秒', 'error'); renderAll(); return; }
+          if (!isRoundEditable(rid)) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
+          askConfirm('撤销刚刚这轮？', '撤销后分数与公费将恢复至上一轮状态。', () => {
+            if (!isRoundEditable(rid)) { showToast('已超过 1 分钟锁定窗口', 'error'); renderAll(); return; }
             if (!state.currentSession.deletedRoundIds) state.currentSession.deletedRoundIds = [];
             state.currentSession.deletedRoundIds.push(rid);
             state.currentSession.rounds = state.currentSession.rounds.filter(r => r.id !== rid);
@@ -2188,15 +2709,16 @@
             state.currentSession.lastActivityAt = rds.length ? new Date(rds[rds.length - 1].timestamp).getTime() : null;
             publishRoomEvent({ type: 'DELETE_ROUND', roundId: rid, ts: Date.now() });
             renderAll();
-            showToast('已撤销本轮');
+            showToast('已撤销本轮', 'success');
           });
         }
       }
       document.getElementById('recentFeedList').addEventListener('click', handleRoundActionClick);
       document.getElementById('allRoundsList').addEventListener('click', handleRoundActionClick);
 
-      // Fee modal
-      document.getElementById('openFeeModalBtn').addEventListener('click', openFeeModal);
+      // Fee modal with debounced inputs to prevent MQTT broadcast storms
+      const debouncedPublishSnapshot = debounce(() => publishRoomSnapshot(), 400);
+
       document.getElementById('feeSummaryBarBtn').addEventListener('click', openFeeModal);
       document.getElementById('syncStatusActionBtn').addEventListener('click', () => forceSyncRoom(true));
       document.getElementById('feeEnabledToggle').addEventListener('change', e => {
@@ -2214,17 +2736,19 @@
       document.getElementById('feeRateInput').addEventListener('input', e => {
         state.currentSession.feeConfig.rate = Math.max(0, Math.min(100, parseFloat(e.target.value) || 0));
         state.currentSession.updatedAt = Date.now();
-        publishRoomSnapshot(); renderSummary();
+        renderSummary();
+        debouncedPublishSnapshot();
       });
       document.getElementById('sessionCapInput').addEventListener('input', e => {
-        state.currentSession.feeConfig.sessionCap = Math.max(0, parseFloat(e.target.value) || 0);
+        state.currentSession.feeConfig.sessionCap = clampScore(parseFloat(e.target.value) || 0);
         state.currentSession.updatedAt = Date.now();
-        publishRoomSnapshot(); renderSummary();
+        renderSummary();
+        debouncedPublishSnapshot();
       });
       document.getElementById('roundCapInput').addEventListener('input', e => {
-        state.currentSession.feeConfig.roundCap = Math.max(0, parseFloat(e.target.value) || 0);
+        state.currentSession.feeConfig.roundCap = clampScore(parseFloat(e.target.value) || 0);
         state.currentSession.updatedAt = Date.now();
-        publishRoomSnapshot();
+        debouncedPublishSnapshot();
       });
       document.getElementById('feeRoundingSelect').addEventListener('change', e => {
         state.currentSession.feeConfig.rounding = e.target.value;
@@ -2232,6 +2756,14 @@
         publishRoomSnapshot();
       });
 
+      // Editable session title
+      const debouncedTitleSync = debounce(() => publishRoomSnapshot(), 500);
+      document.getElementById('sessionTitleInput').addEventListener('input', e => {
+        const val = e.target.value.trim();
+        state.currentSession.title = val || todayTitle();
+        state.currentSession.updatedAt = Date.now();
+        debouncedTitleSync();
+      });
 
       // Share & Room
       function copyRoomInvite() {
@@ -2265,17 +2797,30 @@
       });
 
       document.getElementById('saveRoomPinBtn').addEventListener('click', () => {
+        const s = state.currentSession;
+        const oldPin = s.roomPin || '';
         const newPin = document.getElementById('roomPinEditInput').value.trim();
-        state.currentSession.roomPin = newPin;
-        state.currentSession.updatedAt = Date.now();
+        if (oldPin === newPin) {
+          document.getElementById('inlinePinEditRow').classList.add('hidden');
+          return;
+        }
+        const oldTopicKey = roomTopicKey(s.roomCode, oldPin);
+        // Notify online peers on OLD topic so they follow seamlessly
+        publishRoomEvent({ type: 'PIN_CHANGED', roomCode: s.roomCode, newPin, ts: Date.now() }, oldTopicKey);
+
+        s.roomPin = newPin;
+        s.updatedAt = Date.now();
         saveLocal();
-        saveMySeatId(state.currentSession.roomCode, newPin, mySeatId);
-        connectRealtimeRoom(state.currentSession.roomCode, newPin);
-        setTimeout(() => publishRoomSnapshot(), 600);
+        saveMySeatId(s.roomCode, newPin, mySeatId);
         document.getElementById('roomModalPinText').textContent = newPin ? `密码 ${newPin}` : '无密码';
         document.getElementById('inlinePinEditRow').classList.add('hidden');
         renderSummary();
         showToast(newPin ? `密码已更新为 ${newPin}` : '已取消密码', 'success');
+
+        setTimeout(() => {
+          connectRealtimeRoom(s.roomCode, newPin);
+          setTimeout(() => publishRoomSnapshot(true), 600);
+        }, 220);
       });
 
       document.getElementById('createNewRoomBtn').addEventListener('click', () => {
@@ -2287,11 +2832,11 @@
         connectRealtimeRoom(newCode, newPin);
         renderAll();
         closeModal('roomModal');
-        showToast(`已创建空房间 #${newCode}（密码 ${newPin}）`, 'success');
+        showToast(`已创建空房 #${newCode}（密码 ${newPin}）`, 'success');
       });
 
       document.getElementById('confirmJoinRoomBtn').addEventListener('click', () => {
-        const code = document.getElementById('joinRoomCodeInput').value.trim();
+        const code = sanitizeRoomCode(document.getElementById('joinRoomCodeInput').value);
         const pin = document.getElementById('joinRoomPinInput').value.trim();
         if (!code) { showToast('请输入房间号', 'error'); return; }
         switchToRoom(code, pin);
@@ -2311,32 +2856,13 @@
         const s = state.currentSession;
         if (!s.rounds.length) { showToast('当前还没有记录', 'error'); return; }
         askConfirm('存档并开启新场？', `保存「${s.title}」并保留当前座位信息开启新一轮。`, () => {
-          const snap = JSON.parse(JSON.stringify(s));
-          snap.id = uid('arch');
-          snap.archivedAt = new Date().toISOString();
-          snap.autoArchived = false;
-          state.archives.unshift(snap);
-
-          const nextSess = {
-            id: uid('sess'),
-            sessionEpoch: (Number(s.sessionEpoch) || 0) + 1,
-            roomCode: s.roomCode,
-            roomPin: s.roomPin,
-            seatsLocked: s.seatsLocked,
-            title: todayTitle(),
-            createdAt: new Date().toISOString(),
-            updatedAt: Date.now(),
-            lastActivityAt: null,
-            players: s.players.map(p => ({ ...p })),
-            deletedPlayerIds: s.deletedPlayerIds || [],
-            feeConfig: { ...s.feeConfig },
-            rounds: [],
-            deletedRoundIds: []
-          };
+          const snap = createArchiveSnapshot(s, false);
+          addArchiveDedup(snap);
+          const nextSess = createNextSession(s);
           state.currentSession = nextSess;
           publishRoomEvent({ type: 'ARCHIVE', archive: snap, nextSession: nextSess, ts: Date.now() });
           renderAll();
-          showToast('已存档，座位信息已保留', 'success');
+          showToast('已存档并开启新场', 'success');
         });
       });
 
@@ -2349,34 +2875,49 @@
         if (v) openArchiveDetail(v.dataset.viewArchive);
       });
 
-      // Exports
+      // Exports (with full participant columns, proper CSV escaping, and WeChat/iOS copy fallback)
+      function downloadOrCopy(content, filename, mime, copyOkMsg) {
+        if (isWeChatOrIOS()) {
+          copyText(content, copyOkMsg);
+          return;
+        }
+        try {
+          const blob = new Blob([content], { type: mime });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          showToast('导出成功', 'success');
+        } catch (e) {
+          copyText(content, copyOkMsg);
+        }
+      }
+
       document.getElementById('exportCsvBtn').addEventListener('click', () => {
         const s = state.currentSession;
         if (!s.rounds.length) { showToast('暂无记录可导出', 'error'); return; }
-        const cols = ['轮次', '时间', '备注', '公费', ...s.players.map(p => p.name)];
+        const allParticipants = computeSessionStats(s);
+        const cols = ['轮次', '时间', '备注', '公费', ...allParticipants.map(p => p.name)].map(csvCell);
         const lines = [cols.join(',')];
         s.rounds.forEach((r, i) => {
           lines.push([
-            `第${i + 1}轮`,
-            `"${new Date(r.timestamp).toLocaleString('zh-CN')}"`,
-            `"${(r.note || '').replace(/"/g, '""')}"`,
+            csvCell(`第${i + 1}轮`),
+            csvCell(new Date(r.timestamp).toLocaleString('zh-CN')),
+            csvCell(r.note || ''),
             fmtNum(r.totalFee),
-            ...s.players.map(p => fmtNum(r.entries && r.entries[p.id] ? r.entries[p.id].net : 0))
+            ...allParticipants.map(p => fmtNum(r.entries && r.entries[p.id] ? r.entries[p.id].net : 0))
           ].join(','));
         });
-        const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a'); a.href = url; a.download = `计分侠_${s.title}.csv`; a.click();
-        URL.revokeObjectURL(url);
-        showToast('已导出 CSV', 'success');
+        downloadOrCopy('\uFEFF' + lines.join('\n'), `计分侠_${s.title}.csv`, 'text/csv;charset=utf-8;', '已复制 CSV 文本到剪贴板');
       });
 
       document.getElementById('exportJsonBtn').addEventListener('click', () => {
-        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a'); a.href = url; a.download = `计分侠备份_${new Date().toISOString().slice(0, 10)}.json`; a.click();
-        URL.revokeObjectURL(url);
-        showToast('已导出备份', 'success');
+        const payload = JSON.stringify(state, null, 2);
+        downloadOrCopy(payload, `计分侠备份_${new Date().toISOString().slice(0, 10)}.json`, 'application/json', '已复制备份 JSON 到剪贴板');
       });
 
       document.getElementById('importJsonInput').addEventListener('change', e => {
@@ -2386,27 +2927,39 @@
         rd.onload = ev => {
           try {
             const p = JSON.parse(ev.target.result);
-            if (!p || !p.currentSession || !Array.isArray(p.archives)) throw new Error();
-            askConfirm('确认导入备份？', '将覆盖当前所有数据。', () => {
+            if (!p || !p.currentSession || !p.currentSession.roomCode || !Array.isArray(p.currentSession.players) || !Array.isArray(p.currentSession.rounds) || !Array.isArray(p.archives)) {
+              throw new Error('invalid');
+            }
+            askConfirm('确认导入备份？', '将覆盖当前房间与存档数据并同步给房内成员。', () => {
               state = p;
+              // Re-validate mySeatId against imported players
+              const hasSeat = state.currentSession.players.some(pl => pl.id === mySeatId);
+              if (!hasSeat) {
+                mySeatId = loadMySeatId(state.currentSession.roomCode, state.currentSession.roomPin);
+                if (!state.currentSession.players.some(pl => pl.id === mySeatId)) mySeatId = null;
+              }
+              saveMySeatId(state.currentSession.roomCode, state.currentSession.roomPin, mySeatId);
+              state.currentSession.updatedAt = Date.now();
               saveLocal();
               connectRealtimeRoom(state.currentSession.roomCode, state.currentSession.roomPin);
+              setTimeout(() => publishRoomSnapshot(true), 600);
               renderAll();
               showToast('导入成功', 'success');
             });
-          } catch (err) { showToast('备份文件无效', 'error'); }
+          } catch (err) { showToast('备份文件格式无效', 'error'); }
           e.target.value = '';
         };
         rd.readAsText(f);
       });
 
-      // 防止移动端双击/双指缩放
+      // Prevent mobile double-tap & pinch zoom
       document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
       document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 
-      // Startup
+      // Startup: paint UI first, then load MQTT asynchronously
       checkAutoArchive();
       renderAll();
+      startAutoArchiveTimer();
       connectRealtimeRoom(state.currentSession.roomCode, state.currentSession.roomPin);
     })();
   </script>
