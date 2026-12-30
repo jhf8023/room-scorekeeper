@@ -645,7 +645,7 @@
       <div class="p-4 overflow-y-auto space-y-3">
         <div id="cardVerifyDesc" class="rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 leading-relaxed"></div>
         <div id="cardVerifyGrid" class="grid grid-cols-5 gap-2"></div>
-        <div class="text-[11px] text-slate-400 dark:text-slate-500 text-center">点击牌可切换亮/未亮；同号锁定牌不可切换</div>
+        <div class="text-[11px] text-slate-400 dark:text-slate-500 text-center">点击牌可切换亮/未亮；撞牌不可切换</div>
       </div>
       <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 shrink-0">
         <button id="confirmCardVerifyBtn" class="w-full min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-colors">确认无误</button>
@@ -2058,17 +2058,25 @@
           if (!allCards.length) return;
           const p = s.players.find(x => x.id === pid);
           const othersRanks = getOthersRevealedRanks(cg, pid);
-          const revealed = allCards.filter(c => c.revealed).map(c => ({ suit: c.suit, rank: c.rank, color: c.color, penalty: !!c.penalty }));
-          const unrevealed = allCards.filter(c => !c.revealed).map(c => ({
-            suit: c.suit, rank: c.rank, color: c.color, penalty: !!c.penalty,
-            otherMatched: othersRanks.has(c.rank)
-          }));
-          snap.push({ pid, name: p ? p.name : '成员', revealed, unrevealed });
+          const revealed = [];
+          const unrevealed = [];
+          const collided = [];
+          allCards.forEach(c => {
+            const item = { suit: c.suit, rank: c.rank, color: c.color, penalty: !!c.penalty };
+            if (c.lockedByFullReveal || (!c.revealed && othersRanks.has(c.rank))) {
+              collided.push(item);
+            } else if (c.revealed) {
+              revealed.push(item);
+            } else {
+              unrevealed.push(item);
+            }
+          });
+          snap.push({ pid, name: p ? p.name : '成员', revealed, unrevealed, collided });
         });
         if (!snap.length) return null;
         if (!Array.isArray(cg.history)) cg.history = [];
         const summary = {};
-        snap.forEach(item => { summary[item.pid] = { name: item.name, revealed: item.revealed, unrevealed: item.unrevealed }; });
+        snap.forEach(item => { summary[item.pid] = { name: item.name, revealed: item.revealed, unrevealed: item.unrevealed, collided: item.collided }; });
         const histEntry = { id: cg.id, roundNo: cg.roundNo || 1, finishedAt: Date.now(), summary };
         const hIdx = cg.history.findIndex(h => h && (h.id === cg.id || h.roundNo === histEntry.roundNo));
         if (hIdx !== -1) cg.history[hIdx] = histEntry;
@@ -2084,9 +2092,8 @@
         const penaltyBadge = card.penalty
           ? '<span class="absolute -top-1 -right-1 px-1 rounded bg-orange-500 text-white text-[8px] leading-tight font-extrabold shadow-sm">罚</span>'
           : '';
-        const matchedBadge = (isMine && !card.revealed && otherMatchedRank)
-          ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-violet-600 text-white text-[8px] leading-tight font-bold whitespace-nowrap shadow-sm">他已亮</span>'
-          : '';
+        // Collided card: someone else already revealed the same rank (or locked by full-reveal)
+        const isCollided = isMine && (!!card.lockedByFullReveal || (!card.revealed && otherMatchedRank));
 
         // Unrevealed card of OTHER players: indigo/violet card back
         if (!showFace) {
@@ -2098,28 +2105,27 @@
           `;
         }
 
-        const lockedByFull = !!card.lockedByFullReveal;
         const elapsedSinceReveal = card.revealed && card.revealedAt ? (Date.now() - card.revealedAt) : Infinity;
-        const canToggle = isMine && !lockedByFull && (inVerifyModal || !card.revealed || elapsedSinceReveal <= REVEAL_TOGGLE_LOCK_MS);
+        // Collided cards CANNOT be toggled; own cards can be toggled within 15s (or in verify modal)
+        const canToggle = isMine && !isCollided && (inVerifyModal || !card.revealed || elapsedSinceReveal <= REVEAL_TOGGLE_LOCK_MS);
         const tag = canToggle ? `button type="button" data-toggle-card="${card.id}"` : 'div';
         const closeTag = canToggle ? 'button' : 'div';
 
-        // Visual design:
-        // - Unrevealed (mine): crisp WHITE card (easy to read remaining balls)
-        // - Revealed (mine): flips to CARD-BACK color (indigo->violet gradient) with white/light text so clearly distinguished!
-        // - Revealed (others): crisp white card with emerald check
         let cardStyle = '';
         let rankCls = '';
         let suitCls = '';
         if (isMine) {
-          if (card.revealed) {
+          if (isCollided) {
+            // Light muted background for collided card, non-clickable
+            cardStyle = 'bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/70 opacity-90';
+            rankCls = isRed ? 'text-rose-500 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300';
+            suitCls = rankCls;
+          } else if (card.revealed) {
             cardStyle = 'bg-gradient-to-br from-indigo-600 to-violet-700 border-2 border-indigo-400 shadow-sm' + (canToggle ? ' active:scale-95' : '');
             rankCls = isRed ? 'text-rose-200' : 'text-white';
             suitCls = isRed ? 'text-rose-200' : 'text-indigo-100';
           } else {
-            cardStyle = otherMatchedRank
-              ? 'bg-white dark:bg-slate-800 border-2 border-violet-400 dark:border-violet-500 shadow-sm active:scale-95'
-              : 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 shadow-sm hover:border-indigo-500 active:scale-95';
+            cardStyle = 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 shadow-sm hover:border-indigo-500 active:scale-95';
             rankCls = isRed ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white';
             suitCls = rankCls;
           }
@@ -2133,17 +2139,17 @@
         const isJoker = !!card.isJoker || card.rank === '大王' || card.rank === '小王';
         const rankSize = isJoker ? 'text-xs' : (card.rank === '10' ? 'text-sm' : 'text-base');
         const suitSize = isJoker ? 'text-base' : 'text-lg';
-        const lockTag = (isMine && lockedByFull)
-          ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-slate-900/85 text-white text-[8px] leading-tight font-bold whitespace-nowrap">同号锁</span>'
+        const collidedTag = isCollided
+          ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-amber-500 text-white text-[8px] leading-tight font-bold whitespace-nowrap shadow-sm">撞牌</span>'
           : '';
 
         return `
           <${tag} class="relative h-16 rounded-lg ${cardStyle} flex flex-col items-center justify-center gap-0.5 transition-all select-none">
             ${penaltyBadge}
-            ${card.revealed && isMine ? '<span class="absolute -top-1 -left-1 w-3.5 h-3.5 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-extrabold flex items-center justify-center shadow-sm">✓</span>' : ''}
+            ${card.revealed && isMine && !isCollided ? '<span class="absolute -top-1 -left-1 w-3.5 h-3.5 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-extrabold flex items-center justify-center shadow-sm">✓</span>' : ''}
             <span class="${rankSize} font-extrabold leading-none ${rankCls}">${escapeHtml(card.rank)}</span>
             <span class="${suitSize} leading-none ${suitCls}">${card.suit}</span>
-            ${lockTag || matchedBadge}
+            ${collidedTag}
           </${closeTag}>
         `;
       }
@@ -2155,7 +2161,7 @@
         const myCards = (cg.hands && cg.hands[mySeatId]) ? cg.hands[mySeatId] : [];
         if (!myCards.length) return;
         const fuller = s.players.find(p => p.id === cg.fullRevealBy);
-        document.getElementById('cardVerifyDesc').textContent = `「${fuller ? fuller.name : '成员'}」已确认全亮！请核对你的牌：该亮的请点亮（与全亮者同数字的牌已默认点亮锁定）。`;
+        document.getElementById('cardVerifyDesc').textContent = `「${fuller ? fuller.name : '成员'}」已确认全亮！请核对你的牌：该亮的请点亮（与别人同号的撞牌已锁定不可切换）。`;
         const othersRanks = getOthersRevealedRanks(cg, mySeatId);
         document.getElementById('cardVerifyGrid').innerHTML = myCards.map(c => renderMiniCardHtml(c, true, othersRanks.has(c.rank), true)).join('');
         openModal('cardVerifyModal');
@@ -2476,14 +2482,14 @@
           ? `<div class="pt-1.5 border-t border-slate-100 dark:border-slate-800 space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
               ${r.cardSnapshot.list.map(item => {
                 const rev = Array.isArray(item.revealed) ? item.revealed : (Array.isArray(item.cards) ? item.cards : []);
-                const unrev = Array.isArray(item.unrevealed) ? item.unrevealed : [];
-                const otherMatched = unrev.filter(c => c.otherMatched);
-                const pureUnrev = unrev.filter(c => !c.otherMatched);
+                const unrevRaw = Array.isArray(item.unrevealed) ? item.unrevealed : [];
+                const col = Array.isArray(item.collided) ? item.collided : unrevRaw.filter(c => c.otherMatched);
+                const unrev = Array.isArray(item.collided) ? unrevRaw : unrevRaw.filter(c => !c.otherMatched);
                 return `<div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
                   <span class="font-bold text-slate-700 dark:text-slate-200 shrink-0">${escapeHtml(item.name)}</span>
                   ${rev.length ? `<span>亮: ${rev.map(fmtCardTag).join(' ')}</span>` : ''}
-                  ${pureUnrev.length ? `<span class="text-slate-400">未亮: ${pureUnrev.map(fmtCardTag).join(' ')}</span>` : ''}
-                  ${otherMatched.length ? `<span class="text-violet-600 dark:text-violet-400">他亮同号: ${otherMatched.map(fmtCardTag).join(' ')}</span>` : ''}
+                  ${unrev.length ? `<span class="text-slate-400">未亮: ${unrev.map(fmtCardTag).join(' ')}</span>` : ''}
+                  ${col.length ? `<span class="text-amber-600 dark:text-amber-400">撞牌: ${col.map(fmtCardTag).join(' ')}</span>` : ''}
                 </div>`;
               }).join('')}
             </div>`
@@ -3625,7 +3631,10 @@
         if (!cg || !mySeatId || !cg.hands || !cg.hands[mySeatId]) return;
         const card = cg.hands[mySeatId].find(c => c.id === cid);
         if (!card) return;
-        if (card.lockedByFullReveal) { showToast('与全亮者同号，不可切换'); return; }
+        const othersRanks = getOthersRevealedRanks(cg, mySeatId);
+        if (card.lockedByFullReveal || (!card.revealed && othersRanks.has(card.rank))) {
+          return; // Collided card cannot be toggled
+        }
         if (!card.revealed) {
           card.revealed = true;
           card.revealedAt = Date.now();
