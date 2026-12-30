@@ -347,6 +347,10 @@
         </button>
       </div>
       <div class="p-4 modal-safe-footer space-y-3.5">
+        <div id="quickPayMismatchHint" class="hidden rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 px-3 py-2 flex items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-300">
+          <span id="quickPayMismatchText" class="leading-snug min-w-0"></span>
+          <button type="button" id="quickPaySwitchTargetBtn" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shrink-0 whitespace-nowrap"></button>
+        </div>
         <div id="quickPayTargetPickerWrap" class="hidden space-y-1.5">
           <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">付给谁</div>
           <div id="quickPayTargetPicker" class="flex flex-wrap gap-1.5"></div>
@@ -389,21 +393,23 @@
           </button>
         </div>
       </div>
-      <div class="p-4 overflow-y-auto space-y-3.5">
-        <div id="scorerPickerWrap">
-          <div class="text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">1. 本轮得分方</div>
+      <div class="p-4 overflow-y-auto space-y-3">
+        <div id="scorerPickerWrap" class="space-y-1.5">
+          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">本轮赢家</div>
           <div id="scorerPickerGrid" class="flex flex-wrap gap-1.5"></div>
         </div>
-        <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <div id="payerSectionLabel" class="text-xs font-bold text-slate-700 dark:text-slate-300">2. 各成员扣除分值</div>
-            <button type="button" id="clearAllSheetInputsBtn" class="min-h-[32px] px-2 text-xs font-semibold text-slate-400 hover:text-rose-600 dark:hover:text-rose-400">全部清零</button>
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <div id="payerSectionLabel" class="text-xs font-semibold text-slate-500 dark:text-slate-400">各成员扣分</div>
+            <button type="button" id="clearAllSheetInputsBtn" class="min-h-[28px] px-2 text-xs font-semibold text-slate-400 hover:text-rose-600 dark:hover:text-rose-400">全部清零</button>
           </div>
-          <div id="payerInputsList" class="space-y-2"></div>
+          <div id="payerInputsList" class="rounded-xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800/60 divide-y divide-slate-100 dark:divide-slate-700/70 overflow-hidden"></div>
         </div>
-        <div id="autoScorerSummary" class="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 p-3 space-y-1"></div>
-        <input id="roundSheetNote" type="text" maxlength="30" placeholder="备注（选填，如：自摸、炸弹）"
-          class="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
+        <div class="flex items-center gap-2">
+          <input id="roundSheetNote" type="text" maxlength="30" placeholder="备注（选填）"
+            class="flex-1 min-w-0 h-10 px-3 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
+        </div>
+        <div id="autoScorerSummary" class="rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700 px-3.5 py-2.5 space-y-0.5"></div>
       </div>
       <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 shrink-0">
         <button id="submitRoundSheetBtn" class="w-full min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-sm transition-colors">
@@ -1812,6 +1818,28 @@
         }
       }
 
+      function getRecentMismatchRoundIds() {
+        const s = state.currentSession;
+        const rds = s.rounds || [];
+        const mismatched = new Set();
+        if (rds.length < 2) return mismatched;
+        const now = Date.now();
+        // Check last two rounds: if both happened within 90s of each other & recent, and have different single winners
+        const r1 = rds[rds.length - 1];
+        const r0 = rds[rds.length - 2];
+        const t1 = new Date(r1.timestamp).getTime();
+        const t0 = new Date(r0.timestamp).getTime();
+        if (now - t1 <= 90 * 1000 && t1 - t0 <= 90 * 1000) {
+          const w1 = Object.keys(r1.entries || {}).filter(pid => (Number(r1.entries[pid].raw) || 0) > 0);
+          const w0 = Object.keys(r0.entries || {}).filter(pid => (Number(r0.entries[pid].raw) || 0) > 0);
+          if (w1.length === 1 && w0.length === 1 && w1[0] !== w0[0]) {
+            mismatched.add(r1.id);
+            mismatched.add(r0.id);
+          }
+        }
+        return mismatched;
+      }
+
       function renderRoundRowHtml(r, num) {
         const scorers = [], payers = [];
         Object.keys(r.entries || {}).forEach(pid => {
@@ -1824,9 +1852,14 @@
         const scorerText = scorers.map(w => `${escapeHtml(w.name)} <strong class="text-emerald-600 dark:text-emerald-400">${fmtSigned(w.net)}</strong>`).join('、');
         const timeStr = new Date(r.timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 
-        const remMs = getRoundRemainingMs(r);
+        // Allow editing own payment within 1m even if another mismatched round was created right after
+        const ts = new Date(r.timestamp).getTime();
+        const withinWindowMs = Number.isFinite(ts) ? Math.max(0, EDIT_WINDOW_MS - (Date.now() - ts)) : 0;
+        const mismatchedIds = getRecentMismatchRoundIds();
+        const isMismatchRow = mismatchedIds.has(r.id);
+        const remMs = isMismatchRow ? withinWindowMs : getRoundRemainingMs(r);
+
         const myPlayer = state.currentSession.players.some(p => p.id === mySeatId);
-        // Only show edit/undo to the user who actually paid/created; show NOTHING on other people's screens
         const owners = Array.isArray(r.owners) ? r.owners : (r.createdBy ? [r.createdBy] : []);
         const myEntry = mySeatId && r.entries ? r.entries[mySeatId] : null;
         const myPaidAmt = myEntry && (Number(myEntry.raw) || 0) < 0 ? Math.abs(Number(myEntry.raw)) : 0;
@@ -1855,12 +1888,13 @@
             : '';
 
         return `
-          <div class="card rounded-2xl px-3.5 py-2.5 space-y-1.5">
+          <div class="card rounded-2xl px-3.5 py-2.5 space-y-1.5 ${isMismatchRow ? 'border-amber-300 dark:border-amber-700' : ''}">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500 tabular-nums min-w-0">
                 <span class="text-slate-700 dark:text-slate-200 font-bold shrink-0">第${num}轮</span>
                 <span class="shrink-0">${timeStr}</span>
                 ${r.totalFee > 0 ? `<span class="text-amber-600 dark:text-amber-400 shrink-0">公费 ${fmtNum(r.totalFee)}</span>` : ''}
+                ${isMismatchRow ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 text-[10px] font-bold shrink-0">收款人不同</span>` : ''}
                 ${r.note ? `<span class="text-slate-500 dark:text-slate-400 truncate">· ${escapeHtml(r.note)}</span>` : ''}
               </div>
               ${rightActions}
@@ -2152,6 +2186,40 @@
         }).join('');
       }
 
+      function updateQuickPayMismatchHint() {
+        const box = document.getElementById('quickPayMismatchHint');
+        const txt = document.getElementById('quickPayMismatchText');
+        const swBtn = document.getElementById('quickPaySwitchTargetBtn');
+        if (!box) return;
+        const s = state.currentSession;
+        const now = Date.now();
+        // Find a recent round (within 90s) where someone else already paid a single winner who is NOT my current target and NOT myself
+        const recentOther = [...(s.rounds || [])].reverse().find(r => {
+          if (r.id === editingMyPayRoundId) return false;
+          if (now - new Date(r.timestamp).getTime() > 90 * 1000) return false;
+          const posIds = Object.keys(r.entries || {}).filter(pid => (Number(r.entries[pid].raw) || 0) > 0);
+          const otherPayers = Object.keys(r.entries || {}).filter(pid => pid !== mySeatId && (Number(r.entries[pid].raw) || 0) < 0);
+          return posIds.length === 1 && otherPayers.length > 0 && posIds[0] !== quickPayTargetId && posIds[0] !== mySeatId;
+        });
+
+        if (!recentOther) {
+          box.classList.add('hidden');
+          return;
+        }
+        const winnerId = Object.keys(recentOther.entries || {}).find(pid => (Number(recentOther.entries[pid].raw) || 0) > 0);
+        const winner = s.players.find(p => p.id === winnerId);
+        const curTarget = s.players.find(p => p.id === quickPayTargetId);
+        const payerNames = Object.keys(recentOther.entries || {})
+          .filter(pid => pid !== mySeatId && (Number(recentOther.entries[pid].raw) || 0) < 0)
+          .map(pid => (recentOther.playerNames && recentOther.playerNames[pid]) || '成员');
+        if (!winner || !curTarget) { box.classList.add('hidden'); return; }
+
+        txt.textContent = `刚刚 ${payerNames.slice(0, 2).join('、')} 已付给「${winner.name}」，确认付给「${curTarget.name}」吗？`;
+        swBtn.textContent = `改付${winner.name}`;
+        swBtn.dataset.switchTo = winner.id;
+        box.classList.remove('hidden');
+      }
+
       function openQuickPay(targetId, editRound = null) {
         if (!mySeatId || !state.currentSession.players.some(p => p.id === mySeatId)) {
           showToast('当前为围观状态，请先入座再快捷记分');
@@ -2180,6 +2248,7 @@
           document.getElementById('quickPayInput').value = '';
         }
         document.getElementById('quickPayInputLabel').textContent = `付给 ${target.name} 的积分`;
+        updateQuickPayMismatchHint();
         updateQuickPayPreview();
         openModal('quickPayModal');
         setTimeout(() => document.getElementById('quickPayInput').focus(), 60);
@@ -2230,40 +2299,40 @@
         const btn = document.getElementById('confirmQuickPayBtn');
         btn.disabled = true;
         try {
-          // Editing my own payment inside an existing round (only updates my target & amount, never touches others)
+          // Editing my own payment: if target changed to match another recent round's winner (within 90s), merge cleanly into ONE round!
           if (editingMyPayRoundId) {
-            if (!isRoundEditable(editingMyPayRoundId)) {
+            const idx = s.rounds.findIndex(r => r.id === editingMyPayRoundId);
+            const r = idx !== -1 ? s.rounds[idx] : null;
+            const rTs = r ? new Date(r.timestamp).getTime() : 0;
+            const withinEdit = r && (Date.now() - rTs <= EDIT_WINDOW_MS);
+            if (!r || !withinEdit) {
               editingMyPayRoundId = null;
               closeModal('quickPayModal');
               showToast('已超过 1 分钟锁定窗口', 'error');
               renderAll();
               return;
             }
-            const idx = s.rounds.findIndex(r => r.id === editingMyPayRoundId);
-            const r = idx !== -1 ? s.rounds[idx] : null;
-            if (r) {
-              const oldMyPaid = r.entries && r.entries[mySeatId] ? Math.abs(Number(r.entries[mySeatId].raw) || 0) : 0;
-              const oldReceiverId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0);
-              const othersExistInRound = Object.keys(r.entries || {}).some(pid => pid !== mySeatId && (Number(r.entries[pid].raw) || 0) < 0);
+            const oldMyPaid = r.entries && r.entries[mySeatId] ? Math.abs(Number(r.entries[mySeatId].raw) || 0) : 0;
+            const oldReceiverId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0);
+            const othersExistInRound = Object.keys(r.entries || {}).some(pid => pid !== mySeatId && (Number(r.entries[pid].raw) || 0) < 0);
 
-              if (!othersExistInRound || oldReceiverId === receiverId) {
-                // Update in place
-                const nextRaw = {};
-                s.players.forEach(p => {
-                  let v = r.entries && r.entries[p.id] ? (Number(r.entries[p.id].raw) || 0) : 0;
-                  if (p.id === mySeatId) v = -amt;
-                  else if (p.id === oldReceiverId && oldReceiverId === receiverId) v = Math.max(0, cleanNum(v - oldMyPaid + amt));
-                  else if (p.id === oldReceiverId) v = Math.max(0, cleanNum(v - oldMyPaid));
-                  else if (p.id === receiverId) v = cleanNum(v + amt);
-                  nextRaw[p.id] = v;
-                });
-                const out = calculateRoundOutcome(s, nextRaw, r.id);
-                const updated = { ...r, entries: out.entries, playerNames: { ...(r.playerNames || {}), ...names }, totalFee: out.totalFee, editedAt: Date.now() };
-                s.rounds[idx] = updated;
-                flashPlayers([payerId, receiverId]);
-                publishRoomEvent({ type: 'EDIT_ROUND', round: updated, ts: Date.now() });
+            // Check if another recent round (within 90s) already has receiverId as its single winner
+            const mergeTargetIdx = s.rounds.findIndex((cand, cIdx) => {
+              if (cIdx === idx) return false;
+              if (Date.now() - new Date(cand.timestamp).getTime() > 90 * 1000) return false;
+              const posIds = Object.keys(cand.entries || {}).filter(pid => (Number(cand.entries[pid].raw) || 0) > 0);
+              const myPrev = cand.entries && cand.entries[mySeatId] ? (Number(cand.entries[mySeatId].raw) || 0) : 0;
+              return posIds.length === 1 && posIds[0] === receiverId && myPrev === 0;
+            });
+
+            if (mergeTargetIdx !== -1) {
+              // 1) Remove my old payment from old round (delete old round if empty)
+              if (!othersExistInRound) {
+                if (!s.deletedRoundIds) s.deletedRoundIds = [];
+                s.deletedRoundIds.push(r.id);
+                s.rounds.splice(idx, 1);
+                publishRoomEvent({ type: 'DELETE_ROUND', roundId: r.id, ts: Date.now() });
               } else {
-                // Changed target inside a multi-payer merged round: remove my old part from old round and add new round for my payment
                 const oldRaw = {};
                 s.players.forEach(p => {
                   let v = r.entries && r.entries[p.id] ? (Number(r.entries[p.id].raw) || 0) : 0;
@@ -2275,23 +2344,78 @@
                 const updatedOld = { ...r, entries: outOld.entries, totalFee: outOld.totalFee, owners: (r.owners || []).filter(id => id !== mySeatId), editedAt: Date.now() };
                 s.rounds[idx] = updatedOld;
                 publishRoomEvent({ type: 'EDIT_ROUND', round: updatedOld, ts: Date.now() });
-
-                const outNew = calculateRoundOutcome(s, raw);
-                const newRound = {
-                  id: uid('rnd'),
+              }
+              // 2) Merge my corrected payment into the matching round -> 1 single round!
+              const targetRound = s.rounds.find(x => x.id === (s.rounds[mergeTargetIdx > idx && !othersExistInRound ? mergeTargetIdx - 1 : mergeTargetIdx]?.id));
+              if (targetRound) {
+                const mergedRaw = {};
+                s.players.forEach(p => {
+                  const prev = targetRound.entries && targetRound.entries[p.id] ? (Number(targetRound.entries[p.id].raw) || 0) : 0;
+                  mergedRaw[p.id] = cleanNum(prev + (raw[p.id] || 0));
+                });
+                const outMerged = calculateRoundOutcome(s, mergedRaw, targetRound.id);
+                const prevOwners = Array.isArray(targetRound.owners) ? targetRound.owners : (targetRound.createdBy ? [targetRound.createdBy] : []);
+                const nextOwners = prevOwners.includes(mySeatId) ? prevOwners : [...prevOwners, mySeatId];
+                const updatedTarget = {
+                  ...targetRound,
                   timestamp: new Date().toISOString(),
-                  note: '',
-                  entries: outNew.entries,
-                  playerNames: names,
-                  totalFee: outNew.totalFee,
-                  createdBy: mySeatId,
-                  owners: [mySeatId]
+                  entries: outMerged.entries,
+                  playerNames: { ...(targetRound.playerNames || {}), ...names },
+                  totalFee: outMerged.totalFee,
+                  owners: nextOwners,
+                  editedAt: Date.now()
                 };
-                s.rounds.push(newRound);
+                const tIdx = s.rounds.findIndex(x => x.id === targetRound.id);
+                if (tIdx !== -1) s.rounds[tIdx] = updatedTarget;
                 s.lastActivityAt = Date.now();
                 flashPlayers([payerId, receiverId]);
-                publishRoomEvent({ type: 'ADD_ROUND', round: newRound, ts: Date.now() });
+                publishRoomEvent({ type: 'EDIT_ROUND', round: updatedTarget, ts: Date.now() });
               }
+            } else if (!othersExistInRound || oldReceiverId === receiverId) {
+              // Update in place (keeps 1 round)
+              const nextRaw = {};
+              s.players.forEach(p => {
+                let v = r.entries && r.entries[p.id] ? (Number(r.entries[p.id].raw) || 0) : 0;
+                if (p.id === mySeatId) v = -amt;
+                else if (p.id === oldReceiverId && oldReceiverId === receiverId) v = Math.max(0, cleanNum(v - oldMyPaid + amt));
+                else if (p.id === oldReceiverId) v = Math.max(0, cleanNum(v - oldMyPaid));
+                else if (p.id === receiverId) v = cleanNum(v + amt);
+                nextRaw[p.id] = v;
+              });
+              const out = calculateRoundOutcome(s, nextRaw, r.id);
+              const updated = { ...r, entries: out.entries, playerNames: { ...(r.playerNames || {}), ...names }, totalFee: out.totalFee, editedAt: Date.now() };
+              s.rounds[idx] = updated;
+              flashPlayers([payerId, receiverId]);
+              publishRoomEvent({ type: 'EDIT_ROUND', round: updated, ts: Date.now() });
+            } else {
+              // Split out from a multi-payer round into a new winner round
+              const oldRaw = {};
+              s.players.forEach(p => {
+                let v = r.entries && r.entries[p.id] ? (Number(r.entries[p.id].raw) || 0) : 0;
+                if (p.id === mySeatId) v = 0;
+                else if (p.id === oldReceiverId) v = Math.max(0, cleanNum(v - oldMyPaid));
+                oldRaw[p.id] = v;
+              });
+              const outOld = calculateRoundOutcome(s, oldRaw, r.id);
+              const updatedOld = { ...r, entries: outOld.entries, totalFee: outOld.totalFee, owners: (r.owners || []).filter(id => id !== mySeatId), editedAt: Date.now() };
+              s.rounds[idx] = updatedOld;
+              publishRoomEvent({ type: 'EDIT_ROUND', round: updatedOld, ts: Date.now() });
+
+              const outNew = calculateRoundOutcome(s, raw);
+              const newRound = {
+                id: uid('rnd'),
+                timestamp: new Date().toISOString(),
+                note: '',
+                entries: outNew.entries,
+                playerNames: names,
+                totalFee: outNew.totalFee,
+                createdBy: mySeatId,
+                owners: [mySeatId]
+              };
+              s.rounds.push(newRound);
+              s.lastActivityAt = Date.now();
+              flashPlayers([payerId, receiverId]);
+              publishRoomEvent({ type: 'ADD_ROUND', round: newRound, ts: Date.now() });
             }
             editingMyPayRoundId = null;
             closeModal('quickPayModal');
@@ -2424,8 +2548,9 @@
           document.getElementById('scorerPickerGrid').innerHTML = s.players.map(p => {
             const act = p.id === sheetScorerId;
             return `
-              <button type="button" data-pick-scorer="${p.id}" class="min-h-[36px] px-3.5 rounded-xl text-xs font-bold border transition-colors ${act ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">
-                ${escapeHtml(p.name)}
+              <button type="button" data-pick-scorer="${p.id}" class="min-h-[34px] px-3 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${act ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background:${act ? '#ffffff' : p.color}"></span>
+                <span>${escapeHtml(p.name)}</span>
               </button>
             `;
           }).join('');
@@ -2434,16 +2559,16 @@
           document.getElementById('payerInputsList').innerHTML = others.map(p => {
             const val = sheetPayerInputs[p.id] || '';
             return `
-              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 space-y-2">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="h-8 px-2.5 rounded-lg text-white text-xs font-bold inline-flex items-center justify-center max-w-[120px] truncate shrink-0" style="background:${p.color}">${escapeHtml(p.name)}</span>
-                  <input type="number" inputmode="decimal" min="0" max="999999" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
-                    class="w-24 px-2.5 py-1.5 text-right text-base font-extrabold text-rose-600 dark:text-rose-400 tabular-nums rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 focus:outline-none focus:border-indigo-500">
+              <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.color}"></span>
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(p.name)}</span>
                 </div>
-                <div class="flex items-center justify-end gap-1.5">
-                  <button type="button" data-payer-add="${p.id}" data-amt="15" class="min-h-[34px] px-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">+15</button>
-                  <button type="button" data-payer-add="${p.id}" data-amt="30" class="min-h-[34px] px-3 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-bold tabular-nums">+30</button>
-                  <button type="button" data-payer-clear="${p.id}" class="min-h-[34px] px-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-rose-500">清零</button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <input type="number" inputmode="decimal" min="0" max="999999" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
+                    class="w-20 h-9 px-2 text-right text-sm font-extrabold text-rose-600 dark:text-rose-400 tabular-nums rounded-lg border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 focus:outline-none focus:border-indigo-500">
+                  <button type="button" data-payer-add="${p.id}" data-amt="15" class="h-9 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">+15</button>
+                  <button type="button" data-payer-add="${p.id}" data-amt="30" class="h-9 px-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-bold tabular-nums">+30</button>
                 </div>
               </div>
             `;
@@ -2454,19 +2579,16 @@
             const sign = sheetMultiSign[p.id] || -1;
             const isWin = sign > 0;
             return `
-              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 space-y-2">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="h-8 px-2.5 rounded-lg text-white text-xs font-bold inline-flex items-center justify-center max-w-[110px] truncate shrink-0" style="background:${p.color}">${escapeHtml(p.name)}</span>
-                  <div class="flex items-center gap-1.5 shrink-0">
-                    <button type="button" data-toggle-sign="${p.id}" class="min-h-[34px] px-2.5 rounded-lg text-xs font-bold transition-colors ${isWin ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">${isWin ? '赢 +' : '输 -'}</button>
-                    <input type="number" inputmode="decimal" min="0" max="999999" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
-                      class="w-24 px-2.5 py-1.5 text-right text-base font-extrabold tabular-nums rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 focus:outline-none focus:border-indigo-500 ${isWin ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
-                  </div>
+              <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <button type="button" data-toggle-sign="${p.id}" class="h-7 px-2 rounded-md text-[11px] font-bold shrink-0 transition-colors ${isWin ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">${isWin ? '赢' : '输'}</button>
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(p.name)}</span>
                 </div>
-                <div class="flex items-center justify-end gap-1.5">
-                  <button type="button" data-payer-add="${p.id}" data-amt="15" class="min-h-[34px] px-3 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">+15</button>
-                  <button type="button" data-payer-add="${p.id}" data-amt="30" class="min-h-[34px] px-3 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-bold tabular-nums">+30</button>
-                  <button type="button" data-payer-clear="${p.id}" class="min-h-[34px] px-2.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-rose-500">清零</button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <input type="number" inputmode="decimal" min="0" max="999999" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
+                    class="w-20 h-9 px-2 text-right text-sm font-extrabold tabular-nums rounded-lg border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 focus:outline-none focus:border-indigo-500 ${isWin ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
+                  <button type="button" data-payer-add="${p.id}" data-amt="15" class="h-9 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums">+15</button>
+                  <button type="button" data-payer-add="${p.id}" data-amt="30" class="h-9 px-2.5 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-bold tabular-nums">+30</button>
                 </div>
               </div>
             `;
@@ -2825,6 +2947,20 @@
       });
 
       // Quick pay events
+      document.getElementById('quickPaySwitchTargetBtn').addEventListener('click', e => {
+        const nextId = e.currentTarget.dataset.switchTo;
+        if (!nextId) return;
+        quickPayTargetId = nextId;
+        const me = state.currentSession.players.find(p => p.id === mySeatId);
+        const target = state.currentSession.players.find(p => p.id === quickPayTargetId);
+        if (target) {
+          if (!editingMyPayRoundId && me) document.getElementById('quickPayTitle').textContent = `${me.name} → ${target.name}`;
+          document.getElementById('quickPayInputLabel').textContent = `付给 ${target.name} 的积分`;
+        }
+        if (editingMyPayRoundId) renderQuickPayTargetPicker();
+        updateQuickPayMismatchHint();
+        updateQuickPayPreview();
+      });
       document.getElementById('quickPayTargetPicker').addEventListener('click', e => {
         const b = e.target.closest('[data-qp-target]');
         if (!b) return;
@@ -2832,6 +2968,7 @@
         const target = state.currentSession.players.find(p => p.id === quickPayTargetId);
         if (target) document.getElementById('quickPayInputLabel').textContent = `付给 ${target.name} 的积分`;
         renderQuickPayTargetPicker();
+        updateQuickPayMismatchHint();
         updateQuickPayPreview();
       });
       document.getElementById('quickPayInput').addEventListener('input', updateQuickPayPreview);
@@ -2888,8 +3025,8 @@
           const pid = toggleSign.dataset.toggleSign;
           sheetMultiSign[pid] = (sheetMultiSign[pid] || -1) * -1;
           const isWin = sheetMultiSign[pid] > 0;
-          toggleSign.textContent = isWin ? '赢 +' : '输 -';
-          toggleSign.className = `min-h-[34px] px-2.5 rounded-lg text-xs font-bold transition-colors ${isWin ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}`;
+          toggleSign.textContent = isWin ? '赢' : '输';
+          toggleSign.className = `h-7 px-2 rounded-md text-[11px] font-bold shrink-0 transition-colors ${isWin ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}`;
           const inp = document.querySelector(`#payerInputsList [data-payer-input="${pid}"]`);
           if (inp) {
             inp.classList.toggle('text-emerald-600', isWin);
@@ -2930,7 +3067,8 @@
         if (editMyPayBtn) {
           const rid = editMyPayBtn.dataset.editMyPay;
           const r = s.rounds.find(x => x.id === rid);
-          if (!r || !isRoundEditable(rid)) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
+          const within = r && (Date.now() - new Date(r.timestamp).getTime() <= EDIT_WINDOW_MS);
+          if (!r || !within) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
           const posId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0 && pid !== mySeatId)
             || (s.players.find(p => p.id !== mySeatId) || {}).id;
           if (posId) openQuickPay(posId, r);
@@ -2970,11 +3108,13 @@
           const rid = undoMineBtn.dataset.undoMine;
           const idx = s.rounds.findIndex(x => x.id === rid);
           const r = idx !== -1 ? s.rounds[idx] : null;
-          if (!r || !isRoundEditable(rid)) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
+          const within = r && (Date.now() - new Date(r.timestamp).getTime() <= EDIT_WINDOW_MS);
+          if (!r || !within) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
           const myEntry = r.entries && r.entries[mySeatId];
           if (!myEntry || (Number(myEntry.raw) || 0) >= 0) return;
           askConfirm('撤回我的这笔付分？', '仅撤回你本人的付分，不影响同轮其他人的记录。', () => {
-            if (!isRoundEditable(rid)) { showToast('已超过 1 分钟锁定窗口', 'error'); renderAll(); return; }
+            const stillWithin = Date.now() - new Date(r.timestamp).getTime() <= EDIT_WINDOW_MS;
+            if (!stillWithin) { showToast('已超过 1 分钟锁定窗口', 'error'); renderAll(); return; }
             const myPaid = Math.abs(Number(myEntry.raw) || 0);
             const posId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0);
             const newRaw = {};
