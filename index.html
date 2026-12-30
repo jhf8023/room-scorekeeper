@@ -323,10 +323,6 @@
           <input id="seatNameInput" type="text" maxlength="12" placeholder="例如：小王、阿明"
             class="w-full px-3.5 py-2.5 text-base font-bold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
         </div>
-        <div id="existingSeatsPicker" class="hidden space-y-2">
-          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">当前座位（点 × 可移除）</div>
-          <div id="existingSeatsList" class="flex flex-wrap gap-2"></div>
-        </div>
         <div class="flex gap-2">
           <button id="leaveSeatBtn" type="button" class="hidden min-h-[46px] px-4 rounded-xl bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400 font-bold text-sm transition-colors shrink-0">
             退出座位
@@ -620,12 +616,34 @@
         return /MicroMessenger|iPhone|iPad|iPod/i.test(ua);
       }
 
+      function encodeRoomToken(code, pin) {
+        try {
+          const raw = `${code || '8842'}|${pin || ''}`;
+          return btoa(unescape(encodeURIComponent(raw))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        } catch (e) { return ''; }
+      }
+      function decodeRoomToken(tok) {
+        try {
+          const b64 = tok.replace(/-/g, '+').replace(/_/g, '/');
+          const pad = b64.length % 4 ? '='.repeat(4 - (b64.length % 4)) : '';
+          const raw = decodeURIComponent(escape(atob(b64 + pad)));
+          const idx = raw.indexOf('|');
+          if (idx === -1) return null;
+          return { room: sanitizeRoomCode(raw.slice(0, idx)), pin: raw.slice(idx + 1).trim() };
+        } catch (e) { return null; }
+      }
+
       function getUrlParams() {
         try {
           const searchStr = (window.location.search || '').replace(/&amp;/g, '&');
           const qp = new URLSearchParams(searchStr);
           const hashStr = (window.location.hash || '').replace(/^[#?]+/, '').replace(/&amp;/g, '&');
           const hp = new URLSearchParams(hashStr.includes('=') ? hashStr : '');
+          const tok = (qp.get('t') || hp.get('t') || '').trim();
+          if (tok) {
+            const dec = decodeRoomToken(tok);
+            if (dec && dec.room) return dec;
+          }
           return {
             room: sanitizeRoomCode(qp.get('room') || hp.get('room') || ''),
             pin: (qp.get('k') || hp.get('k') || '').trim()
@@ -756,8 +774,11 @@
       function syncUrlBar(code, pin) {
         try {
           const params = new URLSearchParams();
-          params.set('room', code || '8842');
-          if (pin) params.set('k', pin);
+          if (pin) {
+            params.set('t', encodeRoomToken(code || '8842', pin));
+          } else {
+            params.set('room', code || '8842');
+          }
           const q = params.toString();
           window.history.replaceState(null, '', `${window.location.pathname}?${q}#${q}`);
         } catch (e) {}
@@ -1545,8 +1566,11 @@
         const s = state.currentSession;
         const base = window.location.href.split('?')[0].split('#')[0];
         const params = new URLSearchParams();
-        params.set('room', s.roomCode || '8842');
-        if (s.roomPin) params.set('k', s.roomPin);
+        if (s.roomPin) {
+          params.set('t', encodeRoomToken(s.roomCode || '8842', s.roomPin));
+        } else {
+          params.set('room', s.roomCode || '8842');
+        }
         const q = params.toString();
         return `${base}?${q}#${q}`;
       }
@@ -1659,12 +1683,10 @@
                 : 'hover:border-slate-300 dark:hover:border-slate-600';
 
               return `
-                <button type="button" data-card-player="${p.id}" class="min-w-0 relative card rounded-2xl px-3 py-3 flex items-center justify-between gap-2 text-left transition-all active:scale-[0.98] ${ringCls} ${flashCls}">
-                  ${isMe ? '<span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] leading-none font-bold">我</span>' : ''}
-                  <div class="h-10 min-w-[44px] max-w-[84px] px-2.5 rounded-xl text-white font-bold ${avatarTextCls} flex items-center justify-center shrink-0 shadow-sm truncate" style="background:${p.color}">${escapeHtml(nick)}</div>
-                  <div class="min-w-0 flex-1 text-right ${isMe ? 'pr-3.5' : ''}">
-                    <div class="text-xl font-extrabold tabular-nums tracking-tight leading-none ${scoreCls}">${fmtSigned(st.netTotal)}</div>
-                  </div>
+                <button type="button" data-card-player="${p.id}" class="min-w-0 relative card rounded-2xl px-3 py-3.5 flex flex-col items-center justify-center gap-2 text-center transition-all active:scale-[0.98] ${ringCls} ${flashCls}">
+                  ${isMe ? '<span class="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] leading-none font-bold">我</span>' : ''}
+                  <div class="h-10 min-w-[56px] max-w-full px-3 rounded-xl text-white font-bold ${avatarTextCls} flex items-center justify-center shadow-sm truncate" style="background:${p.color}">${escapeHtml(nick)}</div>
+                  <div class="text-2xl font-extrabold tabular-nums tracking-tight leading-none ${scoreCls}">${fmtSigned(st.netTotal)}</div>
                 </button>
               `;
             }).join('')}
@@ -1931,31 +1953,7 @@
         openModal('confirmModal');
       }
 
-      // Take a seat / Manage seats (inline confirm for removing seats — no modal-on-modal)
-      function renderExistingSeatsList() {
-        const s = state.currentSession;
-        const pickerWrap = document.getElementById('existingSeatsPicker');
-        const pickerList = document.getElementById('existingSeatsList');
-        if (s.players.length > 0) {
-          pickerWrap.classList.remove('hidden');
-          pickerList.innerHTML = s.players.map(p => {
-            const isMe = p.id === mySeatId;
-            const confirming = pendingRemoveSeatId === p.id;
-            return `
-              <div class="inline-flex items-center rounded-xl border overflow-hidden ${isMe ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">
-                <span class="pl-3 pr-2 py-1.5 text-xs font-semibold">${escapeHtml(p.name)}${isMe ? '（我）' : ''}</span>
-                <button type="button" data-remove-seat="${p.id}" title="移除座位" class="min-h-[34px] px-2.5 text-xs font-bold border-l transition-colors ${confirming ? 'bg-rose-600 text-white border-rose-600' : (isMe ? 'text-indigo-200 hover:text-white border-indigo-500' : 'text-slate-400 hover:text-rose-600 border-slate-200 dark:border-slate-700')}">${confirming ? '确认移除?' : '×'}</button>
-              </div>
-            `;
-          }).join('');
-        } else {
-          pickerWrap.classList.add('hidden');
-        }
-      }
-
       function openSeatModal() {
-        pendingRemoveSeatId = null;
-        if (pendingRemoveTimer) { clearTimeout(pendingRemoveTimer); pendingRemoveTimer = null; }
         const s = state.currentSession;
         const myP = s.players.find(p => p.id === mySeatId);
         document.getElementById('seatModalTitle').textContent = myP ? '我的座位与昵称' : '我要入座';
@@ -1966,7 +1964,6 @@
         }
         document.getElementById('seatNameInput').value = defaultName;
         document.getElementById('leaveSeatBtn').classList.toggle('hidden', !myP);
-        renderExistingSeatsList();
         openModal('seatModal');
         setTimeout(() => document.getElementById('seatNameInput').focus(), 60);
       }
@@ -1985,16 +1982,16 @@
           publishRoomEvent({ type: 'SEAT_JOIN', player: myP, ts: Date.now() });
           showToast(`已更新昵称为「${name}」`, 'success');
         } else {
-          if (s.seatsLocked) {
-            showToast('座位已锁定，暂无法新增入座', 'error');
-            return;
-          }
           const sameName = s.players.find(p => (p.name || '').trim().toLowerCase() === name.toLowerCase());
           if (sameName) {
             mySeatId = sameName.id;
             saveMySeatId(s.roomCode, s.roomPin, mySeatId);
             showToast(`已回到你的座位「${sameName.name}」`, 'success');
           } else {
+            if (s.seatsLocked) {
+              showToast('座位已锁定，新成员仅可围观', 'error');
+              return;
+            }
             const np = {
               id: uid('seat'),
               name,
@@ -2532,49 +2529,13 @@
         showToast('已退出座位');
       });
 
-      // Inline double-click confirm for removing seat (eliminates modal-on-modal)
-      document.getElementById('existingSeatsList').addEventListener('click', e => {
-        const rm = e.target.closest('[data-remove-seat]');
-        if (!rm) return;
-        const pid = rm.dataset.removeSeat;
-        const s = state.currentSession;
-        const target = s.players.find(x => x.id === pid);
-        if (!target) return;
-
-        if (pendingRemoveSeatId !== pid) {
-          pendingRemoveSeatId = pid;
-          if (pendingRemoveTimer) clearTimeout(pendingRemoveTimer);
-          pendingRemoveTimer = setTimeout(() => {
-            pendingRemoveSeatId = null;
-            renderExistingSeatsList();
-          }, 3000);
-          renderExistingSeatsList();
-          return;
-        }
-
-        // Confirmed on second tap
-        pendingRemoveSeatId = null;
-        if (pendingRemoveTimer) { clearTimeout(pendingRemoveTimer); pendingRemoveTimer = null; }
-        if (!s.deletedPlayerIds) s.deletedPlayerIds = [];
-        if (!s.deletedPlayerIds.includes(pid)) s.deletedPlayerIds.push(pid);
-        s.players = s.players.filter(x => x.id !== pid);
-        if (mySeatId === pid) {
-          mySeatId = null;
-          saveMySeatId(s.roomCode, s.roomPin, null);
-        }
-        publishRoomEvent({ type: 'DELETE_PLAYER', playerId: pid, ts: Date.now() });
-        renderAll();
-        openSeatModal();
-        showToast(`已移除座位「${target.name}」`);
-      });
-
       document.getElementById('toggleSeatLockBtn').addEventListener('click', () => {
         state.currentSession.seatsLocked = !state.currentSession.seatsLocked;
         state.currentSession.updatedAt = Date.now();
         publishRoomSnapshot();
         renderSummary();
         renderRoomView();
-        showToast(state.currentSession.seatsLocked ? '已锁定座位（其他人可围观）' : '已解锁座位');
+        showToast(state.currentSession.seatsLocked ? '已锁定座位（新成员仅可围观）' : '已解锁座位');
       });
 
       document.getElementById('playerHorizontalWrap').addEventListener('click', e => {
@@ -2763,12 +2724,11 @@
         debouncedTitleSync();
       });
 
-      // Share & Room
+      // Share & Room (no plaintext PIN in invite text or URL)
       function copyRoomInvite() {
         const s = state.currentSession;
         const link = buildShareRoomUrl();
-        const pinHint = s.roomPin ? `（密码 ${s.roomPin}）` : '';
-        copyText(`来「计分侠」房间 #${s.roomCode} 实时记分 ${pinHint}\n${link}`, '邀请链接已复制');
+        copyText(`来「计分侠」房间 #${s.roomCode} 实时记分\n${link}`, '邀请链接已复制');
       }
       document.getElementById('quickShareBtn').addEventListener('click', copyRoomInvite);
       document.getElementById('openRoomModalBtn').addEventListener('click', () => {
