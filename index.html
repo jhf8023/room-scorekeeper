@@ -2352,9 +2352,9 @@
             rankCls = isRed ? 'text-rose-500 dark:text-rose-400' : 'text-slate-600 dark:text-slate-300';
             suitCls = rankCls;
           } else if (card.revealed) {
-            cardStyle = 'bg-gradient-to-br from-indigo-600 to-violet-700 border-2 border-indigo-400 shadow-sm' + (!isLockedByTime ? ' cursor-pointer active:scale-95' : ' cursor-default');
-            rankCls = isRed ? 'text-rose-200' : 'text-white';
-            suitCls = isRed ? 'text-rose-200' : 'text-indigo-100';
+            cardStyle = 'bg-indigo-100 dark:bg-indigo-200 border-2 border-indigo-600 shadow-sm' + (!isLockedByTime ? ' cursor-pointer active:scale-95' : ' cursor-default');
+            rankCls = isRed ? 'text-rose-600' : 'text-slate-900';
+            suitCls = rankCls;
           } else {
             cardStyle = 'bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 shadow-sm cursor-pointer hover:border-indigo-500 active:scale-95';
             rankCls = isRed ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white';
@@ -4257,6 +4257,16 @@
           card.revealed = true;
           card.revealedAt = now;
           card.stateAt = now;
+          // In verify modal, auto-select all same-rank cards in my hand (excluding collided)
+          if (inVerifyModal) {
+            cg.hands[mySeatId].forEach(c => {
+              if (c.id !== card.id && c.rank === card.rank && !c.lockedByFullReveal && !c.revealed) {
+                c.revealed = true;
+                c.revealedAt = now;
+                c.stateAt = now;
+              }
+            });
+          }
         } else {
           // Allow un-revealing within 15s (or during verify modal check)
           const elapsed = card.revealedAt ? (now - card.revealedAt) : Infinity;
@@ -4267,6 +4277,15 @@
           card.revealed = false;
           card.revealedAt = null;
           card.stateAt = now;
+          if (inVerifyModal) {
+            cg.hands[mySeatId].forEach(c => {
+              if (c.id !== card.id && c.rank === card.rank && !c.lockedByFullReveal && c.revealed) {
+                c.revealed = false;
+                c.revealedAt = null;
+                c.stateAt = now;
+              }
+            });
+          }
         }
         cg.updatedAt = now;
         publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: now });
@@ -4398,8 +4417,14 @@
           if (!card) return;
           const othersRanks = getOthersRevealedRanks(pg, mySeatId);
           if (card.lockedByFullReveal || (!card.revealed && othersRanks.has(card.rank))) return;
-          card.revealed = !card.revealed;
-          card.revealedAt = card.revealed ? Date.now() : null;
+          const nextRev = !card.revealed;
+          const now = Date.now();
+          pg.hands[mySeatId].forEach(c => {
+            if (c.rank === card.rank && !c.lockedByFullReveal) {
+              c.revealed = nextRev;
+              c.revealedAt = nextRev ? now : null;
+            }
+          });
           openPrevRoundConfirmModal();
           return;
         }
