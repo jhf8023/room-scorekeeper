@@ -885,6 +885,16 @@
             roundCap: 0,
             rounding: 'round'
           },
+          dealConfig: {
+            mode: 'uniform',
+            uniform: 5,
+            custom: {},
+            autoScore: false,
+            unit: 30,
+            mixWinMode: 'half',
+            ver: 0,
+            updatedAt: 0
+          },
           rounds: [],
           deletedRoundIds: [],
           cardGame: null
@@ -1051,17 +1061,9 @@
       let dealAutoScore = false;
       let dealScoreUnit = 30;
       let dealMixWinMode = 'half'; // 'half' | 'full'
-      try {
-        const savedDeal = JSON.parse(localStorage.getItem('jfx_deal_cfg') || 'null');
-        if (savedDeal) {
-          if (savedDeal.mode === 'custom' || savedDeal.mode === 'uniform') dealMode = savedDeal.mode;
-          if (Number(savedDeal.uniform) >= 1) dealUniformCount = Math.min(13, Number(savedDeal.uniform));
-          if (savedDeal.custom && typeof savedDeal.custom === 'object') dealCustomCounts = savedDeal.custom;
-          if (typeof savedDeal.autoScore === 'boolean') dealAutoScore = savedDeal.autoScore;
-          if (Number(savedDeal.unit) > 0) dealScoreUnit = Number(savedDeal.unit);
-          if (savedDeal.mixWinMode === 'half' || savedDeal.mixWinMode === 'full') dealMixWinMode = savedDeal.mixWinMode;
-        }
-      } catch (e) {}
+      function defaultDealConfig() {
+        return { mode: 'uniform', uniform: 5, custom: {}, autoScore: false, unit: 30, mixWinMode: 'half', ver: 0, updatedAt: 0 };
+      }
       function mergeDealConfig(localCfg, remoteCfg) {
         if (!remoteCfg) return localCfg || null;
         if (!localCfg) return remoteCfg;
@@ -1074,25 +1076,21 @@
       }
 
       function getActiveDealConfig() {
+        // Strictly room-unified config (never fall back to per-device private localStorage)
         const sc = (state.currentSession && (state.currentSession.dealConfig || state.currentSession.dealScoreConfig)) || null;
         if (sc && typeof sc === 'object') {
           return {
-            mode: (sc.mode === 'custom' || sc.mode === 'uniform') ? sc.mode : dealMode,
-            uniform: Number(sc.uniform) >= 1 ? Math.min(13, Number(sc.uniform)) : dealUniformCount,
-            custom: (sc.custom && typeof sc.custom === 'object') ? sc.custom : dealCustomCounts,
+            mode: (sc.mode === 'custom' || sc.mode === 'uniform') ? sc.mode : 'uniform',
+            uniform: Number(sc.uniform) >= 1 ? Math.min(13, Number(sc.uniform)) : 5,
+            custom: (sc.custom && typeof sc.custom === 'object') ? sc.custom : {},
             autoScore: !!sc.autoScore,
             unit: Number(sc.unit) > 0 ? Number(sc.unit) : 30,
-            mixWinMode: sc.mixWinMode === 'full' ? 'full' : 'half'
+            mixWinMode: sc.mixWinMode === 'full' ? 'full' : 'half',
+            ver: Number(sc.ver) || 0,
+            updatedAt: Number(sc.updatedAt) || 0
           };
         }
-        return {
-          mode: dealMode,
-          uniform: dealUniformCount,
-          custom: dealCustomCounts,
-          autoScore: !!dealAutoScore,
-          unit: Number(dealScoreUnit) > 0 ? Number(dealScoreUnit) : 30,
-          mixWinMode: dealMixWinMode === 'full' ? 'full' : 'half'
-        };
+        return defaultDealConfig();
       }
       function syncLocalDealVarsFromRoom() {
         const cfg = getActiveDealConfig();
@@ -1108,16 +1106,7 @@
         return { autoScore: cfg.autoScore, unit: cfg.unit, mixWinMode: cfg.mixWinMode };
       }
       function saveDealConfigLocal() {
-        try {
-          localStorage.setItem('jfx_deal_cfg', JSON.stringify({
-            mode: dealMode,
-            uniform: dealUniformCount,
-            custom: dealCustomCounts,
-            autoScore: !!dealAutoScore,
-            unit: Number(dealScoreUnit) > 0 ? Number(dealScoreUnit) : 30,
-            mixWinMode: dealMixWinMode === 'full' ? 'full' : 'half'
-          }));
-        } catch (e) {}
+        // No-op: deal config is strictly synced at room level via state.currentSession.dealConfig
       }
       let quickPayDir = 'pay'; // unused legacy var removed in UI
       let sheetMode = 'single'; // 'single' | 'multi'
@@ -1440,6 +1429,7 @@
             deletedRoundIds: remote.deletedRoundIds || [],
             deletedPlayerIds: remote.deletedPlayerIds || []
           };
+          syncLocalDealVarsFromRoom();
           syncRemoteLastArchive(remote);
           markMySeatActiveIfWaiting();
           saveLocal(!fromBc);
@@ -1584,6 +1574,8 @@
           renderSummary();
           const dm = document.getElementById('dealModal');
           if (dm && !dm.classList.contains('hidden')) renderDealModalBody();
+          const vm = document.getElementById('cardVerifyModal');
+          if (vm && !vm.classList.contains('hidden')) updateVerifyAutoPayPreview(verifyingPrevRound ? (s.cardGame && s.cardGame.prevPendingGame) : s.cardGame);
         } else if (ev.type === 'SEAT_TAKE_REQ' && ev.targetPlayerId && ev.requesterClientId) {
           if (!mySeatId || mySeatId === ev.targetPlayerId) return;
           const me = s.players.find(p => p.id === mySeatId);
@@ -1868,7 +1860,7 @@
             });
           };
           if (retainedStateTimer) clearTimeout(retainedStateTimer);
-          if (includeArch) flushState();
+          if (includeArch || eventObj.type === 'DEAL_CONFIG') flushState();
           else retainedStateTimer = setTimeout(flushState, 350);
         }
       }
