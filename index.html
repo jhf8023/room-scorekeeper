@@ -606,6 +606,40 @@
           <div id="dealCustomList" class="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden"></div>
         </div>
         <div id="dealSummaryHint" class="rounded-xl bg-slate-50 dark:bg-slate-800/80 px-3 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 text-center tabular-nums"></div>
+        <!-- Auto Score Settings -->
+        <div class="pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-slate-800 dark:text-slate-100">自动计分</div>
+              <div class="text-[11px] text-slate-400 dark:text-slate-500">确认亮牌后按未亮牌数自动转给亮牌人</div>
+            </div>
+            <button type="button" id="dealAutoScoreToggle" role="switch" aria-checked="false" class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full bg-slate-200 dark:bg-slate-700 transition-colors">
+              <span id="dealAutoScoreKnob" class="pointer-events-none inline-block h-5 w-5 translate-x-0.5 mt-0.5 rounded-full bg-white shadow transition-transform"></span>
+            </button>
+          </div>
+          <div id="dealAutoScoreFields" class="space-y-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 border border-slate-200/70 dark:border-slate-700/70">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">计分单位（每张）</span>
+              <input id="dealScoreUnitInput" type="number" min="1" step="any" value="30" class="w-24 h-9 text-center text-sm font-extrabold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-amber-500">
+            </div>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button type="button" data-unit-preset="10" class="deal-unit-preset-btn min-h-[34px] rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200">10</button>
+              <button type="button" data-unit-preset="20" class="deal-unit-preset-btn min-h-[34px] rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200">20</button>
+              <button type="button" data-unit-preset="30" class="deal-unit-preset-btn min-h-[34px] rounded-lg bg-amber-500 border border-amber-500 text-xs font-extrabold text-white">30</button>
+              <button type="button" data-unit-preset="50" class="deal-unit-preset-btn min-h-[34px] rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200">50</button>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <div>
+                <div class="text-xs font-semibold text-slate-600 dark:text-slate-300">混赢计分</div>
+                <div id="dealMixWinHint" class="text-[10px] text-slate-400 dark:text-slate-500">无未亮牌时转 15</div>
+              </div>
+              <div class="inline-flex rounded-lg bg-slate-200/80 dark:bg-slate-900 p-0.5 text-[11px] font-bold">
+                <button type="button" data-mix-mode="half" class="deal-mix-btn px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">半张</button>
+                <button type="button" data-mix-mode="full" class="deal-mix-btn px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400">一张</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 shrink-0">
         <button id="saveDealConfigOnlyBtn" type="button" class="w-full min-h-[46px] rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm transition-colors">保存</button>
@@ -641,6 +675,7 @@
       <div class="p-4 overflow-y-auto space-y-3">
         <div id="cardVerifyDesc" class="rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 leading-relaxed"></div>
         <div id="cardVerifyGrid" class="grid grid-cols-5 gap-2"></div>
+        <div id="cardVerifyAutoPayPreview" class="hidden rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200/80 dark:border-indigo-800/60 px-3 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 text-center tabular-nums"></div>
         <div class="text-[11px] text-slate-400 dark:text-slate-500 text-center">点击切换亮/未亮，撞牌不可切换</div>
       </div>
       <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 shrink-0">
@@ -943,16 +978,42 @@
       let cardHistoryExpanded = false; // 'uniform' | 'custom'
       let dealUniformCount = 5;
       let dealCustomCounts = {};
+      let dealAutoScore = false;
+      let dealScoreUnit = 30;
+      let dealMixWinMode = 'half'; // 'half' | 'full'
       try {
         const savedDeal = JSON.parse(localStorage.getItem('jfx_deal_cfg') || 'null');
         if (savedDeal) {
           if (savedDeal.mode === 'custom' || savedDeal.mode === 'uniform') dealMode = savedDeal.mode;
           if (Number(savedDeal.uniform) >= 1) dealUniformCount = Math.min(13, Number(savedDeal.uniform));
           if (savedDeal.custom && typeof savedDeal.custom === 'object') dealCustomCounts = savedDeal.custom;
+          if (typeof savedDeal.autoScore === 'boolean') dealAutoScore = savedDeal.autoScore;
+          if (Number(savedDeal.unit) > 0) dealScoreUnit = Number(savedDeal.unit);
+          if (savedDeal.mixWinMode === 'half' || savedDeal.mixWinMode === 'full') dealMixWinMode = savedDeal.mixWinMode;
         }
       } catch (e) {}
+      function getActiveDealScoreConfig() {
+        const sc = state.currentSession && state.currentSession.dealScoreConfig;
+        if (sc && typeof sc === 'object') {
+          return {
+            autoScore: !!sc.autoScore,
+            unit: Number(sc.unit) > 0 ? Number(sc.unit) : 30,
+            mixWinMode: sc.mixWinMode === 'full' ? 'full' : 'half'
+          };
+        }
+        return { autoScore: !!dealAutoScore, unit: Number(dealScoreUnit) > 0 ? Number(dealScoreUnit) : 30, mixWinMode: dealMixWinMode === 'full' ? 'full' : 'half' };
+      }
       function saveDealConfigLocal() {
-        try { localStorage.setItem('jfx_deal_cfg', JSON.stringify({ mode: dealMode, uniform: dealUniformCount, custom: dealCustomCounts })); } catch (e) {}
+        try {
+          localStorage.setItem('jfx_deal_cfg', JSON.stringify({
+            mode: dealMode,
+            uniform: dealUniformCount,
+            custom: dealCustomCounts,
+            autoScore: !!dealAutoScore,
+            unit: Number(dealScoreUnit) > 0 ? Number(dealScoreUnit) : 30,
+            mixWinMode: dealMixWinMode === 'full' ? 'full' : 'half'
+          }));
+        } catch (e) {}
       }
       let quickPayDir = 'pay'; // unused legacy var removed in UI
       let sheetMode = 'single'; // 'single' | 'multi'
@@ -1283,11 +1344,13 @@
         );
 
         const useRemoteMeta = (remote.updatedAt || 0) >= (local.updatedAt || 0);
+        const prevSig = `${local.updatedAt || 0}|${(local.players || []).length}|${(local.rounds || []).length}|${local.cardGame ? (local.cardGame.id + '_' + (local.cardGame.updatedAt || 0)) : ''}|${JSON.stringify(local.dealScoreConfig || null)}`;
         state.currentSession = {
           ...local,
           title: useRemoteMeta ? (remote.title || local.title) : local.title,
           seatsLocked: useRemoteMeta ? !!remote.seatsLocked : !!local.seatsLocked,
           feeConfig: useRemoteMeta ? (remote.feeConfig || local.feeConfig) : local.feeConfig,
+          dealScoreConfig: useRemoteMeta ? (remote.dealScoreConfig || local.dealScoreConfig || null) : (local.dealScoreConfig || remote.dealScoreConfig || null),
           players: mergedPlayers,
           deletedPlayerIds: Array.from(delPlayerSet),
           rounds: mergedRounds,
@@ -1296,10 +1359,12 @@
           lastActivityAt: mergedRounds.length ? new Date(mergedRounds[mergedRounds.length - 1].timestamp).getTime() : null,
           updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0)
         };
+        const nextS = state.currentSession;
+        const nextSig = `${nextS.updatedAt || 0}|${(nextS.players || []).length}|${(nextS.rounds || []).length}|${nextS.cardGame ? (nextS.cardGame.id + '_' + (nextS.cardGame.updatedAt || 0)) : ''}|${JSON.stringify(nextS.dealScoreConfig || null)}`;
 
         syncRemoteLastArchive(remote);
-        saveLocal(!fromBc);
-        renderAll();
+        saveLocal(false);
+        if (nextSig !== prevSig) renderAll();
       }
 
       function applyRemoteEvent(ev) {
@@ -1313,7 +1378,7 @@
           if ((s.roomPin || '') === ev.newPin) return;
           s.roomPin = ev.newPin;
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
-          saveLocal();
+          saveLocal(false);
           saveMySeatId(s.roomCode, ev.newPin, mySeatId);
           connectRealtimeRoom(s.roomCode, ev.newPin);
           renderSummary();
@@ -1329,7 +1394,7 @@
             }
           });
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
-          saveLocal();
+          saveLocal(false);
           renderAll();
         } else if (ev.type === 'ADD_ROUND' && ev.round) {
           const delSet = new Set(s.deletedRoundIds || []);
@@ -1341,7 +1406,7 @@
             s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
             const changedIds = Object.keys(ev.round.entries || {}).filter(pid => ev.round.entries[pid].raw !== 0);
             flashPlayers(changedIds);
-            saveLocal();
+            saveLocal(false);
             renderAll();
           }
         } else if (ev.type === 'EDIT_ROUND' && ev.round) {
@@ -1350,7 +1415,7 @@
             s.rounds[idx] = ev.round;
             s.rounds = consolidateRounds(s.rounds, s);
             s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
-            saveLocal();
+            saveLocal(false);
             renderAll();
           }
         } else if (ev.type === 'DELETE_ROUND' && ev.roundId) {
@@ -1375,8 +1440,13 @@
         } else if (ev.type === 'CARD_UPDATE' && ev.cardGame) {
           s.cardGame = mergeCardGame(s.cardGame, ev.cardGame);
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
-          saveLocal();
-          renderAll();
+          saveLocal(false);
+          renderCardGamePanel();
+        } else if (ev.type === 'DEAL_CONFIG' && ev.dealScoreConfig) {
+          s.dealScoreConfig = ev.dealScoreConfig;
+          s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+          saveLocal(false);
+          renderSummary();
         } else if (ev.type === 'ARCHIVE' && ev.archive && ev.nextSession) {
           if (ev.archive.roomCode === s.roomCode) addArchiveDedup(ev.archive);
           if ((Number(ev.nextSession.sessionEpoch) || 0) <= (Number(s.sessionEpoch) || 0)) {
@@ -1587,27 +1657,38 @@
         mqttConns.forEach(entry => publishSnapshotToConn(entry, includeLastArchive));
       }
 
+      let retainedStateTimer = null;
       function publishRoomEvent(eventObj, customTopicKey = null) {
         state.currentSession.updatedAt = Date.now();
         saveLocal();
         const tk = customTopicKey || roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
         const evStr = JSON.stringify({ sender: CLIENT_ID, event: eventObj });
-        const includeArch = eventObj.type === 'ARCHIVE';
-        const stPayload = { ...state.currentSession };
-        if (includeArch) {
-          const roomArchs = getRoomArchives(state.currentSession.roomCode);
-          if (roomArchs.length > 0) stPayload.lastArchive = roomArchs[0];
-        }
-        const stStr = JSON.stringify({ sender: CLIENT_ID, session: stPayload });
         mqttConns.forEach(entry => {
           if (!entry.client || !entry.client.connected) return;
           try {
             entry.client.publish(`${TOPIC_PREFIX}${tk}/event`, evStr, { qos: 1, retain: false });
-            if (!customTopicKey) {
-              entry.client.publish(`${TOPIC_PREFIX}${tk}/state`, stStr, { qos: 1, retain: true });
-            }
           } catch (e) {}
         });
+        if (!customTopicKey) {
+          const includeArch = eventObj.type === 'ARCHIVE';
+          const flushState = () => {
+            retainedStateTimer = null;
+            const curTk = roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
+            const stPayload = { ...state.currentSession };
+            if (includeArch) {
+              const roomArchs = getRoomArchives(state.currentSession.roomCode);
+              if (roomArchs.length > 0) stPayload.lastArchive = roomArchs[0];
+            }
+            const stStr = JSON.stringify({ sender: CLIENT_ID, session: stPayload });
+            mqttConns.forEach(entry => {
+              if (!entry.client || !entry.client.connected) return;
+              try { entry.client.publish(`${TOPIC_PREFIX}${curTk}/state`, stStr, { qos: 1, retain: true }); } catch (e) {}
+            });
+          };
+          if (retainedStateTimer) clearTimeout(retainedStateTimer);
+          if (includeArch) flushState();
+          else retainedStateTimer = setTimeout(flushState, 350);
+        }
       }
 
       // ================= 5m EDIT WINDOW & 1h AUTO-ARCHIVE =================
@@ -2256,6 +2337,101 @@
         `;
       }
 
+      function calcMyAutoScorePay(cg) {
+        if (!cg || !cg.fullRevealBy || !mySeatId || mySeatId === cg.fullRevealBy) return null;
+        const cfg = getActiveDealScoreConfig();
+        if (!cfg.autoScore) return null;
+        const myCards = (cg.hands && cg.hands[mySeatId]) ? cg.hands[mySeatId] : [];
+        if (!myCards.length) return null;
+        const othersRanks = getOthersRevealedRanks(cg, mySeatId);
+        const myOwnRevealedRanks = new Set(
+          myCards.filter(c => c.revealed && !c.lockedByFullReveal).map(c => c.rank)
+        );
+        let unrevealedCount = 0;
+        myCards.forEach(c => {
+          const isRev = (c.revealed && !c.lockedByFullReveal) || myOwnRevealedRanks.has(c.rank);
+          const isCol = !isRev && (c.lockedByFullReveal || othersRanks.has(c.rank));
+          if (!isRev && !isCol) unrevealedCount += 1;
+        });
+        const unit = cfg.unit;
+        const isMixWin = unrevealedCount === 0;
+        const amount = isMixWin
+          ? cleanNum(cfg.mixWinMode === 'full' ? unit : unit * 0.5)
+          : cleanNum(unit * unrevealedCount);
+        const s = state.currentSession;
+        const winner = s.players.find(p => p.id === cg.fullRevealBy);
+        return {
+          winnerId: cg.fullRevealBy,
+          winnerName: winner ? winner.name : '亮牌人',
+          amount,
+          unrevealedCount,
+          isMixWin,
+          reason: isMixWin ? (cfg.mixWinMode === 'full' ? '混赢一张' : '混赢半张') : `${unrevealedCount}张未亮`
+        };
+      }
+
+      function recordAutoTransferScore(payerId, receiverId, amount) {
+        const s = state.currentSession;
+        const val = cleanNum(amount);
+        if (!payerId || !receiverId || payerId === receiverId || val <= 0) return false;
+        const raw = {};
+        const names = {};
+        s.players.forEach(p => { raw[p.id] = 0; names[p.id] = p.name; });
+        raw[payerId] = -val;
+        raw[receiverId] = val;
+        const latest = getLatestRound();
+        const curCardSnap = buildCurrentRevealedCardSnapshot();
+        let mergedIntoLatest = false;
+        if (latest && (Date.now() - new Date(latest.timestamp).getTime()) <= EDIT_WINDOW_MS) {
+          const posIds = Object.keys(latest.entries || {}).filter(pid => (Number(latest.entries[pid].raw) || 0) > 0);
+          const payerPrevRaw = latest.entries && latest.entries[payerId] ? (Number(latest.entries[payerId].raw) || 0) : 0;
+          if (posIds.length === 1 && posIds[0] === receiverId && payerPrevRaw === 0) {
+            const mergedRaw = {};
+            s.players.forEach(p => {
+              const prev = latest.entries && latest.entries[p.id] ? (Number(latest.entries[p.id].raw) || 0) : 0;
+              mergedRaw[p.id] = cleanNum(prev + (raw[p.id] || 0));
+            });
+            const out = calculateRoundOutcome(s, mergedRaw, latest.id);
+            const prevOwners = Array.isArray(latest.owners) ? latest.owners : (latest.createdBy ? [latest.createdBy] : []);
+            const nextOwners = prevOwners.includes(payerId) ? prevOwners : [...prevOwners, payerId];
+            const updatedRound = {
+              ...latest,
+              timestamp: new Date().toISOString(),
+              entries: out.entries,
+              playerNames: { ...(latest.playerNames || {}), ...names },
+              totalFee: out.totalFee,
+              owners: nextOwners,
+              cardSnapshot: curCardSnap || latest.cardSnapshot || null,
+              editedAt: Date.now()
+            };
+            s.rounds[s.rounds.length - 1] = updatedRound;
+            s.lastActivityAt = Date.now();
+            flashPlayers([payerId, receiverId]);
+            publishRoomEvent({ type: 'EDIT_ROUND', round: updatedRound, ts: Date.now() });
+            mergedIntoLatest = true;
+          }
+        }
+        if (!mergedIntoLatest) {
+          const out = calculateRoundOutcome(s, raw);
+          const roundObj = {
+            id: uid('rnd'),
+            timestamp: new Date().toISOString(),
+            note: '',
+            entries: out.entries,
+            playerNames: names,
+            totalFee: out.totalFee,
+            createdBy: payerId,
+            owners: [payerId],
+            cardSnapshot: curCardSnap
+          };
+          s.rounds.push(roundObj);
+          s.lastActivityAt = Date.now();
+          flashPlayers([payerId, receiverId]);
+          publishRoomEvent({ type: 'ADD_ROUND', round: roundObj, ts: Date.now() });
+        }
+        return true;
+      }
+
       function openCardVerifyModal() {
         const s = state.currentSession;
         const cg = s.cardGame;
@@ -2266,6 +2442,16 @@
         document.getElementById('cardVerifyDesc').textContent = `「${fuller ? fuller.name : '成员'}」已亮牌，请核对你的牌并确认。`;
         const othersRanks = getOthersRevealedRanks(cg, mySeatId);
         document.getElementById('cardVerifyGrid').innerHTML = myCards.map(c => renderMiniCardHtml(c, true, othersRanks.has(c.rank), true)).join('');
+        const previewEl = document.getElementById('cardVerifyAutoPayPreview');
+        if (previewEl) {
+          const pay = calcMyAutoScorePay(cg);
+          if (pay && pay.amount > 0) {
+            previewEl.textContent = `自动计分：将转给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+            previewEl.classList.remove('hidden');
+          } else {
+            previewEl.classList.add('hidden');
+          }
+        }
         openModal('cardVerifyModal');
       }
 
@@ -2286,6 +2472,7 @@
         openCardVerifyModal();
       }
 
+      let lastCardPanelHtml = '';
       function renderCardGamePanel() {
         const panel = document.getElementById('cardGamePanel');
         if (!panel) return;
@@ -2293,7 +2480,7 @@
         const cg = s.cardGame;
         if (!cg || !cg.hands || Object.keys(cg.hands).length === 0) {
           panel.classList.add('hidden');
-          panel.innerHTML = '';
+          if (lastCardPanelHtml !== '') { panel.innerHTML = ''; lastCardPanelHtml = ''; }
           return;
         }
         panel.classList.remove('hidden');
@@ -2352,7 +2539,7 @@
             </div>`
           : '';
 
-        panel.innerHTML = `
+        const nextPanelHtml = `
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
               <span class="text-xs font-extrabold text-slate-900 dark:text-white shrink-0">🃏 第${cg.roundNo || 1}局</span>
@@ -2368,6 +2555,10 @@
           ${prevPendingBarHtml}
           <div class="space-y-2">${rowsHtml}</div>
         `;
+        if (nextPanelHtml !== lastCardPanelHtml) {
+          panel.innerHTML = nextPanelHtml;
+          lastCardPanelHtml = nextPanelHtml;
+        }
         maybeShowCardVerifyModal();
       }
 
@@ -2382,6 +2573,10 @@
       function openDealConfigModal() {
         const s = state.currentSession;
         if (isSpectatorRestricted() || !mySeatId) { showToast('请先入座'); return; }
+        const cfg = getActiveDealScoreConfig();
+        dealAutoScore = cfg.autoScore;
+        dealScoreUnit = cfg.unit;
+        dealMixWinMode = cfg.mixWinMode;
         s.players.forEach(p => {
           if (dealCustomCounts[p.id] === undefined) dealCustomCounts[p.id] = dealUniformCount;
         });
@@ -2433,6 +2628,34 @@
           hint.innerHTML = `<span class="text-rose-600 dark:text-rose-400">共 ${totalNeed} 张，超过 54 张（含大小王）</span>`;
         } else {
           hint.textContent = `含大小王共54张 · 本局发 ${totalNeed} 张 · 剩 ${54 - totalNeed} 张`;
+        }
+        // Sync auto-score UI
+        const tog = document.getElementById('dealAutoScoreToggle');
+        const knob = document.getElementById('dealAutoScoreKnob');
+        if (tog && knob) {
+          tog.setAttribute('aria-checked', dealAutoScore ? 'true' : 'false');
+          tog.className = `relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full transition-colors ${dealAutoScore ? 'bg-amber-500' : 'bg-slate-200 dark:bg-slate-700'}`;
+          knob.className = `pointer-events-none inline-block h-5 w-5 mt-0.5 rounded-full bg-white shadow transition-transform ${dealAutoScore ? 'translate-x-5' : 'translate-x-0.5'}`;
+        }
+        const unitInput = document.getElementById('dealScoreUnitInput');
+        if (unitInput && document.activeElement !== unitInput) unitInput.value = dealScoreUnit;
+        document.querySelectorAll('.deal-unit-preset-btn').forEach(b => {
+          const act = Number(b.dataset.unitPreset) === Number(dealScoreUnit);
+          b.className = act
+            ? 'deal-unit-preset-btn min-h-[34px] rounded-lg bg-amber-500 border border-amber-500 text-xs font-extrabold text-white'
+            : 'deal-unit-preset-btn min-h-[34px] rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200';
+        });
+        document.querySelectorAll('.deal-mix-btn').forEach(b => {
+          const act = b.dataset.mixMode === dealMixWinMode;
+          b.className = act
+            ? 'deal-mix-btn px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+            : 'deal-mix-btn px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400';
+        });
+        const mixHint = document.getElementById('dealMixWinHint');
+        if (mixHint) {
+          const u = Number(dealScoreUnit) > 0 ? Number(dealScoreUnit) : 30;
+          const mixVal = cleanNum(dealMixWinMode === 'full' ? u : u * 0.5);
+          mixHint.textContent = `无未亮牌时转 ${fmtNum(mixVal)}`;
         }
       }
 
@@ -3762,10 +3985,38 @@
       document.getElementById('openDealModalBtn').addEventListener('click', quickDealFlow);
       document.getElementById('openDealConfigBtn').addEventListener('click', openDealConfigModal);
       document.getElementById('saveDealConfigOnlyBtn').addEventListener('click', () => {
+        const uVal = parseFloat(document.getElementById('dealScoreUnitInput')?.value);
+        if (Number.isFinite(uVal) && uVal > 0) dealScoreUnit = cleanNum(uVal);
         saveDealConfigLocal();
+        const cfg = { autoScore: !!dealAutoScore, unit: dealScoreUnit, mixWinMode: dealMixWinMode === 'full' ? 'full' : 'half' };
+        state.currentSession.dealScoreConfig = cfg;
+        publishRoomEvent({ type: 'DEAL_CONFIG', dealScoreConfig: cfg, ts: Date.now() });
         closeModal('dealModal');
         renderSummary();
-        showToast('发牌张数已保存', 'success');
+        showToast('发牌设置已保存', 'success');
+      });
+      document.getElementById('dealAutoScoreToggle').addEventListener('click', () => {
+        dealAutoScore = !dealAutoScore;
+        renderDealModalBody();
+      });
+      document.getElementById('dealScoreUnitInput').addEventListener('input', e => {
+        const v = parseFloat(e.target.value);
+        if (Number.isFinite(v) && v > 0) dealScoreUnit = cleanNum(v);
+        renderDealModalBody();
+      });
+      document.querySelectorAll('.deal-unit-preset-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          dealScoreUnit = Number(b.dataset.unitPreset) || 30;
+          const inp = document.getElementById('dealScoreUnitInput');
+          if (inp) inp.value = dealScoreUnit;
+          renderDealModalBody();
+        });
+      });
+      document.querySelectorAll('.deal-mix-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          dealMixWinMode = b.dataset.mixMode === 'full' ? 'full' : 'half';
+          renderDealModalBody();
+        });
       });
       function toggleMyCardState(cid, inVerifyModal = false) {
         const cg = state.currentSession.cardGame;
@@ -3922,14 +4173,26 @@
       });
       document.getElementById('confirmCardVerifyBtn').addEventListener('click', () => {
         const cg = state.currentSession.cardGame;
+        let autoPayToast = '';
         if (cg && mySeatId) {
           if (!cg.confirmedCheckBy) cg.confirmedCheckBy = {};
           cg.confirmedCheckBy[mySeatId] = true;
+          if (!cg.autoScoredBy) cg.autoScoredBy = {};
+          if (!cg.autoScoredBy[mySeatId]) {
+            const pay = calcMyAutoScorePay(cg);
+            if (pay && pay.amount > 0) {
+              cg.autoScoredBy[mySeatId] = true;
+              if (recordAutoTransferScore(mySeatId, pay.winnerId, pay.amount)) {
+                autoPayToast = `已自动转给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+              }
+            }
+          }
           cg.updatedAt = Date.now();
           publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: Date.now() });
         }
         closeModal('cardVerifyModal');
-        renderCardGamePanel();
+        renderAll();
+        if (autoPayToast) showToast(autoPayToast, 'success');
       });
       document.querySelectorAll('.deal-mode-btn').forEach(b => {
         b.addEventListener('click', () => { dealMode = b.dataset.dealMode; renderDealModalBody(); });
