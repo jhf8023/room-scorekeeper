@@ -18,7 +18,7 @@
   </script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script>
-    tailwind.config = { darkMode: 'class' };
+    if (typeof tailwind !== 'undefined') tailwind.config = { darkMode: 'class' };
   </script>
   <style>
     :root {
@@ -1062,16 +1062,39 @@
           if (savedDeal.mixWinMode === 'half' || savedDeal.mixWinMode === 'full') dealMixWinMode = savedDeal.mixWinMode;
         }
       } catch (e) {}
-      function getActiveDealScoreConfig() {
-        const sc = state.currentSession && state.currentSession.dealScoreConfig;
+      function getActiveDealConfig() {
+        const sc = (state.currentSession && (state.currentSession.dealConfig || state.currentSession.dealScoreConfig)) || null;
         if (sc && typeof sc === 'object') {
           return {
+            mode: (sc.mode === 'custom' || sc.mode === 'uniform') ? sc.mode : dealMode,
+            uniform: Number(sc.uniform) >= 1 ? Math.min(13, Number(sc.uniform)) : dealUniformCount,
+            custom: (sc.custom && typeof sc.custom === 'object') ? sc.custom : dealCustomCounts,
             autoScore: !!sc.autoScore,
             unit: Number(sc.unit) > 0 ? Number(sc.unit) : 30,
             mixWinMode: sc.mixWinMode === 'full' ? 'full' : 'half'
           };
         }
-        return { autoScore: !!dealAutoScore, unit: Number(dealScoreUnit) > 0 ? Number(dealScoreUnit) : 30, mixWinMode: dealMixWinMode === 'full' ? 'full' : 'half' };
+        return {
+          mode: dealMode,
+          uniform: dealUniformCount,
+          custom: dealCustomCounts,
+          autoScore: !!dealAutoScore,
+          unit: Number(dealScoreUnit) > 0 ? Number(dealScoreUnit) : 30,
+          mixWinMode: dealMixWinMode === 'full' ? 'full' : 'half'
+        };
+      }
+      function syncLocalDealVarsFromRoom() {
+        const cfg = getActiveDealConfig();
+        dealMode = cfg.mode;
+        dealUniformCount = cfg.uniform;
+        dealCustomCounts = { ...(cfg.custom || {}) };
+        dealAutoScore = cfg.autoScore;
+        dealScoreUnit = cfg.unit;
+        dealMixWinMode = cfg.mixWinMode;
+      }
+      function getActiveDealScoreConfig() {
+        const cfg = getActiveDealConfig();
+        return { autoScore: cfg.autoScore, unit: cfg.unit, mixWinMode: cfg.mixWinMode };
       }
       function saveDealConfigLocal() {
         try {
@@ -1421,13 +1444,17 @@
         );
 
         const useRemoteMeta = (remote.updatedAt || 0) >= (local.updatedAt || 0);
-        const prevSig = `${local.updatedAt || 0}|${(local.players || []).length}|${(local.rounds || []).length}|${local.cardGame ? (local.cardGame.id + '_' + (local.cardGame.updatedAt || 0)) : ''}|${JSON.stringify(local.dealScoreConfig || null)}`;
+        const prevSig = `${local.updatedAt || 0}|${(local.players || []).length}|${(local.rounds || []).length}|${local.cardGame ? (local.cardGame.id + '_' + (local.cardGame.updatedAt || 0)) : ''}|${JSON.stringify(local.dealConfig || local.dealScoreConfig || null)}`;
+        const nextDealCfg = useRemoteMeta
+          ? (remote.dealConfig || remote.dealScoreConfig || local.dealConfig || local.dealScoreConfig || null)
+          : (local.dealConfig || local.dealScoreConfig || remote.dealConfig || remote.dealScoreConfig || null);
         state.currentSession = {
           ...local,
           title: useRemoteMeta ? (remote.title || local.title) : local.title,
           seatsLocked: useRemoteMeta ? !!remote.seatsLocked : !!local.seatsLocked,
           feeConfig: useRemoteMeta ? (remote.feeConfig || local.feeConfig) : local.feeConfig,
-          dealScoreConfig: useRemoteMeta ? (remote.dealScoreConfig || local.dealScoreConfig || null) : (local.dealScoreConfig || remote.dealScoreConfig || null),
+          dealConfig: nextDealCfg,
+          dealScoreConfig: nextDealCfg,
           players: mergedPlayers,
           deletedPlayerIds: Array.from(delPlayerSet),
           rounds: mergedRounds,
@@ -1436,8 +1463,9 @@
           lastActivityAt: mergedRounds.length ? new Date(mergedRounds[mergedRounds.length - 1].timestamp).getTime() : null,
           updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0)
         };
+        syncLocalDealVarsFromRoom();
         const nextS = state.currentSession;
-        const nextSig = `${nextS.updatedAt || 0}|${(nextS.players || []).length}|${(nextS.rounds || []).length}|${nextS.cardGame ? (nextS.cardGame.id + '_' + (nextS.cardGame.updatedAt || 0)) : ''}|${JSON.stringify(nextS.dealScoreConfig || null)}`;
+        const nextSig = `${nextS.updatedAt || 0}|${(nextS.players || []).length}|${(nextS.rounds || []).length}|${nextS.cardGame ? (nextS.cardGame.id + '_' + (nextS.cardGame.updatedAt || 0)) : ''}|${JSON.stringify(nextS.dealConfig || nextS.dealScoreConfig || null)}`;
 
         syncRemoteLastArchive(remote);
         saveLocal(false);
@@ -1519,11 +1547,16 @@
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal(false);
           renderCardGamePanel();
-        } else if (ev.type === 'DEAL_CONFIG' && ev.dealScoreConfig) {
-          s.dealScoreConfig = ev.dealScoreConfig;
+        } else if (ev.type === 'DEAL_CONFIG' && (ev.dealConfig || ev.dealScoreConfig)) {
+          const cfg = ev.dealConfig || ev.dealScoreConfig;
+          s.dealConfig = cfg;
+          s.dealScoreConfig = cfg;
+          syncLocalDealVarsFromRoom();
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal(false);
           renderSummary();
+          const dm = document.getElementById('dealModal');
+          if (dm && !dm.classList.contains('hidden')) renderDealModalBody();
         } else if (ev.type === 'SEAT_TAKE_REQ' && ev.targetPlayerId && ev.requesterClientId) {
           if (!mySeatId || mySeatId === ev.targetPlayerId) return;
           const me = s.players.find(p => p.id === mySeatId);
@@ -2176,7 +2209,8 @@
         const actionRow = document.getElementById('roomActionRow');
         if (actionRow) actionRow.classList.toggle('hidden', restricted);
         const dealBadge = document.getElementById('dealCountBadge');
-        if (dealBadge) dealBadge.textContent = dealMode === 'custom' ? '自定义' : `${dealUniformCount}张`;
+        const activeDeal = getActiveDealConfig();
+        if (dealBadge) dealBadge.textContent = activeDeal.mode === 'custom' ? '自定义' : `${activeDeal.uniform}张`;
         const csvBtn = document.getElementById('exportCsvBtn');
         if (csvBtn) csvBtn.classList.toggle('hidden', restricted || !myPlayer);
       }
@@ -2288,9 +2322,9 @@
             deck.push({ id: `${s}_${r}`, suit: s, rank: r, color: c, revealed: false, penalty: false, revealedAt: null, lockedByFullReveal: false });
           });
         });
-        // Complete 54-card deck including Big & Small Joker (single-char rank)
-        deck.push({ id: 'JOKER_BIG', suit: '👑', rank: '大', color: 'red', isJoker: true, revealed: false, penalty: false, revealedAt: null, lockedByFullReveal: false });
-        deck.push({ id: 'JOKER_SMALL', suit: '🃏', rank: '小', color: 'black', isJoker: true, revealed: false, penalty: false, revealedAt: null, lockedByFullReveal: false });
+        // Complete 54-card deck including Big & Small Joker (pure text, no icon)
+        deck.push({ id: 'JOKER_BIG', suit: '', rank: '大王', color: 'red', isJoker: true, revealed: false, penalty: false, revealedAt: null, lockedByFullReveal: false });
+        deck.push({ id: 'JOKER_SMALL', suit: '', rank: '小王', color: 'black', isJoker: true, revealed: false, penalty: false, revealedAt: null, lockedByFullReveal: false });
         for (let i = deck.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
           const tmp = deck[i]; deck[i] = deck[j]; deck[j] = tmp;
@@ -2428,10 +2462,10 @@
         const rankCls = isRed ? 'jfx-rank-red' : 'jfx-rank-black';
         const suitCls = rankCls;
 
-        const displayRank = card.rank === '大王' ? '大' : (card.rank === '小王' ? '小' : card.rank);
-        const isJoker = !!card.isJoker || displayRank === '大' || displayRank === '小';
-        const rankSize = displayRank === '10' ? 'text-xl tracking-tight' : 'text-2xl';
-        const suitSize = isJoker ? 'text-xl' : 'text-2xl';
+        const isJoker = !!card.isJoker || card.id === 'JOKER_BIG' || card.id === 'JOKER_SMALL' || card.rank === '大王' || card.rank === '小王' || card.rank === '大' || card.rank === '小';
+        const displayRank = isJoker ? (isRed ? '大王' : '小王') : card.rank;
+        const rankSize = isJoker ? 'text-base tracking-tight' : (displayRank === '10' ? 'text-xl tracking-tight' : 'text-2xl');
+        const suitHtml = isJoker ? '' : `<span class="text-2xl leading-none ${suitCls}">${card.suit}</span>`;
         const bottomTag = isCollided
           ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-amber-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">撞牌</span>'
           : (isConfirmedUnrevealed
@@ -2443,7 +2477,7 @@
             ${penaltyBadge}
             ${card.revealed && isMine && !isCollided ? '<span data-rev-check="1" class="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-extrabold flex items-center justify-center shadow-sm">✓</span>' : ''}
             <span class="${rankSize} font-black leading-none ${rankCls}">${escapeHtml(displayRank)}</span>
-            <span class="${suitSize} leading-none ${suitCls}">${card.suit}</span>
+            ${suitHtml}
             ${bottomTag}
           </${closeTag}>
         `;
@@ -2735,10 +2769,7 @@
       function openDealConfigModal() {
         const s = state.currentSession;
         if (isSpectatorRestricted() || !mySeatId) { showToast('请先入座'); return; }
-        const cfg = getActiveDealScoreConfig();
-        dealAutoScore = cfg.autoScore;
-        dealScoreUnit = cfg.unit;
-        dealMixWinMode = cfg.mixWinMode;
+        syncLocalDealVarsFromRoom();
         s.players.forEach(p => {
           if (dealCustomCounts[p.id] === undefined) dealCustomCounts[p.id] = dealUniformCount;
         });
@@ -2826,13 +2857,15 @@
       }
 
       function executeDealCards() {
+        syncLocalDealVarsFromRoom();
         saveDealConfigLocal();
         const s = state.currentSession;
-        const isUniform = dealMode === 'uniform';
+        const activeCfg = getActiveDealConfig();
+        const isUniform = activeCfg.mode === 'uniform';
         const counts = {};
         let totalNeed = 0;
         s.players.forEach(p => {
-          const c = Math.max(0, Math.min(13, parseInt(isUniform ? dealUniformCount : (dealCustomCounts[p.id] ?? dealUniformCount), 10) || 0));
+          const c = Math.max(0, Math.min(13, parseInt(isUniform ? activeCfg.uniform : ((activeCfg.custom && activeCfg.custom[p.id]) ?? activeCfg.uniform), 10) || 0));
           counts[p.id] = c;
           totalNeed += c;
         });
@@ -3003,8 +3036,9 @@
               : '';
 
         const fmtCardTag = c => {
-          const dr = c.rank === '大王' ? '大' : (c.rank === '小王' ? '小' : c.rank);
-          return `<span class="inline-flex items-center font-bold ${c.color === 'red' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}">${c.suit}${dr}</span>`;
+          const isJk = c.rank === '大王' || c.rank === '小王' || c.rank === '大' || c.rank === '小' || c.suit === '👑' || c.suit === '🃏';
+          const text = isJk ? (c.color === 'red' ? '大王' : '小王') : `${c.suit}${c.rank}`;
+          return `<span class="inline-flex items-center font-bold ${c.color === 'red' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}">${text}</span>`;
         };
         const dotRev = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-emerald-500 text-white text-[10px] font-extrabold shrink-0">亮</span>';
         const dotCol = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-amber-500 text-white text-[10px] font-extrabold shrink-0">撞</span>';
@@ -4305,12 +4339,20 @@
         const uVal = parseFloat(document.getElementById('dealScoreUnitInput')?.value);
         if (Number.isFinite(uVal) && uVal > 0) dealScoreUnit = cleanNum(uVal);
         saveDealConfigLocal();
-        const cfg = { autoScore: !!dealAutoScore, unit: dealScoreUnit, mixWinMode: dealMixWinMode === 'full' ? 'full' : 'half' };
+        const cfg = {
+          mode: dealMode,
+          uniform: dealUniformCount,
+          custom: { ...dealCustomCounts },
+          autoScore: !!dealAutoScore,
+          unit: dealScoreUnit,
+          mixWinMode: dealMixWinMode === 'full' ? 'full' : 'half'
+        };
+        state.currentSession.dealConfig = cfg;
         state.currentSession.dealScoreConfig = cfg;
-        publishRoomEvent({ type: 'DEAL_CONFIG', dealScoreConfig: cfg, ts: Date.now() });
+        publishRoomEvent({ type: 'DEAL_CONFIG', dealConfig: cfg, dealScoreConfig: cfg, ts: Date.now() });
         closeModal('dealModal');
         renderSummary();
-        showToast('发牌设置已保存', 'success');
+        showToast('发牌设置已同步全房', 'success');
       });
       document.getElementById('dealAutoScoreToggle').addEventListener('click', () => {
         dealAutoScore = !dealAutoScore;
