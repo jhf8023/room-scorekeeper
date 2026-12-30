@@ -347,6 +347,10 @@
         </button>
       </div>
       <div class="p-4 modal-safe-footer space-y-3.5">
+        <div id="quickPayTargetPickerWrap" class="hidden space-y-1.5">
+          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">付给谁</div>
+          <div id="quickPayTargetPicker" class="flex flex-wrap gap-1.5"></div>
+        </div>
         <div class="text-center relative">
           <label id="quickPayInputLabel" for="quickPayInput" class="block text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">付出积分</label>
           <div class="relative flex items-center justify-center">
@@ -832,7 +836,8 @@
       let activeTab = 'room';
       let statsScope = 'current';
       let quickPayTargetId = null;
-      let quickPayDir = 'pay'; // 'pay' | 'receive'
+      let editingMyPayRoundId = null;
+      let quickPayDir = 'pay'; // unused legacy var removed in UI
       let sheetMode = 'single'; // 'single' | 'multi'
       let sheetScorerId = null;
       let sheetPayerInputs = {}; // single: payerId -> amount; multi: playerId -> signed or separate? We use sheetMultiSign + sheetPayerInputs
@@ -1821,33 +1826,33 @@
 
         const remMs = getRoundRemainingMs(r);
         const myPlayer = state.currentSession.players.some(p => p.id === mySeatId);
-        // Permission: spectators cannot edit/undo; seated users can ONLY edit/undo their own records
+        // Only show edit/undo to the user who actually paid/created; show NOTHING on other people's screens
         const owners = Array.isArray(r.owners) ? r.owners : (r.createdBy ? [r.createdBy] : []);
-        const isSoleOwner = myPlayer && mySeatId && owners.length === 1 && owners[0] === mySeatId;
-        const isMergedParticipant = myPlayer && mySeatId && owners.length > 1 && owners.includes(mySeatId) && r.entries && r.entries[mySeatId] && (Number(r.entries[mySeatId].raw) || 0) < 0;
-        const canEditFull = remMs > 0 && isSoleOwner;
-        const canUndoMine = remMs > 0 && isMergedParticipant;
+        const myEntry = mySeatId && r.entries ? r.entries[mySeatId] : null;
+        const myPaidAmt = myEntry && (Number(myEntry.raw) || 0) < 0 ? Math.abs(Number(myEntry.raw)) : 0;
+        const isMyPayRecord = myPlayer && mySeatId && myPaidAmt > 0 && owners.includes(mySeatId);
+        const isMyFullSheetRecord = myPlayer && mySeatId && !myPaidAmt && owners.length === 1 && owners[0] === mySeatId;
 
-        const rightActions = canEditFull
+        const rightActions = (remMs > 0 && isMyPayRecord)
           ? `
             <div class="flex items-center gap-1.5 shrink-0">
-              <button type="button" data-edit-round="${r.id}" class="min-h-[34px] px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold tabular-nums">
+              <button type="button" data-edit-my-pay="${r.id}" class="min-h-[34px] px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold tabular-nums">
                 修改 <span data-countdown-sec="${r.id}">${fmtCountdown(remMs)}</span>
               </button>
-              <button type="button" data-undo-round="${r.id}" class="min-h-[34px] px-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-xs font-bold">
+              <button type="button" data-undo-mine="${r.id}" class="min-h-[34px] px-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-xs font-bold">
                 撤销
               </button>
             </div>
           `
-          : canUndoMine
+          : (remMs > 0 && isMyFullSheetRecord)
             ? `
               <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" data-undo-mine="${r.id}" class="min-h-[34px] px-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-xs font-bold tabular-nums">
-                  撤回我的 <span data-countdown-sec="${r.id}">${fmtCountdown(remMs)}</span>
+                <button type="button" data-undo-round="${r.id}" class="min-h-[34px] px-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-xs font-bold tabular-nums">
+                  撤销 <span data-countdown-sec="${r.id}">${fmtCountdown(remMs)}</span>
                 </button>
               </div>
             `
-            : `<span class="inline-flex items-center gap-1 text-slate-400 dark:text-slate-500 text-[11px] shrink-0">${LOCK_SVG}${remMs > 0 ? '仅本人可改' : '锁定'}</span>`;
+            : '';
 
         return `
           <div class="card rounded-2xl px-3.5 py-2.5 space-y-1.5">
@@ -2133,8 +2138,21 @@
         renderAll();
       }
 
-      // Quick Pay (always current player paying target)
-      function openQuickPay(targetId) {
+      // Quick Pay (always current player paying target; also used for editing my own payment: target + amount only)
+      function renderQuickPayTargetPicker() {
+        const s = state.currentSession;
+        const others = s.players.filter(p => p.id !== mySeatId);
+        document.getElementById('quickPayTargetPicker').innerHTML = others.map(p => {
+          const act = p.id === quickPayTargetId;
+          return `
+            <button type="button" data-qp-target="${p.id}" class="min-h-[34px] px-3 rounded-xl text-xs font-bold border transition-colors ${act ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">
+              ${escapeHtml(p.name)}
+            </button>
+          `;
+        }).join('');
+      }
+
+      function openQuickPay(targetId, editRound = null) {
         if (!mySeatId || !state.currentSession.players.some(p => p.id === mySeatId)) {
           showToast('当前为围观状态，请先入座再快捷记分');
           if (!state.currentSession.seatsLocked) openSeatModal();
@@ -2144,10 +2162,24 @@
         const me = s.players.find(p => p.id === mySeatId);
         const target = s.players.find(p => p.id === targetId);
         if (!me || !target || me.id === target.id) return;
+
+        editingMyPayRoundId = editRound ? editRound.id : null;
         quickPayTargetId = targetId;
-        document.getElementById('quickPayTitle').textContent = `${me.name} → ${target.name}`;
+        const pickerWrap = document.getElementById('quickPayTargetPickerWrap');
+        if (editRound) {
+          pickerWrap.classList.remove('hidden');
+          renderQuickPayTargetPicker();
+          document.getElementById('quickPayTitle').textContent = '修改我的付分';
+          document.getElementById('confirmQuickPayBtn').textContent = '保存修改';
+          const myAmt = editRound.entries && editRound.entries[mySeatId] ? Math.abs(Number(editRound.entries[mySeatId].raw) || 0) : 0;
+          document.getElementById('quickPayInput').value = myAmt > 0 ? String(myAmt) : '';
+        } else {
+          pickerWrap.classList.add('hidden');
+          document.getElementById('quickPayTitle').textContent = `${me.name} → ${target.name}`;
+          document.getElementById('confirmQuickPayBtn').textContent = '确认记录';
+          document.getElementById('quickPayInput').value = '';
+        }
         document.getElementById('quickPayInputLabel').textContent = `付给 ${target.name} 的积分`;
-        document.getElementById('quickPayInput').value = '';
         updateQuickPayPreview();
         openModal('quickPayModal');
         setTimeout(() => document.getElementById('quickPayInput').focus(), 60);
@@ -2198,6 +2230,76 @@
         const btn = document.getElementById('confirmQuickPayBtn');
         btn.disabled = true;
         try {
+          // Editing my own payment inside an existing round (only updates my target & amount, never touches others)
+          if (editingMyPayRoundId) {
+            if (!isRoundEditable(editingMyPayRoundId)) {
+              editingMyPayRoundId = null;
+              closeModal('quickPayModal');
+              showToast('已超过 1 分钟锁定窗口', 'error');
+              renderAll();
+              return;
+            }
+            const idx = s.rounds.findIndex(r => r.id === editingMyPayRoundId);
+            const r = idx !== -1 ? s.rounds[idx] : null;
+            if (r) {
+              const oldMyPaid = r.entries && r.entries[mySeatId] ? Math.abs(Number(r.entries[mySeatId].raw) || 0) : 0;
+              const oldReceiverId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0);
+              const othersExistInRound = Object.keys(r.entries || {}).some(pid => pid !== mySeatId && (Number(r.entries[pid].raw) || 0) < 0);
+
+              if (!othersExistInRound || oldReceiverId === receiverId) {
+                // Update in place
+                const nextRaw = {};
+                s.players.forEach(p => {
+                  let v = r.entries && r.entries[p.id] ? (Number(r.entries[p.id].raw) || 0) : 0;
+                  if (p.id === mySeatId) v = -amt;
+                  else if (p.id === oldReceiverId && oldReceiverId === receiverId) v = Math.max(0, cleanNum(v - oldMyPaid + amt));
+                  else if (p.id === oldReceiverId) v = Math.max(0, cleanNum(v - oldMyPaid));
+                  else if (p.id === receiverId) v = cleanNum(v + amt);
+                  nextRaw[p.id] = v;
+                });
+                const out = calculateRoundOutcome(s, nextRaw, r.id);
+                const updated = { ...r, entries: out.entries, playerNames: { ...(r.playerNames || {}), ...names }, totalFee: out.totalFee, editedAt: Date.now() };
+                s.rounds[idx] = updated;
+                flashPlayers([payerId, receiverId]);
+                publishRoomEvent({ type: 'EDIT_ROUND', round: updated, ts: Date.now() });
+              } else {
+                // Changed target inside a multi-payer merged round: remove my old part from old round and add new round for my payment
+                const oldRaw = {};
+                s.players.forEach(p => {
+                  let v = r.entries && r.entries[p.id] ? (Number(r.entries[p.id].raw) || 0) : 0;
+                  if (p.id === mySeatId) v = 0;
+                  else if (p.id === oldReceiverId) v = Math.max(0, cleanNum(v - oldMyPaid));
+                  oldRaw[p.id] = v;
+                });
+                const outOld = calculateRoundOutcome(s, oldRaw, r.id);
+                const updatedOld = { ...r, entries: outOld.entries, totalFee: outOld.totalFee, owners: (r.owners || []).filter(id => id !== mySeatId), editedAt: Date.now() };
+                s.rounds[idx] = updatedOld;
+                publishRoomEvent({ type: 'EDIT_ROUND', round: updatedOld, ts: Date.now() });
+
+                const outNew = calculateRoundOutcome(s, raw);
+                const newRound = {
+                  id: uid('rnd'),
+                  timestamp: new Date().toISOString(),
+                  note: '',
+                  entries: outNew.entries,
+                  playerNames: names,
+                  totalFee: outNew.totalFee,
+                  createdBy: mySeatId,
+                  owners: [mySeatId]
+                };
+                s.rounds.push(newRound);
+                s.lastActivityAt = Date.now();
+                flashPlayers([payerId, receiverId]);
+                publishRoomEvent({ type: 'ADD_ROUND', round: newRound, ts: Date.now() });
+              }
+            }
+            editingMyPayRoundId = null;
+            closeModal('quickPayModal');
+            renderAll();
+            showToast('已保存修改', 'success');
+            return;
+          }
+
           // Smart round merge: if multiple losers pay the SAME winner within 90s (and this payer hasn't paid in latest round), merge into 1 round!
           const MERGE_WINDOW_MS = 90 * 1000;
           const latest = getLatestRound();
@@ -2723,6 +2825,15 @@
       });
 
       // Quick pay events
+      document.getElementById('quickPayTargetPicker').addEventListener('click', e => {
+        const b = e.target.closest('[data-qp-target]');
+        if (!b) return;
+        quickPayTargetId = b.dataset.qpTarget;
+        const target = state.currentSession.players.find(p => p.id === quickPayTargetId);
+        if (target) document.getElementById('quickPayInputLabel').textContent = `付给 ${target.name} 的积分`;
+        renderQuickPayTargetPicker();
+        updateQuickPayPreview();
+      });
       document.getElementById('quickPayInput').addEventListener('input', updateQuickPayPreview);
       document.getElementById('clearQuickPayBtn').addEventListener('click', () => {
         document.getElementById('quickPayInput').value = '';
@@ -2815,6 +2926,16 @@
       function handleRoundActionClick(e) {
         if (isSpectatorRestricted() || !mySeatId) return;
         const s = state.currentSession;
+        const editMyPayBtn = e.target.closest('[data-edit-my-pay]');
+        if (editMyPayBtn) {
+          const rid = editMyPayBtn.dataset.editMyPay;
+          const r = s.rounds.find(x => x.id === rid);
+          if (!r || !isRoundEditable(rid)) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
+          const posId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0 && pid !== mySeatId)
+            || (s.players.find(p => p.id !== mySeatId) || {}).id;
+          if (posId) openQuickPay(posId, r);
+          return;
+        }
         const editBtn = e.target.closest('[data-edit-round]');
         if (editBtn) {
           const rid = editBtn.dataset.editRound;
