@@ -1485,7 +1485,13 @@
 
         syncRemoteLastArchive(remote);
         saveLocal(false);
-        if (nextSig !== prevSig) renderAll();
+        if (nextSig !== prevSig) {
+          renderAll();
+          const dm = document.getElementById('dealModal');
+          if (dm && !dm.classList.contains('hidden')) renderDealModalBody();
+          const vm = document.getElementById('cardVerifyModal');
+          if (vm && !vm.classList.contains('hidden')) updateVerifyAutoPayPreview(verifyingPrevRound ? (nextS.cardGame && nextS.cardGame.prevPendingGame) : nextS.cardGame);
+        }
       }
 
       function applyRemoteEvent(ev) {
@@ -4369,10 +4375,9 @@
       // Card dealing & reveal events
       document.getElementById('openDealModalBtn').addEventListener('click', quickDealFlow);
       document.getElementById('openDealConfigBtn').addEventListener('click', openDealConfigModal);
-      document.getElementById('saveDealConfigOnlyBtn').addEventListener('click', () => {
+      function commitDealConfigToRoom(showSavedToast = false) {
         const uVal = parseFloat(document.getElementById('dealScoreUnitInput')?.value);
         if (Number.isFinite(uVal) && uVal > 0) dealScoreUnit = cleanNum(uVal);
-        saveDealConfigLocal();
         const prevCfg = state.currentSession.dealConfig || state.currentSession.dealScoreConfig || null;
         const now = Date.now();
         const cfg = {
@@ -4388,13 +4393,17 @@
         state.currentSession.dealConfig = cfg;
         state.currentSession.dealScoreConfig = cfg;
         publishRoomEvent({ type: 'DEAL_CONFIG', dealConfig: cfg, dealScoreConfig: cfg, ts: now });
-        closeModal('dealModal');
         renderSummary();
-        showToast('发牌设置已同步全房', 'success');
+        if (showSavedToast) showToast('发牌设置已同步全房', 'success');
+      }
+      document.getElementById('saveDealConfigOnlyBtn').addEventListener('click', () => {
+        commitDealConfigToRoom(true);
+        closeModal('dealModal');
       });
       document.getElementById('dealAutoScoreToggle').addEventListener('click', () => {
         dealAutoScore = !dealAutoScore;
         renderDealModalBody();
+        commitDealConfigToRoom(false);
         if (dealAutoScore) {
           requestAnimationFrame(() => {
             const body = document.getElementById('dealModalBody');
@@ -4402,10 +4411,15 @@
           });
         }
       });
+      let unitSyncTimer = null;
       document.getElementById('dealScoreUnitInput').addEventListener('input', e => {
         const v = parseFloat(e.target.value);
-        if (Number.isFinite(v) && v > 0) dealScoreUnit = cleanNum(v);
-        renderDealModalBody();
+        if (Number.isFinite(v) && v > 0) {
+          dealScoreUnit = cleanNum(v);
+          renderDealModalBody();
+          if (unitSyncTimer) clearTimeout(unitSyncTimer);
+          unitSyncTimer = setTimeout(() => commitDealConfigToRoom(false), 300);
+        }
       });
       document.querySelectorAll('.deal-unit-preset-btn').forEach(b => {
         b.addEventListener('click', () => {
@@ -4413,12 +4427,14 @@
           const inp = document.getElementById('dealScoreUnitInput');
           if (inp) inp.value = dealScoreUnit;
           renderDealModalBody();
+          commitDealConfigToRoom(false);
         });
       });
       document.querySelectorAll('.deal-mix-btn').forEach(b => {
         b.addEventListener('click', () => {
           dealMixWinMode = b.dataset.mixMode === 'full' ? 'full' : 'half';
           renderDealModalBody();
+          commitDealConfigToRoom(false);
         });
       });
       function patchOwnCardElInPlace(container, card) {
@@ -4736,22 +4752,25 @@
         });
       });
       document.querySelectorAll('.deal-mode-btn').forEach(b => {
-        b.addEventListener('click', () => { dealMode = b.dataset.dealMode; renderDealModalBody(); });
+        b.addEventListener('click', () => { dealMode = b.dataset.dealMode; renderDealModalBody(); commitDealConfigToRoom(false); });
       });
       document.querySelectorAll('.deal-preset-btn').forEach(b => {
-        b.addEventListener('click', () => { dealUniformCount = Number(b.dataset.dealPreset) || 2; renderDealModalBody(); });
+        b.addEventListener('click', () => { dealUniformCount = Number(b.dataset.dealPreset) || 2; renderDealModalBody(); commitDealConfigToRoom(false); });
       });
       document.getElementById('dealUniformInput').addEventListener('input', e => {
         dealUniformCount = Math.max(1, Math.min(13, parseInt(e.target.value, 10) || 1));
         renderDealModalBody();
+        commitDealConfigToRoom(false);
       });
       document.getElementById('dealUniformMinusBtn').addEventListener('click', () => {
         dealUniformCount = Math.max(1, dealUniformCount - 1);
         renderDealModalBody();
+        commitDealConfigToRoom(false);
       });
       document.getElementById('dealUniformPlusBtn').addEventListener('click', () => {
         dealUniformCount = Math.min(13, dealUniformCount + 1);
         renderDealModalBody();
+        commitDealConfigToRoom(false);
       });
       document.getElementById('dealCustomList').addEventListener('click', e => {
         const btn = e.target.closest('[data-custom-delta]');
@@ -4761,6 +4780,7 @@
         const cur = Number(dealCustomCounts[pid] ?? dealUniformCount) || 0;
         dealCustomCounts[pid] = Math.max(0, Math.min(13, cur + delta));
         renderDealModalBody();
+        commitDealConfigToRoom(false);
       });
       document.getElementById('penaltyPlayerList').addEventListener('click', e => {
         const btn = e.target.closest('[data-penalty-pid]');
