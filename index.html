@@ -282,6 +282,23 @@
         </table>
       </div>
 
+      <!-- Luck Index Card -->
+      <div id="luckStatsCard" class="card rounded-2xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">🍀 运气指数</h3>
+            <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">对子牌数 + 撞牌张数 + 混赢×2</p>
+          </div>
+          <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
+            <button type="button" data-luck-tab="index" class="luck-tab-btn px-2.5 py-1 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">总指数</button>
+            <button type="button" data-luck-tab="pair" class="luck-tab-btn px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400">对子</button>
+            <button type="button" data-luck-tab="collided" class="luck-tab-btn px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400">撞牌</button>
+            <button type="button" data-luck-tab="mixwin" class="luck-tab-btn px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400">混赢</button>
+          </div>
+        </div>
+        <div id="luckStatsBody" class="space-y-2"></div>
+      </div>
+
       <div class="space-y-2 pt-0.5">
         <div class="flex items-center justify-between px-0.5">
           <div>
@@ -573,7 +590,7 @@
 
   <!-- MODAL: Deal Cards Setup (Uniform or Per-Player counts + Auto Score) -->
   <div id="dealModal" class="fixed inset-0 z-50 hidden bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-slate-50 dark:bg-slate-950 rounded-t-3xl sm:rounded-3xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-slate-200/80 dark:border-slate-800">
+    <div class="bg-slate-50 dark:bg-slate-950 rounded-t-3xl sm:rounded-3xl w-full max-w-[672px] max-h-[90vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-slate-200/80 dark:border-slate-800">
       <!-- Header -->
       <div class="px-5 pt-4 pb-3.5 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between shrink-0">
         <div>
@@ -586,7 +603,7 @@
       </div>
 
       <!-- Scrollable Body -->
-      <div class="p-4 overflow-y-auto space-y-3.5">
+      <div id="dealModalBody" class="p-4 overflow-y-auto space-y-3.5">
         <!-- Card 1: Card Count -->
         <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 p-4 space-y-4 shadow-sm">
           <div class="flex items-center justify-between gap-3">
@@ -696,7 +713,7 @@
   <div id="cardVerifyModal" class="fixed inset-0 z-50 hidden bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
       <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-        <h3 class="font-bold text-slate-900 dark:text-white text-base">🃏 核对亮牌</h3>
+        <h3 id="cardVerifyTitle" class="font-bold text-slate-900 dark:text-white text-base">🃏 核对亮牌</h3>
         <button data-close-modal="cardVerifyModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
@@ -1000,6 +1017,8 @@
       let mySeatId = loadMySeatId(state.currentSession.roomCode, state.currentSession.roomPin);
       let activeTab = 'room';
       let statsScope = 'current';
+      let luckTab = 'index'; // 'index' | 'pair' | 'collided' | 'mixwin'
+      let verifyingPrevRound = false;
       let quickPayTargetId = null;
       let editingMyPayRoundId = null;
       let backfillRoundId = null;
@@ -2288,13 +2307,13 @@
         if (!Array.isArray(cg.history)) cg.history = [];
         const summary = {};
         snap.forEach(item => { summary[item.pid] = { name: item.name, revealed: item.revealed, unrevealed: item.unrevealed, collided: item.collided }; });
-        const histEntry = { id: cg.id, roundNo: cg.roundNo || 1, finishedAt: Date.now(), summary };
+        const histEntry = { id: cg.id, roundNo: cg.roundNo || 1, fullRevealBy: cg.fullRevealBy || null, finishedAt: Date.now(), summary };
         const hIdx = cg.history.findIndex(h => h && (h.id === cg.id || h.roundNo === histEntry.roundNo));
         if (hIdx !== -1) cg.history[hIdx] = histEntry;
         else cg.history.unshift(histEntry);
         cg.history = cg.history.slice(0, 10);
         cg.updatedAt = Date.now();
-        return { roundNo: cg.roundNo || 1, list: snap };
+        return { roundNo: cg.roundNo || 1, fullRevealBy: cg.fullRevealBy || null, list: snap };
       }
 
       function renderMiniCardHtml(card, isMine, otherMatchedRank = false, inVerifyModal = false) {
@@ -2467,6 +2486,9 @@
         if (!cg || !cg.fullRevealBy || !mySeatId || mySeatId === cg.fullRevealBy) return;
         const myCards = (cg.hands && cg.hands[mySeatId]) ? cg.hands[mySeatId] : [];
         if (!myCards.length) return;
+        verifyingPrevRound = false;
+        const titleEl = document.getElementById('cardVerifyTitle');
+        if (titleEl) titleEl.textContent = '🃏 核对亮牌';
         const fuller = s.players.find(p => p.id === cg.fullRevealBy);
         document.getElementById('cardVerifyDesc').textContent = `「${fuller ? fuller.name : '成员'}」已亮牌，请核对你的牌并确认。`;
         const othersRanks = getOthersRevealedRanks(cg, mySeatId);
@@ -2482,6 +2504,50 @@
           }
         }
         openModal('cardVerifyModal');
+      }
+
+      function openPrevRoundConfirmModal() {
+        const s = state.currentSession;
+        const cg = s.cardGame;
+        if (!cg || !mySeatId || !Array.isArray(cg.prevUnconfirmed)) return;
+        const pg = cg.prevPendingGame;
+        const myPrevCards = pg && pg.hands && pg.hands[mySeatId] ? pg.hands[mySeatId] : null;
+        if (myPrevCards && myPrevCards.length) {
+          verifyingPrevRound = true;
+          const titleEl = document.getElementById('cardVerifyTitle');
+          if (titleEl) titleEl.textContent = `🃏 确认第${pg.roundNo || ''}局亮牌`;
+          const fuller = pg.fullRevealBy ? s.players.find(p => p.id === pg.fullRevealBy) : null;
+          document.getElementById('cardVerifyDesc').textContent = fuller
+            ? `上一局「${fuller.name}」已亮牌，请核对你的牌并确认。`
+            : `请核对上一局（第${pg.roundNo || ''}局）你的牌并确认。`;
+          const othersRanks = getOthersRevealedRanks(pg, mySeatId);
+          document.getElementById('cardVerifyGrid').innerHTML = myPrevCards.map(c => renderMiniCardHtml(c, true, othersRanks.has(c.rank), true)).join('');
+          const previewEl = document.getElementById('cardVerifyAutoPayPreview');
+          if (previewEl) {
+            const pay = (pg.fullRevealBy && !(pg.autoScoredBy && pg.autoScoredBy[mySeatId])) ? calcMyAutoScorePay(pg) : null;
+            if (pay && pay.amount > 0) {
+              previewEl.textContent = `自动计分：将转给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+              previewEl.classList.remove('hidden');
+            } else {
+              previewEl.classList.add('hidden');
+            }
+          }
+          openModal('cardVerifyModal');
+          return;
+        }
+        askConfirm(
+          '确认上一局？',
+          '确认上一局牌面无误后，将解除本局亮牌限制。',
+          () => {
+            const curCg = state.currentSession.cardGame;
+            if (!curCg || !mySeatId || !Array.isArray(curCg.prevUnconfirmed)) return;
+            curCg.prevUnconfirmed = curCg.prevUnconfirmed.filter(x => x.pid !== mySeatId);
+            curCg.updatedAt = Date.now();
+            publishRoomEvent({ type: 'CARD_UPDATE', cardGame: curCg, ts: curCg.updatedAt });
+            renderCardGamePanel();
+          },
+          '确认亮牌'
+        );
       }
 
       function maybeShowCardVerifyModal() {
@@ -2715,13 +2781,22 @@
 
         const prevCg = s.cardGame;
         let prevUnconfirmed = [];
+        let prevPendingGame = null;
         if (prevCg && prevCg.hands && Object.keys(prevCg.hands).length > 0) {
           buildCurrentRevealedCardSnapshot();
           const curPending = getUnconfirmedPlayers(prevCg);
           if (curPending.length > 0) {
             prevUnconfirmed = curPending;
+            prevPendingGame = {
+              id: prevCg.id,
+              roundNo: prevCg.roundNo || 1,
+              fullRevealBy: prevCg.fullRevealBy || null,
+              hands: JSON.parse(JSON.stringify(prevCg.hands || {})),
+              autoScoredBy: { ...(prevCg.autoScoredBy || {}) }
+            };
           } else if (Array.isArray(prevCg.prevUnconfirmed) && prevCg.prevUnconfirmed.length > 0) {
             prevUnconfirmed = prevCg.prevUnconfirmed.slice();
+            prevPendingGame = prevCg.prevPendingGame || null;
           }
         }
         const prevHistory = (prevCg && Array.isArray(prevCg.history)) ? prevCg.history.slice(0, 10) : [];
@@ -2739,6 +2814,7 @@
           fullRevealRanks: [],
           confirmedCheckBy: {},
           prevUnconfirmed,
+          prevPendingGame,
           history: prevHistory
         };
         s.cardGame = cg;
@@ -2854,19 +2930,19 @@
               `
               : '';
 
-        const fmtCardTag = c => `<span class="inline-flex items-center font-bold ${c.color === 'red' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}">${c.suit}${c.rank}${c.penalty ? '<sup class="text-orange-500">罚</sup>' : ''}</span>`;
-        const dotRev = '<span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-emerald-500 text-white text-[9px] font-extrabold shrink-0">亮</span>';
-        const dotCol = '<span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-500 text-white text-[9px] font-extrabold shrink-0">撞</span>';
-        const dotUnrev = '<span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-400 dark:bg-slate-600 text-white text-[9px] font-extrabold shrink-0">未</span>';
+        const fmtCardTag = c => `<span class="inline-flex items-center font-bold ${c.color === 'red' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}">${c.suit}${c.rank}</span>`;
+        const dotRev = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-emerald-500 text-white text-[10px] font-extrabold shrink-0">亮</span>';
+        const dotCol = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-amber-500 text-white text-[10px] font-extrabold shrink-0">撞</span>';
+        const dotUnrev = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-slate-400 dark:bg-slate-600 text-white text-[10px] font-extrabold shrink-0">未</span>';
         const cardSnapHtml = (r.cardSnapshot && Array.isArray(r.cardSnapshot.list) && r.cardSnapshot.list.length)
-          ? `<div class="pt-1.5 border-t border-slate-100 dark:border-slate-800 space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+          ? `<div class="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5 text-[13px] text-slate-500 dark:text-slate-400">
               ${r.cardSnapshot.list.map(item => {
                 const rev = Array.isArray(item.revealed) ? item.revealed : (Array.isArray(item.cards) ? item.cards : []);
                 const unrevRaw = Array.isArray(item.unrevealed) ? item.unrevealed : [];
                 const col = Array.isArray(item.collided) ? item.collided : unrevRaw.filter(c => c.otherMatched);
                 const unrev = Array.isArray(item.collided) ? unrevRaw : unrevRaw.filter(c => !c.otherMatched);
                 return `<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 leading-snug">
-                  <span class="font-bold text-slate-700 dark:text-slate-200 shrink-0">${escapeHtml(item.name)}</span>
+                  <span class="font-bold text-slate-800 dark:text-slate-100 shrink-0">${escapeHtml(item.name)}</span>
                   ${rev.length ? `<span class="inline-flex flex-wrap items-center gap-1">${dotRev}${rev.map(fmtCardTag).join(' ')}</span>` : ''}
                   ${col.length ? `<span class="inline-flex flex-wrap items-center gap-1">${dotCol}${col.map(fmtCardTag).join(' ')}</span>` : ''}
                   ${unrev.length ? `<span class="inline-flex flex-wrap items-center gap-1 opacity-75">${dotUnrev}${unrev.map(fmtCardTag).join(' ')}</span>` : ''}
@@ -2876,18 +2952,18 @@
           : '';
 
         return `
-          <div class="card rounded-2xl px-3.5 py-2.5 space-y-1.5 ${isMismatchRow ? 'border-amber-300 dark:border-amber-700' : ''}">
+          <div class="card rounded-2xl px-4 py-3 space-y-2 ${isMismatchRow ? 'border-amber-300 dark:border-amber-700' : ''}">
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500 tabular-nums min-w-0">
-                <span class="text-slate-700 dark:text-slate-200 font-bold shrink-0">第${num}轮</span>
+              <div class="flex items-center gap-1.5 text-xs font-semibold text-slate-400 dark:text-slate-500 tabular-nums min-w-0">
+                <span class="text-slate-800 dark:text-slate-100 font-bold shrink-0">第${num}轮</span>
                 <span class="shrink-0">${timeStr}</span>
                 ${r.totalFee > 0 ? `<span class="text-amber-600 dark:text-amber-400 shrink-0">公费 ${fmtNum(r.totalFee)}</span>` : ''}
-                ${isMismatchRow ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 text-[10px] font-bold shrink-0">收款人不同</span>` : ''}
+                ${isMismatchRow ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 text-[11px] font-bold shrink-0">收款人不同</span>` : ''}
                 ${r.note ? `<span class="text-slate-500 dark:text-slate-400 truncate">· ${escapeHtml(r.note)}</span>` : ''}
               </div>
               ${rightActions}
             </div>
-            <div class="text-sm text-slate-800 dark:text-slate-200 leading-snug tabular-nums">
+            <div class="text-[15px] font-medium text-slate-800 dark:text-slate-100 leading-snug tabular-nums">
               ${payerText || '-'} <span class="text-slate-300 dark:text-slate-600 mx-0.5">→</span> ${scorerText || '-'}
             </div>
             ${cardSnapHtml}
@@ -2903,6 +2979,115 @@
           return;
         }
         container.innerHTML = [...s.rounds].reverse().map((r, i) => renderRoundRowHtml(r, s.rounds.length - i)).join('');
+      }
+
+      function computeLuckStats(sessions) {
+        const byKey = new Map();
+        const ensure = (pid, name, color) => {
+          const k = name || pid || '成员';
+          if (!byKey.has(k)) {
+            byKey.set(k, { name: k, color: color || '#6366f1', pairCount: 0, pairCards: 0, collidedCards: 0, mixWinCount: 0, games: 0 });
+          }
+          return byKey.get(k);
+        };
+        const playerColorMap = new Map();
+        (sessions || []).forEach(sess => {
+          (sess.players || []).forEach(p => { if (p && p.name) playerColorMap.set(p.name, p.color); });
+        });
+
+        (sessions || []).forEach((sess, sIdx) => {
+          const seenRoundNos = new Set();
+          (sess.rounds || []).forEach((r, rIdx) => {
+            const snap = r && r.cardSnapshot;
+            if (!snap || !Array.isArray(snap.list) || !snap.list.length) return;
+            const rk = snap.roundNo ? `${sIdx}_${snap.roundNo}` : `${sIdx}_r_${rIdx}`;
+            if (seenRoundNos.has(rk)) return;
+            seenRoundNos.add(rk);
+            const fullerId = snap.fullRevealBy || null;
+            snap.list.forEach(item => {
+              const rev = Array.isArray(item.revealed) ? item.revealed : (Array.isArray(item.cards) ? item.cards : []);
+              const unrevRaw = Array.isArray(item.unrevealed) ? item.unrevealed : [];
+              const col = Array.isArray(item.collided) ? item.collided : unrevRaw.filter(c => c.otherMatched);
+              const unrev = Array.isArray(item.collided) ? unrevRaw : unrevRaw.filter(c => !c.otherMatched);
+              const allCards = [...rev, ...col, ...unrev];
+              if (!allCards.length) return;
+              const st = ensure(item.pid, item.name, playerColorMap.get(item.name));
+              st.games += 1;
+              // Pairs / Trips / Quads counted by exact card count (2/3/4) + group count
+              const rankCounts = new Map();
+              allCards.forEach(c => {
+                if (!c || !c.rank) return;
+                rankCounts.set(c.rank, (rankCounts.get(c.rank) || 0) + 1);
+              });
+              rankCounts.forEach(cnt => {
+                if (cnt >= 2) {
+                  st.pairCount += 1;
+                  st.pairCards += cnt;
+                }
+              });
+              // Collided cards counted by exact card count (collided pair = 2)
+              st.collidedCards += col.length;
+              // Mix win: not the full-revealer and 0 unrevealed cards left
+              const isMixWin = unrev.length === 0 && (fullerId ? (item.pid !== fullerId) : (col.length > 0));
+              if (isMixWin) st.mixWinCount += 1;
+            });
+          });
+        });
+
+        return Array.from(byKey.values()).map(st => ({
+          ...st,
+          luckIndex: st.pairCards + st.collidedCards + st.mixWinCount * 2
+        }));
+      }
+
+      function renderLuckStatsCard(sessions) {
+        document.querySelectorAll('.luck-tab-btn').forEach(b => {
+          const act = b.dataset.luckTab === luckTab;
+          b.className = act
+            ? 'luck-tab-btn px-2.5 py-1 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+            : 'luck-tab-btn px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400';
+        });
+        const body = document.getElementById('luckStatsBody');
+        if (!body) return;
+        const list = computeLuckStats(sessions);
+        if (!list.length) {
+          body.innerHTML = '<div class="py-5 text-center text-xs text-slate-400 dark:text-slate-500">暂无发牌记录数据</div>';
+          return;
+        }
+        const metricKey = luckTab === 'pair' ? 'pairCards' : luckTab === 'collided' ? 'collidedCards' : luckTab === 'mixwin' ? 'mixWinCount' : 'luckIndex';
+        list.sort((a, b) => (b[metricKey] - a[metricKey]) || (b.luckIndex - a.luckIndex));
+
+        body.innerHTML = list.map((st, idx) => {
+          const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}`;
+          const mainVal = luckTab === 'pair'
+            ? `${st.pairCount}次 <span class="text-xs font-semibold text-slate-400">(${st.pairCards}张)</span>`
+            : luckTab === 'collided'
+              ? `${st.collidedCards}<span class="text-xs font-semibold text-slate-400 ml-0.5">张</span>`
+              : luckTab === 'mixwin'
+                ? `${st.mixWinCount}<span class="text-xs font-semibold text-slate-400 ml-0.5">次</span>`
+                : `${st.luckIndex}`;
+          return `
+            <div class="rounded-xl bg-slate-50 dark:bg-slate-800/55 border border-slate-200/60 dark:border-slate-700/60 px-3 py-2.5 flex items-center justify-between gap-2">
+              <div class="min-w-0 space-y-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="w-5 text-center text-xs font-extrabold text-slate-500 shrink-0">${medal}</span>
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${st.color}"></span>
+                  <span class="text-sm font-bold text-slate-900 dark:text-white truncate">${escapeHtml(st.name)}</span>
+                  <span class="text-[11px] text-slate-400 tabular-nums shrink-0">${st.games}局</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 pl-6 text-[11px] font-semibold tabular-nums">
+                  <span class="px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300">对子 ${st.pairCount}次/${st.pairCards}张</span>
+                  <span class="px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">撞牌 ${st.collidedCards}张</span>
+                  <span class="px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">混赢 ${st.mixWinCount}次</span>
+                </div>
+              </div>
+              <div class="text-right shrink-0 tabular-nums">
+                <div class="text-lg font-black text-indigo-600 dark:text-indigo-400 leading-none">${mainVal}</div>
+                <div class="text-[10px] font-semibold text-slate-400 mt-1">${luckTab === 'index' ? '运气指数' : luckTab === 'pair' ? '拿到对子' : luckTab === 'collided' ? '撞牌张数' : '混赢次数'}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
       }
 
       function renderStatsTab() {
@@ -3020,6 +3205,7 @@
           }
         });
 
+        renderLuckStatsCard(statsScope === 'current' ? [s] : [...roomArchives, s]);
         document.getElementById('archivesCountText').textContent = roomArchives.length;
         const archBox = document.getElementById('archivesList');
         if (roomArchives.length === 0) {
@@ -4031,6 +4217,12 @@
       document.getElementById('dealAutoScoreToggle').addEventListener('click', () => {
         dealAutoScore = !dealAutoScore;
         renderDealModalBody();
+        if (dealAutoScore) {
+          requestAnimationFrame(() => {
+            const body = document.getElementById('dealModalBody');
+            if (body) body.scrollTo({ top: body.scrollHeight, behavior: 'smooth' });
+          });
+        }
       });
       document.getElementById('dealScoreUnitInput').addEventListener('input', e => {
         const v = parseFloat(e.target.value);
@@ -4139,12 +4331,7 @@
           return;
         }
         if (e.target.closest('[data-confirm-prev-round]')) {
-          const cg = state.currentSession.cardGame;
-          if (!cg || !mySeatId || !Array.isArray(cg.prevUnconfirmed)) return;
-          cg.prevUnconfirmed = cg.prevUnconfirmed.filter(x => x.pid !== mySeatId);
-          cg.updatedAt = Date.now();
-          publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: cg.updatedAt });
-          renderCardGamePanel();
+          openPrevRoundConfirmModal();
           return;
         }
         if (e.target.closest('[data-reveal-all-mine]')) {
@@ -4202,11 +4389,48 @@
 
       document.getElementById('cardVerifyGrid').addEventListener('click', e => {
         const btn = e.target.closest('[data-toggle-card]');
-        if (btn) toggleMyCardState(btn.dataset.toggleCard, true);
+        if (!btn) return;
+        if (verifyingPrevRound) {
+          const cg = state.currentSession.cardGame;
+          const pg = cg && cg.prevPendingGame;
+          if (!pg || !mySeatId || !pg.hands || !pg.hands[mySeatId]) return;
+          const card = pg.hands[mySeatId].find(c => c.id === btn.dataset.toggleCard);
+          if (!card) return;
+          const othersRanks = getOthersRevealedRanks(pg, mySeatId);
+          if (card.lockedByFullReveal || (!card.revealed && othersRanks.has(card.rank))) return;
+          card.revealed = !card.revealed;
+          card.revealedAt = card.revealed ? Date.now() : null;
+          openPrevRoundConfirmModal();
+          return;
+        }
+        toggleMyCardState(btn.dataset.toggleCard, true);
       });
       document.getElementById('confirmCardVerifyBtn').addEventListener('click', () => {
         const cg = state.currentSession.cardGame;
         let autoPayToast = '';
+        if (verifyingPrevRound) {
+          verifyingPrevRound = false;
+          if (cg && mySeatId && Array.isArray(cg.prevUnconfirmed)) {
+            cg.prevUnconfirmed = cg.prevUnconfirmed.filter(x => x.pid !== mySeatId);
+            const pg = cg.prevPendingGame;
+            if (pg && pg.fullRevealBy && !(pg.autoScoredBy && pg.autoScoredBy[mySeatId])) {
+              const pay = calcMyAutoScorePay(pg);
+              if (pay && pay.amount > 0) {
+                if (!pg.autoScoredBy) pg.autoScoredBy = {};
+                pg.autoScoredBy[mySeatId] = true;
+                if (recordAutoTransferScore(mySeatId, pay.winnerId, pay.amount)) {
+                  autoPayToast = `已自动转给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+                }
+              }
+            }
+            cg.updatedAt = Date.now();
+            publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: cg.updatedAt });
+          }
+          closeModal('cardVerifyModal');
+          renderAll();
+          if (autoPayToast) showToast(autoPayToast, 'success');
+          return;
+        }
         if (cg && mySeatId) {
           if (!cg.confirmedCheckBy) cg.confirmedCheckBy = {};
           cg.confirmedCheckBy[mySeatId] = true;
@@ -4226,6 +4450,13 @@
         closeModal('cardVerifyModal');
         renderAll();
         if (autoPayToast) showToast(autoPayToast, 'success');
+      });
+      document.querySelectorAll('.luck-tab-btn').forEach(b => {
+        b.addEventListener('click', () => {
+          luckTab = b.dataset.luckTab || 'index';
+          const s = state.currentSession;
+          renderLuckStatsCard(statsScope === 'current' ? [s] : [...getRoomArchives(s.roomCode), s]);
+        });
       });
       document.querySelectorAll('.deal-mode-btn').forEach(b => {
         b.addEventListener('click', () => { dealMode = b.dataset.dealMode; renderDealModalBody(); });
