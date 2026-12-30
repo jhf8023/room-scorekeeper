@@ -1274,13 +1274,16 @@
             const ex = byId.get(c.id);
             if (!ex) byId.set(c.id, { ...c });
             else {
+              const exVer = Number(ex.ver) || 0;
+              const cVer = Number(c.ver) || 0;
               const exSt = Number(ex.stateAt) || 0;
               const cSt = Number(c.stateAt) || 0;
-              if (cSt > exSt) {
+              if (cVer > exVer || (cVer === exVer && cSt > exSt)) {
                 ex.revealed = !!c.revealed;
                 ex.revealedAt = c.revealedAt || null;
                 ex.lockedByFullReveal = !!c.lockedByFullReveal;
                 ex.stateAt = cSt;
+                ex.ver = cVer;
               }
               ex.penalty = !!(ex.penalty || c.penalty);
             }
@@ -2608,7 +2611,7 @@
           const isFullRevealer = cg.fullRevealBy === pid;
           const needMyVerify = isMe && hasFullRevealer && !isFullRevealer && !(cg.confirmedCheckBy && cg.confirmedCheckBy[pid]);
           const myActionHtml = isMe
-            ? (!hasFullRevealer && myUnrevealedCnt > 0
+            ? (!hasFullRevealer
                 ? `<button type="button" data-reveal-all-mine="1" class="min-h-[28px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0">亮牌</button>`
                 : isFullRevealer
                   ? `<button type="button" data-undo-full-reveal="1" class="min-h-[28px] px-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 text-[11px] font-bold shrink-0">撤回亮牌</button>`
@@ -4264,13 +4267,8 @@
         if (!container || !card) return;
         const btn = container.querySelector(`[data-toggle-card="${CSS.escape(card.id)}"]`);
         if (!btn) return;
-        const isRed = card.color === 'red';
-        const isJoker = !!card.isJoker || card.rank === '大王' || card.rank === '小王';
-        const rankSize = isJoker ? 'text-[15px]' : (card.rank === '10' ? 'text-xl tracking-tight' : 'text-2xl');
-        const suitSize = isJoker ? 'text-xl' : 'text-2xl';
-        const cardStyle = card.revealed ? 'jfx-card-rev shadow-sm active:scale-95' : 'jfx-card-unrev shadow-sm active:scale-95';
-        const rankCls = isRed ? 'jfx-rank-red' : 'jfx-rank-black';
-        btn.className = `relative h-[74px] rounded-xl ${cardStyle} flex flex-col items-center justify-center gap-0.5 select-none`;
+        btn.classList.toggle('jfx-card-rev', !!card.revealed);
+        btn.classList.toggle('jfx-card-unrev', !card.revealed);
         const oldCheck = btn.querySelector('[data-rev-check]');
         if (card.revealed && !oldCheck) {
           const sp = document.createElement('span');
@@ -4281,9 +4279,6 @@
         } else if (!card.revealed && oldCheck) {
           oldCheck.remove();
         }
-        const textSpans = [...btn.children].filter(el => !el.dataset.revCheck && !el.classList.contains('absolute'));
-        if (textSpans[0]) textSpans[0].className = `${rankSize} font-black leading-none ${rankCls}`;
-        if (textSpans[1]) textSpans[1].className = `${suitSize} leading-none ${rankCls}`;
       }
 
       function updateVerifyAutoPayPreview(targetCg) {
@@ -4315,6 +4310,7 @@
           card.revealed = true;
           card.revealedAt = now;
           card.stateAt = now;
+          card.ver = (Number(card.ver) || 0) + 1;
           // In verify modal, auto-select all same-rank cards in my hand (excluding collided)
           if (inVerifyModal) {
             cg.hands[mySeatId].forEach(c => {
@@ -4322,6 +4318,7 @@
                 c.revealed = true;
                 c.revealedAt = now;
                 c.stateAt = now;
+                c.ver = (Number(c.ver) || 0) + 1;
                 touchedCards.push(c);
               }
             });
@@ -4331,12 +4328,14 @@
           card.revealed = false;
           card.revealedAt = null;
           card.stateAt = now;
+          card.ver = (Number(card.ver) || 0) + 1;
           if (inVerifyModal) {
             cg.hands[mySeatId].forEach(c => {
               if (c.id !== card.id && c.rank === card.rank && !c.lockedByFullReveal && c.revealed) {
                 c.revealed = false;
                 c.revealedAt = null;
                 c.stateAt = now;
+                c.ver = (Number(c.ver) || 0) + 1;
                 touchedCards.push(c);
               }
             });
@@ -4396,6 +4395,7 @@
                   c.revealedAt = null;
                 }
                 c.stateAt = now;
+                c.ver = (Number(c.ver) || 0) + 1;
               });
               Object.keys(curCg.hands).forEach(pid => {
                 if (pid === mySeatId) return;
@@ -4403,6 +4403,7 @@
                   if (c.lockedByFullReveal) {
                     c.lockedByFullReveal = false;
                     c.stateAt = now;
+                    c.ver = (Number(c.ver) || 0) + 1;
                   }
                 });
               });
@@ -4448,6 +4449,7 @@
                 c.revealed = true;
                 if (!c.revealedAt) c.revealedAt = now;
                 c.stateAt = now;
+                c.ver = (Number(c.ver) || 0) + 1;
                 myRanks.add(c.rank);
               });
               curCg.fullRevealBy = mySeatId;
@@ -4462,6 +4464,7 @@
                   if (!c.revealed && myRanks.has(c.rank)) {
                     c.lockedByFullReveal = true;
                     c.stateAt = now;
+                    c.ver = (Number(c.ver) || 0) + 1;
                   }
                 });
               });
