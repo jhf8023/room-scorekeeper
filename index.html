@@ -196,11 +196,16 @@
       <!-- Scoreboard Cards Grid -->
       <div id="playerHorizontalWrap" class="w-full"></div>
 
-      <!-- Primary Action Button -->
-      <button id="openRoundSheetBtn" class="w-full min-h-[48px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm flex items-center justify-center gap-1.5 transition-all">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
-        <span>整轮记分</span>
-      </button>
+      <!-- Primary Action Buttons -->
+      <div id="roomActionRow" class="flex items-center gap-2">
+        <button id="openRoundSheetBtn" class="flex-1 min-h-[48px] px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm flex items-center justify-center gap-1.5 transition-all">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          <span>整轮记分</span>
+        </button>
+        <button id="homeNewGameBtn" type="button" class="hidden min-h-[48px] px-4 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-[0.99] text-slate-800 dark:text-slate-100 font-bold text-sm shadow-sm shrink-0 transition-all">
+          开新局
+        </button>
+      </div>
 
       <!-- Recent Activity Feed -->
       <div class="space-y-2 pt-0.5">
@@ -292,7 +297,7 @@
 
   <!-- BOTTOM NAVIGATION BAR -->
   <nav class="dock-bar shrink-0 w-full z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-t border-slate-200/90 dark:border-slate-800 shadow-[0_-4px_16px_rgba(15,23,42,0.04)]">
-    <div class="max-w-xl mx-auto grid grid-cols-3 h-14">
+    <div id="bottomNavGrid" class="max-w-xl mx-auto grid grid-cols-3 h-14">
       <button data-tab="room" class="bottom-tab flex flex-col items-center justify-center gap-0.5 text-indigo-600 dark:text-indigo-400 font-bold transition-colors">
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
         <span class="text-[11px]">记分</span>
@@ -301,7 +306,7 @@
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
         <span class="text-[11px]">明细</span>
       </button>
-      <button data-tab="stats" class="bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 font-medium transition-colors">
+      <button id="statsNavTabBtn" data-tab="stats" class="bottom-tab flex flex-col items-center justify-center gap-0.5 text-slate-400 dark:text-slate-500 hover:text-slate-700 dark:hover:text-slate-200 font-medium transition-colors">
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/></svg>
         <span class="text-[11px]">统计</span>
       </button>
@@ -702,18 +707,55 @@
       function loadMySeatId(code, pin) {
         const k = MY_SEAT_PREFIX + roomTopicKey(code, pin);
         try {
-          // Prefer per-tab sessionStorage so multiple incognito/desktop tabs act as independent players
           const tabSeat = sessionStorage.getItem(k);
           if (tabSeat) return tabSeat;
+          // Auto-rejoin previous seat on fresh visit (if not claimed by another open tab)
+          const savedSeat = localStorage.getItem(k);
+          if (savedSeat) {
+            sessionStorage.setItem(k, savedSeat);
+            return savedSeat;
+          }
         } catch (e) {}
         return null;
       }
       function saveMySeatId(code, pin, seatId) {
         const k = MY_SEAT_PREFIX + roomTopicKey(code, pin);
         try {
-          if (seatId) sessionStorage.setItem(k, seatId);
-          else sessionStorage.removeItem(k);
+          if (seatId) {
+            sessionStorage.setItem(k, seatId);
+            localStorage.setItem(k, seatId);
+            // Remember all seatIds this device has ever participated with (for archive report visibility)
+            const hist = JSON.parse(localStorage.getItem('jfx_my_seat_ids') || '[]');
+            if (Array.isArray(hist) && !hist.includes(seatId)) {
+              hist.push(seatId);
+              localStorage.setItem('jfx_my_seat_ids', JSON.stringify(hist.slice(-50)));
+            }
+          } else {
+            sessionStorage.removeItem(k);
+            localStorage.removeItem(k);
+          }
         } catch (e) {}
+      }
+      function getMyHistoricalSeatIds() {
+        const set = new Set();
+        if (mySeatId) set.add(mySeatId);
+        try {
+          const hist = JSON.parse(localStorage.getItem('jfx_my_seat_ids') || '[]');
+          if (Array.isArray(hist)) hist.forEach(id => set.add(id));
+        } catch (e) {}
+        return set;
+      }
+      function didParticipateInArchive(arch) {
+        if (!arch) return false;
+        const myIds = getMyHistoricalSeatIds();
+        if (myIds.size === 0) return false;
+        if ((arch.players || []).some(p => myIds.has(p.id))) return true;
+        return (arch.rounds || []).some(r => r.entries && Object.keys(r.entries).some(pid => myIds.has(pid)));
+      }
+      function isSpectatorRestricted() {
+        const s = state.currentSession;
+        const myP = (s.players || []).find(p => p.id === mySeatId);
+        return (s.players || []).length > 0 && !myP;
       }
 
       function loadArchivesLocal() {
@@ -780,7 +822,7 @@
             params.set('room', code || '8842');
           }
           const q = params.toString();
-          window.history.replaceState(null, '', `${window.location.pathname}?${q}#${q}`);
+          window.history.replaceState(null, '', `${window.location.pathname}?${q}`);
         } catch (e) {}
       }
 
@@ -881,15 +923,34 @@
       }
 
       let bc = null;
+      const TAB_BORN_AT = Date.now();
       try {
         if (typeof BroadcastChannel !== 'undefined') {
           bc = new BroadcastChannel('jfx_v7_bc');
           bc.onmessage = (ev) => {
+            const d = ev.data;
+            if (!d || d.sender === CLIENT_ID) return;
             const curKey = roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
-            if (ev.data && ev.data.topicKey === curKey && ev.data.sender !== CLIENT_ID) {
-              applyRemoteSession(ev.data.session, true);
+            if (d.topicKey !== curKey) return;
+            // Multi-tab seat collision prevention: if an older tab already owns this seatId, release it in newer tab
+            if (d.type === 'SEAT_PROBE' && mySeatId && d.seatId === mySeatId && TAB_BORN_AT < d.bornAt) {
+              try { bc.postMessage({ type: 'SEAT_CLAIMED', sender: CLIENT_ID, topicKey: curKey, seatId: mySeatId }); } catch (e) {}
+              return;
+            }
+            if (d.type === 'SEAT_CLAIMED' && mySeatId && d.seatId === mySeatId) {
+              mySeatId = null;
+              try { sessionStorage.removeItem(MY_SEAT_PREFIX + curKey); } catch (e) {}
+              renderAll();
+              return;
+            }
+            if (d.session) {
+              applyRemoteSession(d.session, true);
             }
           };
+          if (mySeatId) {
+            const curKey = roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
+            bc.postMessage({ type: 'SEAT_PROBE', sender: CLIENT_ID, topicKey: curKey, seatId: mySeatId, bornAt: TAB_BORN_AT });
+          }
         }
       } catch (e) {}
 
@@ -1573,8 +1634,7 @@
         } else {
           params.set('room', s.roomCode || '8842');
         }
-        const q = params.toString();
-        return `${base}?${q}#${q}`;
+        return `${base}?${params.toString()}`;
       }
 
       // ================= RENDERING (ACTIVE-TAB ONLY) =================
@@ -1620,17 +1680,33 @@
         }
 
         const myPlayer = s.players.find(p => p.id === mySeatId);
+        const restricted = isSpectatorRestricted();
         document.getElementById('roleStatusLabel').textContent = myPlayer ? `我的座位：${myPlayer.name}` : '当前围观中';
         document.getElementById('seatCountLabel').textContent = s.players.length;
         document.getElementById('seatLockBadge').classList.toggle('hidden', !s.seatsLocked);
         const lockBtn = document.getElementById('toggleSeatLockBtn');
         lockBtn.textContent = s.seatsLocked ? '解锁座位' : '锁定座位';
-        // When locked, spectators (not seated) should not see the unlock button
-        lockBtn.classList.toggle('hidden', !!s.seatsLocked && !myPlayer);
+        // Only seated members (or anyone when room is empty) can lock/unlock seats
+        lockBtn.classList.toggle('hidden', restricted);
 
         // Hide duplicate "我要入座" in seat bar when room is empty (empty card has the single CTA)
         const hideSeatBtn = !!myPlayer || !!s.seatsLocked || s.players.length === 0;
         document.getElementById('takeSeatBtn').classList.toggle('hidden', hideSeatBtn);
+
+        // Spectator restrictions: hide Stats tab, hide action buttons when restricted
+        const statsTabBtn = document.getElementById('statsNavTabBtn');
+        const navGrid = document.getElementById('bottomNavGrid');
+        if (statsTabBtn && navGrid) {
+          statsTabBtn.classList.toggle('hidden', restricted);
+          navGrid.classList.toggle('grid-cols-2', restricted);
+          navGrid.classList.toggle('grid-cols-3', !restricted);
+        }
+        if (restricted && activeTab === 'stats') switchTab('room');
+
+        const actionRow = document.getElementById('roomActionRow');
+        const homeNewGameBtn = document.getElementById('homeNewGameBtn');
+        if (actionRow) actionRow.classList.toggle('hidden', restricted);
+        if (homeNewGameBtn) homeNewGameBtn.classList.toggle('hidden', restricted || s.rounds.length === 0);
       }
 
       function maybeShowLastReportPopup() {
@@ -1639,7 +1715,8 @@
         const roomArchs = getRoomArchives(s.roomCode);
         if (!roomArchs.length) return;
         const lastArch = roomArchs[0];
-        if (!lastArch || !lastArch.id) return;
+        // Only participants of the previous session see the last report popup
+        if (!lastArch || !lastArch.id || !didParticipateInArchive(lastArch)) return;
         const flagKey = `jfx_v7_popped_${lastArch.id}`;
         try {
           if (sessionStorage.getItem(flagKey)) return;
@@ -2091,19 +2168,51 @@
         const btn = document.getElementById('confirmQuickPayBtn');
         btn.disabled = true;
         try {
-          const out = calculateRoundOutcome(s, raw);
-          const roundObj = {
-            id: uid('rnd'),
-            timestamp: new Date().toISOString(),
-            note: '',
-            entries: out.entries,
-            playerNames: names,
-            totalFee: out.totalFee
-          };
-          s.rounds.push(roundObj);
-          s.lastActivityAt = Date.now();
-          flashPlayers([payerId, receiverId]);
-          publishRoomEvent({ type: 'ADD_ROUND', round: roundObj, ts: Date.now() });
+          // Smart round merge: if multiple losers pay the SAME winner within 90s (and this payer hasn't paid in latest round), merge into 1 round!
+          const MERGE_WINDOW_MS = 90 * 1000;
+          const latest = getLatestRound();
+          let mergedIntoLatest = false;
+          if (latest && (Date.now() - new Date(latest.timestamp).getTime()) <= MERGE_WINDOW_MS) {
+            const posIds = Object.keys(latest.entries || {}).filter(pid => (Number(latest.entries[pid].raw) || 0) > 0);
+            const payerPrevRaw = latest.entries && latest.entries[payerId] ? (Number(latest.entries[payerId].raw) || 0) : 0;
+            if (posIds.length === 1 && posIds[0] === receiverId && payerPrevRaw === 0) {
+              const mergedRaw = {};
+              s.players.forEach(p => {
+                const prev = latest.entries && latest.entries[p.id] ? (Number(latest.entries[p.id].raw) || 0) : 0;
+                mergedRaw[p.id] = cleanNum(prev + (raw[p.id] || 0));
+              });
+              const out = calculateRoundOutcome(s, mergedRaw, latest.id);
+              const updatedRound = {
+                ...latest,
+                timestamp: new Date().toISOString(),
+                entries: out.entries,
+                playerNames: { ...(latest.playerNames || {}), ...names },
+                totalFee: out.totalFee,
+                editedAt: Date.now()
+              };
+              s.rounds[s.rounds.length - 1] = updatedRound;
+              s.lastActivityAt = Date.now();
+              flashPlayers([payerId, receiverId]);
+              publishRoomEvent({ type: 'EDIT_ROUND', round: updatedRound, ts: Date.now() });
+              mergedIntoLatest = true;
+            }
+          }
+
+          if (!mergedIntoLatest) {
+            const out = calculateRoundOutcome(s, raw);
+            const roundObj = {
+              id: uid('rnd'),
+              timestamp: new Date().toISOString(),
+              note: '',
+              entries: out.entries,
+              playerNames: names,
+              totalFee: out.totalFee
+            };
+            s.rounds.push(roundObj);
+            s.lastActivityAt = Date.now();
+            flashPlayers([payerId, receiverId]);
+            publishRoomEvent({ type: 'ADD_ROUND', round: roundObj, ts: Date.now() });
+          }
           closeModal('quickPayModal');
           renderAll();
         } finally {
@@ -2375,7 +2484,11 @@
         }
       }
 
-      function openFeeModal() { renderFeeModalBody(); openModal('feeModal'); }
+      function openFeeModal() {
+        if (isSpectatorRestricted()) { showToast('入座后可修改公费规则'); return; }
+        renderFeeModalBody();
+        openModal('feeModal');
+      }
       function renderFeeModalBody() {
         const cfg = state.currentSession.feeConfig;
         document.getElementById('feeEnabledToggle').checked = !!cfg.enabled;
@@ -2476,6 +2589,7 @@
       });
 
       function switchTab(tab) {
+        if (tab === 'stats' && isSpectatorRestricted()) return;
         activeTab = tab;
         document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
         document.getElementById(`tab-${tab}`).classList.remove('hidden');
@@ -2718,8 +2832,10 @@
       document.getElementById('quickShareBtn').addEventListener('click', copyRoomInvite);
       document.getElementById('openRoomModalBtn').addEventListener('click', () => {
         const s = state.currentSession;
+        const restricted = isSpectatorRestricted();
         document.getElementById('roomModalCode').textContent = s.roomCode || '8842';
         document.getElementById('roomModalPinText').textContent = s.roomPin ? `密码 ${s.roomPin}` : '无密码';
+        document.getElementById('roomModalPinPill').classList.toggle('hidden', restricted);
         document.getElementById('inlinePinEditRow').classList.add('hidden');
         document.getElementById('roomPinEditInput').value = s.roomPin || '';
         document.getElementById('joinRoomCodeInput').value = '';
@@ -2795,19 +2911,21 @@
         if (a) copyText(buildTextReport(a), '存档战报已复制');
       });
 
-      document.getElementById('archiveSessionBtn').addEventListener('click', () => {
+      function triggerArchiveNewGame() {
         const s = state.currentSession;
         if (!s.rounds.length) { showToast('当前还没有记录', 'error'); return; }
-        askConfirm('存档并开启新场？', `保存「${s.title}」并保留当前座位信息开启新一轮。`, () => {
+        askConfirm('存档并开启新局？', `保存「${s.title}」并保留当前座位信息开启新一局。`, () => {
           const snap = createArchiveSnapshot(s, false);
           addArchiveDedup(snap);
           const nextSess = createNextSession(s);
           state.currentSession = nextSess;
           publishRoomEvent({ type: 'ARCHIVE', archive: snap, nextSession: nextSess, ts: Date.now() });
           renderAll();
-          showToast('已存档并开启新场', 'success');
+          showToast('已存档并开启新局', 'success');
         });
-      });
+      }
+      document.getElementById('archiveSessionBtn').addEventListener('click', triggerArchiveNewGame);
+      document.getElementById('homeNewGameBtn').addEventListener('click', triggerArchiveNewGame);
 
       document.querySelectorAll('.stats-scope-btn').forEach(b => {
         b.addEventListener('click', () => { statsScope = b.dataset.statsScope; renderStatsTab(); });
