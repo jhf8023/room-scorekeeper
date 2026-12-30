@@ -2564,12 +2564,15 @@
         raw[payerId] = -val;
         raw[receiverId] = val;
         const latest = getLatestRound();
+        const curCg = s.cardGame;
         const curCardSnap = buildCurrentRevealedCardSnapshot();
         let mergedIntoLatest = false;
-        if (latest && (Date.now() - new Date(latest.timestamp).getTime()) <= EDIT_WINDOW_MS) {
+        const isCurrentPendingCardRound = !!(latest && curCg && latest.cardRoundId === curCg.id);
+        if (latest && (isCurrentPendingCardRound || (Date.now() - new Date(latest.timestamp).getTime()) <= EDIT_WINDOW_MS)) {
           const posIds = Object.keys(latest.entries || {}).filter(pid => (Number(latest.entries[pid].raw) || 0) > 0);
           const payerPrevRaw = latest.entries && latest.entries[payerId] ? (Number(latest.entries[payerId].raw) || 0) : 0;
-          if (posIds.length === 1 && posIds[0] === receiverId && payerPrevRaw === 0) {
+          const canMergePending = isCurrentPendingCardRound && posIds.length === 0;
+          if ((canMergePending || (posIds.length === 1 && posIds[0] === receiverId)) && payerPrevRaw === 0) {
             const mergedRaw = {};
             s.players.forEach(p => {
               const prev = latest.entries && latest.entries[p.id] ? (Number(latest.entries[p.id].raw) || 0) : 0;
@@ -2800,7 +2803,12 @@
         const s = state.currentSession;
         if (isSpectatorRestricted() || !mySeatId) { showToast('请先入座'); return; }
         if (s.players.length < 1) { showToast('请先入座', 'error'); return; }
-        // Allow dealing even when someone hasn't revealed/confirmed yet; next round locks full-reveal until previous round is confirmed
+        const cg = s.cardGame;
+        if (cg && cg.hands && Object.keys(cg.hands).length > 0 && !cg.fullRevealBy) {
+          showToast('本局还未结束，不可发牌', 'error');
+          return;
+        }
+        // Once someone has revealed, allow dealing next round (next round locks reveal until previous round is confirmed)
         executeDealCards();
       }
 
@@ -3112,9 +3120,11 @@
               </div>
               ${rightActions}
             </div>
-            <div class="text-[15px] font-medium text-slate-800 dark:text-slate-100 leading-snug tabular-nums">
-              ${payerText || '-'} <span class="text-slate-300 dark:text-slate-600 mx-0.5">→</span> ${scorerText || '-'}
-            </div>
+            ${(payerText || scorerText)
+              ? `<div class="text-[15px] font-medium text-slate-800 dark:text-slate-100 leading-snug tabular-nums">
+                  ${payerText || '-'} <span class="text-slate-300 dark:text-slate-600 mx-0.5">→</span> ${scorerText || '-'}
+                </div>`
+              : '<div class="text-xs font-semibold text-slate-400 dark:text-slate-500">已亮牌，等待确认与结算…</div>'}
             ${cardSnapHtml}
           </div>
         `;
@@ -3826,12 +3836,15 @@
           // Smart round merge: if multiple losers pay the SAME winner within 3m (and this payer hasn't paid in latest round), merge into 1 round!
           const MERGE_WINDOW_MS = EDIT_WINDOW_MS;
           const latest = getLatestRound();
+          const curCg = s.cardGame;
           const curCardSnap = buildCurrentRevealedCardSnapshot();
           let mergedIntoLatest = false;
-          if (latest && (Date.now() - new Date(latest.timestamp).getTime()) <= MERGE_WINDOW_MS) {
+          const isCurrentPendingCardRound = !!(latest && curCg && latest.cardRoundId === curCg.id);
+          if (latest && (isCurrentPendingCardRound || (Date.now() - new Date(latest.timestamp).getTime()) <= MERGE_WINDOW_MS)) {
             const posIds = Object.keys(latest.entries || {}).filter(pid => (Number(latest.entries[pid].raw) || 0) > 0);
             const payerPrevRaw = latest.entries && latest.entries[payerId] ? (Number(latest.entries[payerId].raw) || 0) : 0;
-            if (posIds.length === 1 && posIds[0] === receiverId && payerPrevRaw === 0) {
+            const canMergePending = isCurrentPendingCardRound && posIds.length === 0;
+            if ((canMergePending || (posIds.length === 1 && posIds[0] === receiverId)) && payerPrevRaw === 0) {
               const mergedRaw = {};
               s.players.forEach(p => {
                 const prev = latest.entries && latest.entries[p.id] ? (Number(latest.entries[p.id].raw) || 0) : 0;
@@ -4588,8 +4601,18 @@
               curCg.confirmedOrder = [];
               curCg.fullRevealSnapshot = null;
               curCg.updatedAt = now;
+              // Remove empty 0-score placeholder round created by this reveal if nobody has scored yet
+              const sCur = state.currentSession;
+              const emptyIdx = (sCur.rounds || []).findIndex(r => r && r.cardRoundId === curCg.id && Object.values(r.entries || {}).every(e => (Number(e && e.raw) || 0) === 0));
+              if (emptyIdx !== -1) {
+                const delId = sCur.rounds[emptyIdx].id;
+                sCur.rounds.splice(emptyIdx, 1);
+                if (!sCur.deletedRoundIds) sCur.deletedRoundIds = [];
+                if (!sCur.deletedRoundIds.includes(delId)) sCur.deletedRoundIds.push(delId);
+                publishRoomEvent({ type: 'DELETE_ROUND', roundId: delId, ts: now });
+              }
               publishRoomEvent({ type: 'CARD_UPDATE', cardGame: curCg, ts: now });
-              renderCardGamePanel();
+              renderAll();
               showToast('已撤回亮牌');
             },
             '确认撤回'
@@ -4646,7 +4669,30 @@
               });
               curCg.updatedAt = now;
               publishRoomEvent({ type: 'CARD_UPDATE', cardGame: curCg, ts: now });
-              renderCardGamePanel();
+              // Create initial 0-score round entry immediately so recent records show the revealer's cards first (no early settlement)
+              const sCur = state.currentSession;
+              const existingCardRound = (sCur.rounds || []).find(r => r && r.cardRoundId === curCg.id);
+              const initSnap = buildCurrentRevealedCardSnapshot();
+              if (!existingCardRound && initSnap) {
+                const names = {};
+                sCur.players.forEach(p => { names[p.id] = p.name; });
+                const pendingRound = {
+                  id: uid('rnd'),
+                  timestamp: new Date().toISOString(),
+                  note: '',
+                  entries: {},
+                  playerNames: names,
+                  totalFee: 0,
+                  createdBy: mySeatId,
+                  owners: [mySeatId],
+                  cardRoundId: curCg.id,
+                  cardSnapshot: initSnap
+                };
+                sCur.rounds.push(pendingRound);
+                sCur.lastActivityAt = now;
+                publishRoomEvent({ type: 'ADD_ROUND', round: pendingRound, ts: now });
+              }
+              renderAll();
               showToast('已亮牌，等待其他人确认', 'success');
             },
             '确认亮牌'
