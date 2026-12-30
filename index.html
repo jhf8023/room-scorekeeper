@@ -1645,7 +1645,9 @@
             ${s.players.map(p => {
               const st = statsById[p.id] || { netTotal: 0, feeTotal: 0 };
               const isMe = p.id === mySeatId;
-              const initial = p.name.trim().slice(0, 1) || '?';
+              const nick = p.name.trim() || '?';
+              const nickLen = Array.from(nick).length;
+              const avatarTextCls = nickLen <= 2 ? 'text-sm' : nickLen <= 4 ? 'text-xs' : 'text-[11px]';
               const scoreCls = st.netTotal > 0
                 ? 'text-emerald-600 dark:text-emerald-400'
                 : st.netTotal < 0
@@ -1657,12 +1659,11 @@
                 : 'hover:border-slate-300 dark:hover:border-slate-600';
 
               return `
-                <button type="button" data-card-player="${p.id}" class="min-w-0 relative card rounded-2xl px-3 py-3 flex items-center gap-2.5 text-left transition-all active:scale-[0.98] ${ringCls} ${flashCls}">
+                <button type="button" data-card-player="${p.id}" class="min-w-0 relative card rounded-2xl px-3 py-3 flex items-center justify-between gap-2 text-left transition-all active:scale-[0.98] ${ringCls} ${flashCls}">
                   ${isMe ? '<span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] leading-none font-bold">我</span>' : ''}
-                  <div class="w-10 h-10 rounded-full text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm" style="background:${p.color}">${escapeHtml(initial)}</div>
-                  <div class="min-w-0 flex-1 ${isMe ? 'pr-4' : ''}">
-                    <div class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(p.name)}</div>
-                    <div class="text-xl font-extrabold tabular-nums tracking-tight leading-snug mt-0.5 ${scoreCls}">${fmtSigned(st.netTotal)}</div>
+                  <div class="h-10 min-w-[44px] max-w-[84px] px-2.5 rounded-xl text-white font-bold ${avatarTextCls} flex items-center justify-center shrink-0 shadow-sm truncate" style="background:${p.color}">${escapeHtml(nick)}</div>
+                  <div class="min-w-0 flex-1 text-right ${isMe ? 'pr-3.5' : ''}">
+                    <div class="text-xl font-extrabold tabular-nums tracking-tight leading-none ${scoreCls}">${fmtSigned(st.netTotal)}</div>
                   </div>
                 </button>
               `;
@@ -2201,10 +2202,7 @@
             return `
               <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 space-y-2">
                 <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2 min-w-0">
-                    <span class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0" style="background:${p.color}">${escapeHtml(p.name.slice(0, 1))}</span>
-                    <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(p.name)}</span>
-                  </div>
+                  <span class="h-8 px-2.5 rounded-lg text-white text-xs font-bold inline-flex items-center justify-center max-w-[120px] truncate shrink-0" style="background:${p.color}">${escapeHtml(p.name)}</span>
                   <input type="number" inputmode="decimal" min="0" max="999999" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
                     class="w-24 px-2.5 py-1.5 text-right text-base font-extrabold text-rose-600 dark:text-rose-400 tabular-nums rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900 focus:outline-none focus:border-indigo-500">
                 </div>
@@ -2224,10 +2222,7 @@
             return `
               <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 space-y-2">
                 <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2 min-w-0">
-                    <span class="w-7 h-7 rounded-full text-white text-xs font-bold flex items-center justify-center shrink-0" style="background:${p.color}">${escapeHtml(p.name.slice(0, 1))}</span>
-                    <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(p.name)}</span>
-                  </div>
+                  <span class="h-8 px-2.5 rounded-lg text-white text-xs font-bold inline-flex items-center justify-center max-w-[110px] truncate shrink-0" style="background:${p.color}">${escapeHtml(p.name)}</span>
                   <div class="flex items-center gap-1.5 shrink-0">
                     <button type="button" data-toggle-sign="${p.id}" class="min-h-[34px] px-2.5 rounded-lg text-xs font-bold transition-colors ${isWin ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">${isWin ? '赢 +' : '输 -'}</button>
                     <input type="number" inputmode="decimal" min="0" max="999999" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
