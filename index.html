@@ -395,6 +395,9 @@
             <span id="seatLockBadge" class="hidden px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-bold shrink-0">已锁座</span>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
+            <button id="openRestModalBtn" type="button" class="hidden min-h-[32px] px-2.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
+              休息
+            </button>
             <button id="toggleSeatLockBtn" class="min-h-[32px] px-2.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
               锁定座位
             </button>
@@ -519,7 +522,7 @@
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">🍀 运气指数</h3>
-            <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">同号张数 + 撞号张数 + 全清</p>
+            <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">同号省卡 + 撞号张数 + 全清</p>
           </div>
           <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
             <button type="button" data-luck-tab="index" class="luck-tab-btn px-2.5 py-1 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">总指数</button>
@@ -586,6 +589,22 @@
           </button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Member Rest Status -->
+  <div id="restModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
+      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <div>
+          <h3 class="font-bold text-slate-900 dark:text-white text-base">成员休息状态</h3>
+          <p class="text-[11px] text-slate-400 dark:text-slate-500">休息中的成员不参与抽卡与记分，全房同步</p>
+        </div>
+        <button data-close-modal="restModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div id="restPlayerList" class="p-4 overflow-y-auto modal-safe-footer space-y-2"></div>
     </div>
   </div>
 
@@ -1183,6 +1202,9 @@
         const s = state.currentSession;
         const myP = (s.players || []).find(p => p.id === mySeatId);
         return (s.players || []).length > 0 && !myP;
+      }
+      function getActivePlayers(session = state.currentSession) {
+        return (session && Array.isArray(session.players) ? session.players : []).filter(p => !p.resting);
       }
 
       function loadArchivesLocal() {
@@ -2594,6 +2616,12 @@
         lockBtn.textContent = s.seatsLocked ? '解锁座位' : '锁定座位';
         // Only seated members (or anyone when room is empty) can lock/unlock seats
         lockBtn.classList.toggle('hidden', restricted);
+        const restBtn = document.getElementById('openRestModalBtn');
+        if (restBtn) {
+          const restCnt = (s.players || []).filter(p => p.resting).length;
+          restBtn.textContent = restCnt > 0 ? `休息 (${restCnt})` : '休息';
+          restBtn.classList.toggle('hidden', restricted || !myPlayer || s.players.length === 0);
+        }
 
         // Hide duplicate "我要入座" in seat bar when room is empty (empty card has the single CTA)
         const hideSeatBtn = !!myPlayer || !!s.seatsLocked || s.players.length === 0;
@@ -2674,7 +2702,12 @@
                     : 'grid grid-cols-4 sm:grid-cols-5 gap-1.5';
           const compact = cnt >= 4;
 
-          const orderedPlayers = [...s.players].sort((a, b) => (a.id === mySeatId ? -1 : b.id === mySeatId ? 1 : 0));
+          const orderedPlayers = [...s.players].sort((a, b) => {
+            if (!!a.resting !== !!b.resting) return a.resting ? 1 : -1;
+            if (a.id === mySeatId) return -1;
+            if (b.id === mySeatId) return 1;
+            return 0;
+          });
           wrap.innerHTML = `<div class="${gridCls}">
             ${orderedPlayers.map(p => {
               const st = statsById[p.id] || { netTotal: 0, feeTotal: 0 };
@@ -2694,10 +2727,14 @@
                 ? 'ring-2 ring-indigo-600 dark:ring-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/30'
                 : 'hover:border-slate-300 dark:hover:border-slate-600';
 
-              const isWaiting = !!p.waitingRejoin && !isMe;
+              const isResting = !!p.resting;
+              const isWaiting = !isResting && !!p.waitingRejoin && !isMe;
+              const badgeHtml = isResting
+                ? '<span class="absolute top-1 right-1 px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-300 text-[9px] leading-none font-bold">休息中</span>'
+                : (isMe ? '<span class="absolute top-1 right-1 px-1 py-0.5 rounded bg-indigo-600 text-white text-[9px] leading-none font-bold">我</span>' : (isWaiting ? '<span class="absolute top-1 right-1 px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[9px] leading-none font-semibold">待进入</span>' : ''));
               return `
-                <button type="button" data-card-player="${p.id}" class="min-w-0 relative card rounded-2xl px-1.5 py-2.5 flex flex-col items-center justify-center gap-1.5 text-center transition-all active:scale-[0.97] ${ringCls} ${flashCls} ${isWaiting ? 'opacity-65' : ''}">
-                  ${isMe ? '<span class="absolute top-1 right-1 px-1 py-0.5 rounded bg-indigo-600 text-white text-[9px] leading-none font-bold">我</span>' : (isWaiting ? '<span class="absolute top-1 right-1 px-1 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[9px] leading-none font-semibold">待进入</span>' : '')}
+                <button type="button" data-card-player="${p.id}" class="min-w-0 relative card rounded-2xl px-1.5 py-2.5 flex flex-col items-center justify-center gap-1.5 text-center transition-all active:scale-[0.97] ${ringCls} ${flashCls} ${isResting ? 'opacity-50' : (isWaiting ? 'opacity-65' : '')}">
+                  ${badgeHtml}
                   <div class="${avatarSize} rounded-full text-white font-bold ${avatarTextCls} flex items-center justify-center shadow-sm px-1 overflow-hidden text-center break-all" style="background:${p.color}">${escapeHtml(nick)}</div>
                   <div class="${scoreTextCls} font-extrabold tabular-nums tracking-tight leading-none w-full truncate ${scoreCls}">${fmtSigned(st.netTotal)}</div>
                 </button>
@@ -3210,7 +3247,7 @@
         if (getActiveDealConfig().enabled === false) return;
         const s = state.currentSession;
         if (isSpectatorRestricted() || !mySeatId) { showToast('请先入座'); return; }
-        if (s.players.length < 1) { showToast('请先入座', 'error'); return; }
+        if (getActivePlayers(s).length < 1) { showToast('当前没有参与中的成员', 'error'); return; }
         const cg = s.cardGame;
         if (cg && cg.hands && Object.keys(cg.hands).length > 0 && !cg.fullRevealBy) {
           showToast('本轮还未结束，暂不可抽卡', 'error');
@@ -3251,8 +3288,9 @@
             : 'deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-all';
         });
 
+        const dealActivePlayers = getActivePlayers(s);
         if (!isUniform) {
-          document.getElementById('dealCustomList').innerHTML = s.players.map(p => {
+          document.getElementById('dealCustomList').innerHTML = dealActivePlayers.map(p => {
             const cnt = Number(dealCustomCounts[p.id] ?? dealUniformCount) || 0;
             return `
               <div class="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white dark:bg-slate-800/60">
@@ -3270,7 +3308,7 @@
           }).join('');
         }
 
-        const totalNeed = s.players.reduce((sum, p) => sum + (isUniform ? dealUniformCount : (Number(dealCustomCounts[p.id]) || 0)), 0);
+        const totalNeed = dealActivePlayers.reduce((sum, p) => sum + (isUniform ? dealUniformCount : (Number(dealCustomCounts[p.id]) || 0)), 0);
         const hint = document.getElementById('dealSummaryHint');
         if (totalNeed > 54) {
           hint.innerHTML = `<span class="text-rose-600 dark:text-rose-400">共 ${totalNeed} 张，超过 54 张（标准卡组）</span>`;
@@ -3317,9 +3355,11 @@
         const s = state.currentSession;
         const activeCfg = getActiveDealConfig();
         const isUniform = activeCfg.mode === 'uniform';
+        const activePlayers = getActivePlayers(s);
+        if (!activePlayers.length) { showToast('当前没有参与中的成员', 'error'); return; }
         const counts = {};
         let totalNeed = 0;
-        s.players.forEach(p => {
+        activePlayers.forEach(p => {
           const c = Math.max(0, Math.min(13, parseInt(isUniform ? activeCfg.uniform : ((activeCfg.custom && activeCfg.custom[p.id]) ?? activeCfg.uniform), 10) || 0));
           counts[p.id] = c;
           totalNeed += c;
@@ -3329,7 +3369,7 @@
 
         const deck = buildShuffledDeck();
         const hands = {};
-        s.players.forEach(p => {
+        activePlayers.forEach(p => {
           const c = counts[p.id];
           if (c > 0) hands[p.id] = deck.splice(0, c);
         });
@@ -3555,7 +3595,7 @@
         const ensure = (pid, name, color) => {
           const k = name || pid || '成员';
           if (!byKey.has(k)) {
-            byKey.set(k, { name: k, color: color || '#6366f1', pairCount: 0, pairCards: 0, collidedCards: 0, mixWinCount: 0, games: 0 });
+            byKey.set(k, { name: k, color: color || '#6366f1', pairCount: 0, pairCards: 0, pairSaved: 0, collidedCards: 0, mixWinCount: 0, totalCards: 0, games: 0 });
           }
           return byKey.get(k);
         };
@@ -3582,7 +3622,8 @@
               if (!allCards.length) return;
               const st = ensure(item.pid, item.name, playerColorMap.get(item.name));
               st.games += 1;
-              // Pairs / Trips / Quads counted by exact card count (2/3/4) + group count
+              st.totalCards += allCards.length;
+              // Pairs / Trips / Quads: saved cards = cnt - 1 (same unit as 1 collided card)
               const rankCounts = new Map();
               allCards.forEach(c => {
                 if (!c || !c.rank) return;
@@ -3592,9 +3633,10 @@
                 if (cnt >= 2) {
                   st.pairCount += 1;
                   st.pairCards += cnt;
+                  st.pairSaved += (cnt - 1);
                 }
               });
-              // Collided cards counted by exact card count (collided pair = 2)
+              // Collided cards counted by exact card count
               st.collidedCards += col.length;
               // Mix win: not the full-revealer and 0 unrevealed cards left
               const isMixWin = unrev.length === 0 && (fullerId ? (item.pid !== fullerId) : (col.length > 0));
@@ -3605,7 +3647,8 @@
 
         return Array.from(byKey.values()).map(st => ({
           ...st,
-          luckIndex: st.pairCards + st.collidedCards + st.mixWinCount
+          luckIndex: st.pairSaved + st.collidedCards + st.mixWinCount,
+          freeRate: st.totalCards > 0 ? Math.round(((st.pairSaved + st.collidedCards) / st.totalCards) * 100) : 0
         }));
       }
 
@@ -3627,13 +3670,13 @@
           body.innerHTML = '<div class="py-5 text-center text-xs text-slate-400 dark:text-slate-500">暂无抽卡记录数据</div>';
           return;
         }
-        const metricKey = luckTab === 'pair' ? 'pairCards' : luckTab === 'collided' ? 'collidedCards' : luckTab === 'mixwin' ? 'mixWinCount' : 'luckIndex';
+        const metricKey = luckTab === 'pair' ? 'pairSaved' : luckTab === 'collided' ? 'collidedCards' : luckTab === 'mixwin' ? 'mixWinCount' : 'luckIndex';
         list.sort((a, b) => (b[metricKey] - a[metricKey]) || (b.luckIndex - a.luckIndex));
 
         body.innerHTML = list.map((st, idx) => {
           const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `${idx + 1}`;
           const mainVal = luckTab === 'pair'
-            ? `${st.pairCount}次 <span class="text-xs font-semibold text-slate-400">(${st.pairCards}张)</span>`
+            ? `${st.pairSaved}<span class="text-xs font-semibold text-slate-400 ml-0.5">张</span>`
             : luckTab === 'collided'
               ? `${st.collidedCards}<span class="text-xs font-semibold text-slate-400 ml-0.5">张</span>`
               : luckTab === 'mixwin'
@@ -3649,14 +3692,14 @@
                   <span class="text-[11px] text-slate-400 tabular-nums shrink-0">${st.games}局</span>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5 pl-6 text-[11px] font-semibold tabular-nums">
-                  <span class="px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300">同号 ${st.pairCount}次/${st.pairCards}张</span>
+                  <span class="px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300">同号省 ${st.pairSaved}张</span>
                   <span class="px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">撞号 ${st.collidedCards}张</span>
                   <span class="px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">全清 ${st.mixWinCount}次</span>
                 </div>
               </div>
               <div class="text-right shrink-0 tabular-nums">
                 <div class="text-lg font-black text-indigo-600 dark:text-indigo-400 leading-none">${mainVal}</div>
-                <div class="text-[10px] font-semibold text-slate-400 mt-1">${luckTab === 'index' ? '运气指数' : luckTab === 'pair' ? '拿到同号' : luckTab === 'collided' ? '撞号张数' : '全清次数'}</div>
+                <div class="text-[10px] font-semibold text-slate-400 mt-1">${luckTab === 'index' ? `手气 ${st.freeRate}%` : luckTab === 'pair' ? '同号省卡' : luckTab === 'collided' ? '撞号张数' : '全清次数'}</div>
               </div>
             </div>
           `;
@@ -3949,7 +3992,7 @@
       // Quick Pay (always current player paying target; also used for editing my own payment: target + amount only)
       function renderQuickPayTargetPicker() {
         const s = state.currentSession;
-        const others = s.players.filter(p => p.id !== mySeatId);
+        const others = getActivePlayers(s).filter(p => p.id !== mySeatId);
         document.getElementById('quickPayTargetPicker').innerHTML = others.map(p => {
           const act = p.id === quickPayTargetId;
           return `
@@ -4019,6 +4062,8 @@
         const me = s.players.find(p => p.id === mySeatId);
         const target = s.players.find(p => p.id === targetId);
         if (!me || !target || me.id === target.id) return;
+        if (me.resting) { showToast('你当前处于休息中，请先恢复参与', 'error'); return; }
+        if (target.resting) { showToast(`「${target.name}」正在休息中`, 'error'); return; }
 
         editingMyPayRoundId = editRound ? editRound.id : null;
         backfillRoundId = backfillRound ? backfillRound.id : null;
@@ -4322,8 +4367,9 @@
       // Full Round Sheet (Single Winner & Multi-Winner)
       function openRoundSheet(editRound = null) {
         const s = state.currentSession;
-        if (s.players.length < 2) {
-          showToast('至少需要 2 人入座才可记分', 'error');
+        const activePlayers = getActivePlayers(s);
+        if (activePlayers.length < 2) {
+          showToast('至少需要 2 位参与中的成员才可记分', 'error');
           if (!mySeatId) openSeatModal();
           return;
         }
@@ -4359,7 +4405,7 @@
         } else {
           editingRoundId = null;
           sheetMode = 'single';
-          if (!sheetScorerId || !s.players.some(p => p.id === sheetScorerId)) sheetScorerId = s.players[0].id;
+          if (!sheetScorerId || !activePlayers.some(p => p.id === sheetScorerId)) sheetScorerId = activePlayers[0].id;
           document.getElementById('roundSheetTitle').textContent = '我要记分';
           document.getElementById('submitRoundSheetBtn').textContent = '确认记录本轮';
           document.getElementById('roundSheetNote').value = '';
@@ -4371,7 +4417,9 @@
       function renderRoundSheetBody() {
         const s = state.currentSession;
         const isSingle = sheetMode === 'single';
-        const scorerObj = s.players.find(p => p.id === sheetScorerId);
+        const activePlayers = getActivePlayers(s);
+        if (isSingle && (!sheetScorerId || !activePlayers.some(p => p.id === sheetScorerId)) && activePlayers.length) sheetScorerId = activePlayers[0].id;
+        const scorerObj = activePlayers.find(p => p.id === sheetScorerId);
 
         document.querySelectorAll('.sheet-mode-btn').forEach(b => {
           const act = b.dataset.sheetMode === sheetMode;
@@ -4389,7 +4437,7 @@
         const quickAccentCls = 'h-9 px-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[11px] font-bold text-indigo-600 dark:text-indigo-300 tabular-nums active:scale-95 transition-colors';
 
         if (isSingle) {
-          document.getElementById('scorerPickerGrid').innerHTML = s.players.map(p => {
+          document.getElementById('scorerPickerGrid').innerHTML = activePlayers.map(p => {
             const act = p.id === sheetScorerId;
             return `
               <button type="button" data-pick-scorer="${p.id}" class="min-h-[36px] px-3.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition-all active:scale-95 ${act ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">
@@ -4399,7 +4447,7 @@
             `;
           }).join('');
 
-          const others = s.players.filter(p => p.id !== sheetScorerId);
+          const others = activePlayers.filter(p => p.id !== sheetScorerId);
           document.getElementById('payerInputsList').innerHTML = others.map(p => {
             const val = sheetPayerInputs[p.id] || '';
             return `
@@ -4419,7 +4467,7 @@
             `;
           }).join('');
         } else {
-          document.getElementById('payerInputsList').innerHTML = s.players.map(p => {
+          document.getElementById('payerInputsList').innerHTML = activePlayers.map(p => {
             const val = sheetPayerInputs[p.id] || '';
             const sign = sheetMultiSign[p.id] || -1;
             const isWin = sign > 0;
@@ -4446,10 +4494,11 @@
 
       function getRoundSheetRawMap() {
         const s = state.currentSession;
+        const activePlayers = getActivePlayers(s);
         const raw = {};
         if (sheetMode === 'single') {
           let total = 0;
-          s.players.forEach(p => {
+          activePlayers.forEach(p => {
             if (p.id !== sheetScorerId) {
               const v = clampScore(parseFloat(sheetPayerInputs[p.id]) || 0);
               raw[p.id] = v > 0 ? -v : 0;
@@ -4461,7 +4510,7 @@
         } else {
           let posTotal = 0;
           let negTotal = 0;
-          s.players.forEach(p => {
+          activePlayers.forEach(p => {
             const v = clampScore(parseFloat(sheetPayerInputs[p.id]) || 0);
             const sign = sheetMultiSign[p.id] || -1;
             if (v > 0) {
@@ -4742,7 +4791,7 @@
       document.querySelectorAll('.bottom-tab').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
       document.getElementById('viewAllRoundsLink').addEventListener('click', () => switchTab('rounds'));
       document.querySelectorAll('[data-close-modal]').forEach(b => b.addEventListener('click', () => closeModal(b.dataset.closeModal)));
-      ['seatModal', 'quickPayModal', 'roundSheetModal', 'feeModal', 'roomModal', 'reportModal', 'archiveDetailModal', 'dealModal', 'penaltyModal', 'cardVerifyModal', 'confirmModal'].forEach(mid => {
+      ['seatModal', 'restModal', 'quickPayModal', 'roundSheetModal', 'feeModal', 'roomModal', 'reportModal', 'archiveDetailModal', 'dealModal', 'penaltyModal', 'cardVerifyModal', 'confirmModal'].forEach(mid => {
         document.getElementById(mid).addEventListener('click', e => { if (e.target.id === mid) closeModal(mid); });
       });
       document.getElementById('confirmOkBtn').addEventListener('click', () => {
@@ -4769,7 +4818,56 @@
         showToast('已退出座位');
       });
 
-      document.getElementById('toggleSeatLockBtn').addEventListener('click', () => {
+      function togglePlayerResting(pid) {
+        const s = state.currentSession;
+        const target = (s.players || []).find(p => p.id === pid);
+        if (!target) return;
+        target.resting = !target.resting;
+        target.updatedAt = Date.now();
+        publishRoomEvent({ type: 'SEAT_JOIN', player: target, ts: target.updatedAt });
+        renderAll();
+        const rm = document.getElementById('restModal');
+        if (rm && !rm.classList.contains('hidden')) renderRestModalList();
+        showToast(target.resting ? `「${target.name}」已切换为休息中` : `「${target.name}」已恢复参与`, 'success');
+      }
+
+      function renderRestModalList() {
+        const s = state.currentSession;
+        const box = document.getElementById('restPlayerList');
+        if (!box) return;
+        box.innerHTML = (s.players || []).map(p => {
+          const isRest = !!p.resting;
+          return `
+            <div class="rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/50 px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-3 h-3 rounded-full shrink-0" style="background:${p.color}"></span>
+                <span class="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(p.name)}${p.id === mySeatId ? '（我）' : ''}</span>
+              </div>
+              <button type="button" data-toggle-rest="${p.id}" class="min-h-[32px] px-3 rounded-lg text-xs font-bold transition-colors shrink-0 ${isRest ? 'bg-amber-500 hover:bg-amber-600 text-white' : 'bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-600'}">
+                ${isRest ? '休息中 · 点击恢复' : '设为休息'}
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const openRestBtn = document.getElementById('openRestModalBtn');
+      if (openRestBtn) {
+        openRestBtn.addEventListener('click', () => {
+          if (isSpectatorRestricted() || !mySeatId) return;
+          renderRestModalList();
+          openModal('restModal');
+        });
+      }
+      const restListEl = document.getElementById('restPlayerList');
+      if (restListEl) {
+        restListEl.addEventListener('click', e => {
+          const btn = e.target.closest('[data-toggle-rest]');
+          if (btn) togglePlayerResting(btn.dataset.toggleRest);
+        });
+      }
+
+            document.getElementById('toggleSeatLockBtn').addEventListener('click', () => {
         state.currentSession.seatsLocked = !state.currentSession.seatsLocked;
         state.currentSession.updatedAt = Date.now();
         publishRoomSnapshot();
@@ -4788,6 +4886,13 @@
           return;
         }
         const target = state.currentSession.players.find(p => p.id === pid);
+        if (target && target.resting) {
+          if (isSpectatorRestricted() || !mySeatId) { showToast(`「${target.name}」正在休息中`); return; }
+          askConfirm('恢复参与？', `将「${target.name}」恢复为参与状态，参与后续抽卡与记分。`, () => {
+            togglePlayerResting(target.id);
+          }, '恢复参与');
+          return;
+        }
         if (!mySeatId && target && target.waitingRejoin) {
           askConfirm(
             '申请入座',
