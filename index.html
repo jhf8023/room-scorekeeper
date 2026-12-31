@@ -103,19 +103,21 @@
     }
     .jfx-card-unrev:hover { border-color: #6366f1; }
     .jfx-card-rev {
-      background: linear-gradient(180deg, #eef2ff 0%, #e0e7ff 100%);
-      border: 2px solid #4f46e5;
-      box-shadow: 0 3px 10px rgba(79, 70, 229, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-      color: #0f172a;
+      background: linear-gradient(155deg, #3730a3 0%, #4f46e5 55%, #6366f1 100%);
+      border: 2px solid #a5b4fc;
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      color: #ffffff;
       cursor: pointer;
       transition: transform 0.14s ease, box-shadow 0.14s ease;
     }
     html.dark .jfx-card-rev {
-      background: linear-gradient(180deg, #e0e7ff 0%, #c7d2fe 100%);
-      border: 2px solid #6366f1;
-      box-shadow: 0 3px 10px rgba(99, 102, 241, 0.32);
-      color: #0f172a;
+      background: linear-gradient(155deg, #312e81 0%, #4f46e5 55%, #6366f1 100%);
+      border: 2px solid #c7d2fe;
+      box-shadow: 0 4px 14px rgba(99, 102, 241, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      color: #ffffff;
     }
+    .jfx-card-rev .jfx-rank-black { color: #ffffff !important; }
+    .jfx-card-rev .jfx-rank-red { color: #fecdd3 !important; }
     .jfx-card-col {
       background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
       border: 1.5px solid #f59e0b;
@@ -346,31 +348,34 @@
 
       <!-- Module 1: Summary Metrics -->
       <div class="space-y-1.5">
-        <div class="w-full card rounded-2xl px-3.5 py-2 flex items-center justify-between gap-2 transition-colors">
-          <button type="button" id="feeSummaryBarBtn" class="flex items-center gap-3.5 min-w-0 text-left flex-1 py-0.5 rounded-lg active:opacity-80">
+        <div class="w-full card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5 transition-colors">
+          <button type="button" id="feeSummaryBarBtn" class="flex-1 min-w-0 grid grid-cols-3 gap-2 text-left py-0.5 rounded-lg active:opacity-80">
             <div class="min-w-0">
-              <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1">
-                <span>公费池</span>
+              <div class="text-[11px] font-medium text-slate-400 dark:text-slate-500 flex items-center gap-1">
+                <span>公费</span>
                 <span id="feeRateBadge" class="text-amber-600 dark:text-amber-400 font-bold">20%</span>
-                <svg class="w-3 h-3 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
               </div>
-              <div class="flex items-baseline gap-1 tabular-nums">
-                <span id="heroTotalFee" class="text-xl font-extrabold text-slate-900 dark:text-white leading-tight">0</span>
-                <span id="heroCapText" class="text-[11px] text-slate-400 dark:text-slate-500">不封顶</span>
+              <div class="flex items-baseline gap-1 tabular-nums mt-0.5">
+                <span id="heroTotalFee" class="text-lg font-extrabold text-slate-900 dark:text-white leading-none">0</span>
+                <span id="heroCapText" class="text-[10px] text-slate-400 dark:text-slate-500 truncate"></span>
               </div>
             </div>
-            <div class="h-7 w-px bg-slate-200/80 dark:bg-slate-700/80 shrink-0"></div>
-            <div>
-              <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400">已记轮次</div>
-              <div class="flex items-baseline gap-0.5 tabular-nums">
-                <span id="heroRoundCount" class="text-xl font-extrabold text-slate-900 dark:text-white leading-tight">0</span>
-                <span class="text-[11px] text-slate-400 dark:text-slate-500">轮</span>
+            <div class="min-w-0 border-l border-slate-200/80 dark:border-slate-700/70 pl-2.5">
+              <div class="text-[11px] font-medium text-slate-400 dark:text-slate-500">轮次</div>
+              <div class="flex items-baseline gap-0.5 tabular-nums mt-0.5">
+                <span id="heroRoundCount" class="text-lg font-extrabold text-slate-900 dark:text-white leading-none">0</span>
+                <span class="text-[10px] text-slate-400 dark:text-slate-500">轮</span>
+              </div>
+            </div>
+            <div class="min-w-0 border-l border-slate-200/80 dark:border-slate-700/70 pl-2.5">
+              <div class="text-[11px] font-medium text-slate-400 dark:text-slate-500">时长</div>
+              <div class="tabular-nums mt-0.5">
+                <span id="heroDurationText" class="text-lg font-extrabold text-slate-900 dark:text-white leading-none">0分</span>
               </div>
             </div>
           </button>
-          <button type="button" id="syncStatusActionBtn" title="点击重试连接或立即同步" class="text-right shrink-0 rounded-xl px-2.5 py-1 -mr-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.98] transition-all min-h-[38px]">
-            <div id="syncStatusLabel" class="text-xs font-semibold text-amber-600 dark:text-amber-400">连接中</div>
-            <div id="roleStatusLabel" class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 max-w-[110px] truncate">当前围观中</div>
+          <button type="button" id="endSessionBtn" class="min-h-[34px] px-3 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 text-slate-700 dark:text-slate-200 hover:text-rose-600 dark:hover:text-rose-400 border border-slate-200/80 dark:border-slate-700 transition-colors shrink-0">
+            结束
           </button>
         </div>
 
@@ -436,7 +441,7 @@
               <span class="text-[10px] font-semibold text-indigo-200/80 leading-none">张数设置</span>
             </button>
           </div>
-          <button id="openRoundSheetBtn" class="hidden w-full min-h-[52px] px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-extrabold text-base shadow-md inline-flex items-center justify-center gap-2 transition-all" type="button">记一轮</button>
+          <button id="openRoundSheetBtn" class="hidden w-full min-h-[52px] px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-extrabold text-base shadow-md inline-flex items-center justify-center gap-2 transition-all" type="button">我要记分</button>
         </div>
       </div>
 
@@ -455,7 +460,7 @@
       <div class="flex items-center justify-between px-0.5">
         <div>
           <h2 class="text-base font-extrabold text-slate-900 dark:text-white">本场明细</h2>
-          <p class="text-[11px] text-slate-400 dark:text-slate-500">1 分钟内可修改/撤销本人记录，漏录可随时补录</p>
+          <p class="text-[11px] text-slate-400 dark:text-slate-500">1 分钟内可修改，漏录可随时补录</p>
         </div>
         <button id="exportCsvBtn" class="min-h-[34px] px-3 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors">导出 CSV</button>
       </div>
@@ -471,7 +476,7 @@
         </div>
         <button id="archiveSessionBtn" class="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors">
           <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>
-          <span>存档开新场</span>
+          <span>结束本局</span>
         </button>
       </div>
 
@@ -514,7 +519,7 @@
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">🍀 运气指数</h3>
-            <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">同号张数 + 撞号张数 + 全清×2</p>
+            <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">同号张数 + 撞号张数 + 全清</p>
           </div>
           <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
             <button type="button" data-luck-tab="index" class="luck-tab-btn px-2.5 py-1 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">总指数</button>
@@ -527,18 +532,12 @@
       </div>
 
       <div class="space-y-2 pt-0.5">
-        <div class="flex items-center justify-between px-0.5">
-          <div>
-            <h3 class="text-xs font-bold text-slate-700 dark:text-slate-300">本房存档 (<span id="archivesCountText">0</span>)</h3>
-            <p class="text-[11px] text-slate-400 dark:text-slate-500">2小时无新记录自动存档开新局</p>
+        <div class="flex items-center justify-between gap-2 px-0.5">
+          <div class="flex items-baseline gap-1.5 min-w-0 flex-wrap">
+            <h3 class="text-xs font-bold text-slate-700 dark:text-slate-300 shrink-0">本房存档 (<span id="archivesCountText">0</span>)</h3>
+            <span class="text-[11px] text-slate-400 dark:text-slate-500">离开 1 小时自动结束本局</span>
           </div>
-          <div class="flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-400">
-            <button id="exportJsonBtn" class="min-h-[36px] px-2 hover:text-indigo-600 dark:hover:text-indigo-400">备份</button>
-            <span class="text-slate-300 dark:text-slate-700">|</span>
-            <label class="min-h-[36px] px-2 inline-flex items-center hover:text-indigo-600 dark:hover:text-indigo-400 cursor-pointer">
-              导入<input id="importJsonInput" type="file" accept=".json" class="hidden">
-            </label>
-          </div>
+          <button id="exportExcelBtn" type="button" class="min-h-[32px] px-2.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors shrink-0">导出 Excel</button>
         </div>
         <div id="archivesList" class="space-y-2"></div>
       </div>
@@ -638,7 +637,7 @@
   <div id="roundSheetModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
       <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 gap-2">
-        <h3 id="roundSheetTitle" class="font-bold text-slate-900 dark:text-white text-base">记一轮</h3>
+        <h3 id="roundSheetTitle" class="font-bold text-slate-900 dark:text-white text-base">我要记分</h3>
         <div class="flex items-center gap-2">
           <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
             <button type="button" data-sheet-mode="single" class="sheet-mode-btn px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">单人得分</button>
@@ -650,22 +649,16 @@
         </div>
       </div>
       <div class="p-4 overflow-y-auto space-y-3">
-        <div id="scorerPickerWrap" class="rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 p-3 space-y-2">
-          <div class="flex items-center gap-1.5">
-            <span class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] font-black shrink-0">1</span>
-            <span class="text-xs font-bold text-slate-700 dark:text-slate-200">谁得分？</span>
-          </div>
-          <div id="scorerPickerGrid" class="flex flex-wrap gap-1.5"></div>
+        <div id="scorerPickerWrap" class="space-y-2">
+          <div class="text-xs font-bold text-slate-500 dark:text-slate-400 px-0.5">得分方</div>
+          <div id="scorerPickerGrid" class="flex flex-wrap gap-2"></div>
         </div>
         <div class="space-y-2">
           <div class="flex items-center justify-between px-0.5">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <span id="payerStepBadge" class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-rose-500 text-white text-[11px] font-black shrink-0">2</span>
-              <div id="payerSectionLabel" class="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">谁来扣分？</div>
-            </div>
-            <button type="button" id="clearAllSheetInputsBtn" class="min-h-[28px] px-2 text-xs font-semibold text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 shrink-0">全部清零</button>
+            <div id="payerSectionLabel" class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">记分明细</div>
+            <button type="button" id="clearAllSheetInputsBtn" class="min-h-[28px] px-2 text-xs font-semibold text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 shrink-0">清零</button>
           </div>
-          <div id="payerInputsList" class="rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800/60 divide-y divide-slate-100 dark:divide-slate-700/70 overflow-hidden"></div>
+          <div id="payerInputsList" class="rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 divide-y divide-slate-200/60 dark:divide-slate-700/60 overflow-hidden"></div>
         </div>
         <div class="flex items-center gap-2">
           <input id="roundSheetNote" type="text" maxlength="30" placeholder="备注（选填）"
@@ -996,7 +989,7 @@
         'wss://broker.hivemq.com:8884/mqtt'
       ];
       const EDIT_WINDOW_MS = 1 * 60 * 1000; // 1 minute edit/undo/merge window
-      const AUTO_ARCHIVE_MS = 2 * 60 * 60 * 1000; // 2 hours inactivity auto-archive & new game
+      const AUTO_ARCHIVE_MS = 1 * 60 * 60 * 1000; // 1 hour inactivity auto-archive & new game
       const MAX_SCORE = 999999;
 
       const COLORS = ['#4f46e5', '#0f766e', '#b45309', '#be123c', '#1d4ed8', '#7c3aed', '#047857', '#c2410c'];
@@ -1013,7 +1006,7 @@
       }
       function todayTitle() {
         const d = new Date();
-        return `${d.getMonth() + 1}月${d.getDate()}日 记分场`;
+        return `${d.getMonth() + 1}月${d.getDate()}日 巅峰赛`;
       }
       function sanitizeRoomCode(raw) {
         return String(raw || '').trim().replace(/^#+/, '').replace(/\s+/g, '');
@@ -1091,6 +1084,7 @@
           title: todayTitle(),
           updatedAt: 0,
           createdAt: new Date().toISOString(),
+          startedAt: null,
           lastActivityAt: null,
           players: [],
           deletedPlayerIds: [],
@@ -1710,6 +1704,7 @@
           deletedRoundIds: Array.from(delRoundSet),
           cardGame: mergedCardGame,
           cardGameClearedAt: clearedAt,
+          startedAt: (() => { const a = Number(local.startedAt) || 0, b = Number(remote.startedAt) || 0; return (a && b) ? Math.min(a, b) : (a || b || null); })(),
           lastActivityAt: mergedRounds.length ? new Date(mergedRounds[mergedRounds.length - 1].timestamp).getTime() : null,
           updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0)
         };
@@ -1924,19 +1919,16 @@
         const label = document.getElementById('syncStatusLabel');
         const detail = document.getElementById('roomSyncDetail');
         if (syncState === 'online') {
-          dot.className = 'w-2 h-2 rounded-full bg-emerald-500 pulse-dot shrink-0';
-          label.textContent = '实时在线';
-          label.className = 'text-xs font-semibold text-emerald-600 dark:text-emerald-400';
+          if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500 pulse-dot shrink-0';
+          if (label) { label.textContent = '实时在线'; label.className = 'text-xs font-semibold text-emerald-600 dark:text-emerald-400'; }
           if (detail) { detail.textContent = '实时同步已连接'; detail.className = 'text-xs text-emerald-600 dark:text-emerald-400 font-semibold'; }
         } else if (syncState === 'connecting') {
-          dot.className = 'w-2 h-2 rounded-full bg-amber-400 pulse-dot shrink-0';
-          label.textContent = '连接中';
-          label.className = 'text-xs font-semibold text-amber-600 dark:text-amber-400';
+          if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 pulse-dot shrink-0';
+          if (label) { label.textContent = '连接中'; label.className = 'text-xs font-semibold text-amber-600 dark:text-amber-400'; }
           if (detail) { detail.textContent = '正在连接实时通道...'; detail.className = 'text-xs text-amber-600 dark:text-amber-400 font-semibold'; }
         } else {
-          dot.className = 'w-2 h-2 rounded-full bg-rose-400 shrink-0';
-          label.textContent = '离线 · 重连';
-          label.className = 'text-xs font-semibold text-rose-600 dark:text-rose-400';
+          if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-400 shrink-0';
+          if (label) { label.textContent = '离线 · 重连'; label.className = 'text-xs font-semibold text-rose-600 dark:text-rose-400'; }
           if (detail) { detail.textContent = '当前离线（本地记分正常保存）'; detail.className = 'text-xs text-rose-600 dark:text-rose-400 font-semibold'; }
         }
       }
@@ -2165,11 +2157,67 @@
         return `${totalSec}s`;
       }
 
-      function createArchiveSnapshot(s, isAuto) {
+      function getSessionStartTs(session) {
+        if (!session) return 0;
+        const candidates = [];
+        if (Number(session.startedAt) > 0) candidates.push(Number(session.startedAt));
+        if (Array.isArray(session.rounds) && session.rounds.length > 0) {
+          const r0 = new Date(session.rounds[0].timestamp).getTime();
+          if (Number.isFinite(r0) && r0 > 0) candidates.push(r0);
+        }
+        if (session.cardGame && Number(session.cardGame.startedAt) > 0) {
+          candidates.push(Number(session.cardGame.startedAt));
+        }
+        return candidates.length ? Math.min(...candidates) : 0;
+      }
+
+      function getSessionLastChangeTs(session) {
+        if (!session) return 0;
+        const candidates = [];
+        if (Number(session.lastActivityAt) > 0) candidates.push(Number(session.lastActivityAt));
+        if (Array.isArray(session.rounds) && session.rounds.length > 0) {
+          const rLast = session.rounds[session.rounds.length - 1];
+          const rt = new Date(rLast.timestamp).getTime();
+          if (Number.isFinite(rt) && rt > 0) candidates.push(rt);
+          if (Number(rLast.editedAt) > 0) candidates.push(Number(rLast.editedAt));
+        }
+        if (session.cardGame) {
+          const ct = Number(session.cardGame.updatedAt || session.cardGame.startedAt) || 0;
+          if (ct > 0) candidates.push(ct);
+        }
+        return candidates.length ? Math.max(...candidates) : 0;
+      }
+
+      function getSessionDurationMs(session, explicitEndTs = null) {
+        if (!session) return 0;
+        if (Number(session.durationMs) > 0 && session.archivedAt) return Number(session.durationMs);
+        const startTs = getSessionStartTs(session);
+        if (!startTs) return 0;
+        const endTs = explicitEndTs || Number(session.endedAt) || (session.archivedAt ? new Date(session.archivedAt).getTime() : Date.now());
+        return Math.max(0, endTs - startTs);
+      }
+
+      function fmtDuration(ms) {
+        const mins = Math.floor(Math.max(0, Number(ms) || 0) / 60000);
+        if (mins < 60) return `${mins}分`;
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        return m > 0 ? `${h}时${m}分` : `${h}小时`;
+      }
+
+      function markSessionStarted(s, ts = Date.now()) {
+        if (s && !s.startedAt) s.startedAt = ts;
+      }
+
+      function createArchiveSnapshot(s, isAuto, endedAtTs = null) {
         const snap = JSON.parse(JSON.stringify(s));
-        // Deterministic ID prevents duplicate archives across devices
+        const startTs = getSessionStartTs(s);
+        const endTs = endedAtTs || (isAuto ? (getSessionLastChangeTs(s) || Date.now()) : Date.now());
         snap.id = `arch_${s.roomCode}_${s.id}`;
-        snap.archivedAt = new Date().toISOString();
+        snap.startedAt = startTs || null;
+        snap.endedAt = endTs;
+        snap.durationMs = startTs ? Math.max(0, endTs - startTs) : 0;
+        snap.archivedAt = new Date(endTs).toISOString();
         snap.autoArchived = !!isAuto;
         return snap;
       }
@@ -2184,6 +2232,7 @@
           seatsLocked: s.seatsLocked,
           title: todayTitle(),
           createdAt: new Date().toISOString(),
+          startedAt: null,
           updatedAt: Date.now(),
           lastActivityAt: null,
           // Keep existing seats; mark everyone else as waitingRejoin until they open the new game
@@ -2234,7 +2283,7 @@
         if (!Number.isFinite(lastTs) || lastTs <= 0) return false;
 
         if (now - lastTs >= AUTO_ARCHIVE_MS) {
-          const snap = createArchiveSnapshot(s, true);
+          const snap = createArchiveSnapshot(s, true, lastTs);
           addArchiveDedup(snap);
           const nextSess = createNextSession(s);
           state.currentSession = nextSess;
@@ -2526,14 +2575,19 @@
             progWrap.classList.remove('hidden');
             progBar.style.width = `${Math.min(100, Math.round((totalFee / cap) * 100))}%`;
           } else {
-            capText.textContent = '不封顶';
+            capText.textContent = '';
             progWrap.classList.add('hidden');
           }
         }
+        const durEl = document.getElementById('heroDurationText');
+        if (durEl) durEl.textContent = fmtDuration(getSessionDurationMs(s));
 
         const myPlayer = s.players.find(p => p.id === mySeatId);
         const restricted = isSpectatorRestricted();
-        document.getElementById('roleStatusLabel').textContent = myPlayer ? `我的座位：${myPlayer.name}` : '当前围观中';
+        const roleEl = document.getElementById('roleStatusLabel');
+        if (roleEl) roleEl.textContent = myPlayer ? `我的座位：${myPlayer.name}` : '当前围观中';
+        const endBtn = document.getElementById('endSessionBtn');
+        if (endBtn) endBtn.classList.toggle('hidden', restricted);
         document.getElementById('seatCountLabel').textContent = s.players.length;
         document.getElementById('seatLockBadge').classList.toggle('hidden', !s.seatsLocked);
         const lockBtn = document.getElementById('toggleSeatLockBtn');
@@ -2654,7 +2708,8 @@
 
         const feedEl = document.getElementById('recentFeedList');
         if (s.rounds.length === 0) {
-          feedEl.innerHTML = `<div class="card rounded-2xl py-6 px-4 text-center text-xs text-slate-400 dark:text-slate-500">暂无记分记录，点击头像或「记一轮」开始</div>`;
+          const autoScoreOn = !!getActiveDealConfig().autoScore;
+          feedEl.innerHTML = `<div class="card rounded-2xl py-6 px-4 text-center text-xs text-slate-400 dark:text-slate-500">${autoScoreOn ? '暂无积分记录' : '暂无积分记录，点击名字即可记分'}</div>`;
         } else {
           const recent = [...s.rounds].reverse().slice(0, 6);
           feedEl.innerHTML = recent.map((r, idx) => renderRoundRowHtml(r, s.rounds.length - idx)).join('');
@@ -2850,10 +2905,9 @@
 
         const isJoker = !!card.isJoker || card.id === 'JOKER_BIG' || card.id === 'JOKER_SMALL' || card.rank === '大王' || card.rank === '小王' || card.rank === '大' || card.rank === '小';
         const displayRank = isJoker ? (isRed ? '大' : '小') : card.rank;
-        const cornerRankCls = displayRank === '10' ? 'text-[11px] tracking-tighter' : 'text-[12px]';
-        const crownSvg = `<svg class="w-6 h-6 ${suitCls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 18h18v2H3v-2zm0-2L2 7l5.5 4L12 4l4.5 7L22 7l-1 9H3z"/></svg>`;
-        const centerSuitHtml = isJoker ? crownSvg : `<span class="text-[26px] leading-none ${suitCls}">${card.suit}</span>`;
-        const miniSuitHtml = isJoker ? '' : `<span class="absolute bottom-1 right-1.5 text-[9px] leading-none opacity-45 ${suitCls}">${card.suit}</span>`;
+        const bigRankCls = displayRank === '10' ? 'text-[23px] tracking-tighter' : 'text-[27px]';
+        const crownSvg = `<svg class="w-4 h-4 ${suitCls} opacity-90" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 18h18v2H3v-2zm0-2L2 7l5.5 4L12 4l4.5 7L22 7l-1 9H3z"/></svg>`;
+        const suitSubHtml = isJoker ? crownSvg : `<span class="text-[16px] leading-none ${suitCls} opacity-90">${card.suit}</span>`;
         const bottomTag = isCollided
           ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 z-10 px-1 rounded bg-amber-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">撞号</span>'
           : (isConfirmedUnrevealed
@@ -2861,12 +2915,11 @@
               : '');
 
         return `
-          <${tag} class="relative h-[76px] rounded-xl ${cardStyle} flex items-center justify-center select-none">
+          <${tag} class="relative h-[78px] rounded-xl ${cardStyle} flex flex-col items-center justify-center gap-0.5 select-none">
             ${penaltyBadge}
             ${card.revealed && isMine && !isCollided ? '<span data-rev-check="1" class="absolute -top-1 -left-1 z-10 w-4 h-4 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-extrabold flex items-center justify-center shadow-sm">✓</span>' : ''}
-            <span class="absolute top-1 left-1.5 ${cornerRankCls} font-black leading-none ${rankCls}">${escapeHtml(displayRank)}</span>
-            <span class="mt-2 flex items-center justify-center">${centerSuitHtml}</span>
-            ${miniSuitHtml}
+            <span class="${bigRankCls} font-black leading-none ${rankCls}">${escapeHtml(displayRank)}</span>
+            ${suitSubHtml}
             ${bottomTag}
           </${closeTag}>
         `;
@@ -2962,6 +3015,7 @@
             owners: [payerId],
             cardSnapshot: curCardSnap
           };
+          markSessionStarted(s);
           s.rounds.push(roundObj);
           s.lastActivityAt = Date.now();
           flashPlayers([payerId, receiverId]);
@@ -3318,6 +3372,7 @@
           prevPendingGame,
           history: prevHistory
         };
+        markSessionStarted(s, cg.startedAt);
         s.cardGame = cg;
         publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: Date.now() });
         closeModal('dealModal');
@@ -3550,7 +3605,7 @@
 
         return Array.from(byKey.values()).map(st => ({
           ...st,
-          luckIndex: st.pairCards + st.collidedCards + st.mixWinCount * 2
+          luckIndex: st.pairCards + st.collidedCards + st.mixWinCount
         }));
       }
 
@@ -3739,7 +3794,7 @@
               <div class="card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
                 <div class="min-w-0">
                   <div class="text-xs font-bold text-slate-900 dark:text-white truncate">${escapeHtml(a.title)} <span class="font-medium text-slate-400">(${(a.rounds || []).length}轮)</span></div>
-                  <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">${dt} · 公费 ${fmtNum(getSessionTotalFee(a))} · 榜首 ${st[0] ? escapeHtml(st[0].name) : '-'}</div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">${dt}${getSessionDurationMs(a) > 0 ? ` · ${fmtDuration(getSessionDurationMs(a))}` : ''} · 公费 ${fmtNum(getSessionTotalFee(a))} · 榜首 ${st[0] ? escapeHtml(st[0].name) : '-'}</div>
                 </div>
                 <button type="button" data-view-archive="${a.id}" class="min-h-[36px] px-3.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold shrink-0">查看</button>
               </div>
@@ -3778,7 +3833,12 @@
         if (countdownTimer) { clearInterval(countdownTimer); countdownTimer = null; }
       }
       function startAutoArchiveTimer() {
-        if (!autoArchiveTimer) autoArchiveTimer = setInterval(checkAutoArchive, 30 * 1000);
+        if (!autoArchiveTimer) autoArchiveTimer = setInterval(() => {
+          if (!checkAutoArchive()) {
+            const durEl = document.getElementById('heroDurationText');
+            if (durEl) durEl.textContent = fmtDuration(getSessionDurationMs(state.currentSession));
+          }
+        }, 30 * 1000);
       }
       function stopAutoArchiveTimer() {
         if (autoArchiveTimer) { clearInterval(autoArchiveTimer); autoArchiveTimer = null; }
@@ -4246,6 +4306,7 @@
               owners: mySeatId ? [mySeatId] : [],
               cardSnapshot: curCardSnap
             };
+            markSessionStarted(s);
             s.rounds.push(roundObj);
             s.lastActivityAt = Date.now();
             flashPlayers([payerId, receiverId]);
@@ -4262,7 +4323,7 @@
       function openRoundSheet(editRound = null) {
         const s = state.currentSession;
         if (s.players.length < 2) {
-          showToast('至少需要 2 人入座才可记一轮', 'error');
+          showToast('至少需要 2 人入座才可记分', 'error');
           if (!mySeatId) openSeatModal();
           return;
         }
@@ -4299,7 +4360,7 @@
           editingRoundId = null;
           sheetMode = 'single';
           if (!sheetScorerId || !s.players.some(p => p.id === sheetScorerId)) sheetScorerId = s.players[0].id;
-          document.getElementById('roundSheetTitle').textContent = '记一轮';
+          document.getElementById('roundSheetTitle').textContent = '我要记分';
           document.getElementById('submitRoundSheetBtn').textContent = '确认记录本轮';
           document.getElementById('roundSheetNote').value = '';
         }
@@ -4320,20 +4381,20 @@
         });
 
         document.getElementById('scorerPickerWrap').classList.toggle('hidden', !isSingle);
-        const stepBadge = document.getElementById('payerStepBadge');
-        if (stepBadge) stepBadge.classList.toggle('hidden', !isSingle);
         document.getElementById('payerSectionLabel').textContent = isSingle
-          ? `谁给「${scorerObj ? scorerObj.name : '成员'}」记分？`
-          : '点「加 / 扣」并填分值（总加分需等于总扣分）';
+          ? `记给「${scorerObj ? scorerObj.name : '成员'}」的分值`
+          : '各成员加 / 扣分（总加需等于总扣）';
+
+        const quickBtnCls = 'h-9 px-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 tabular-nums active:scale-95 transition-colors';
+        const quickAccentCls = 'h-9 px-2 rounded-lg bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/70 text-[11px] font-bold text-indigo-600 dark:text-indigo-300 tabular-nums active:scale-95 transition-colors';
 
         if (isSingle) {
           document.getElementById('scorerPickerGrid').innerHTML = s.players.map(p => {
             const act = p.id === sheetScorerId;
             return `
-              <button type="button" data-pick-scorer="${p.id}" class="min-h-[38px] px-3.5 rounded-full text-xs font-extrabold border inline-flex items-center gap-1.5 transition-all active:scale-95 ${act ? 'bg-emerald-600 border-emerald-600 text-white shadow-sm' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">
-                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${act ? '#ffffff' : p.color}"></span>
+              <button type="button" data-pick-scorer="${p.id}" class="min-h-[36px] px-3.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 transition-all active:scale-95 ${act ? 'bg-indigo-600 border-indigo-600 text-white shadow-sm' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'}">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background:${act ? '#ffffff' : p.color}"></span>
                 <span>${escapeHtml(p.name)}</span>
-                ${act ? '<span class="text-[11px] leading-none">✓</span>' : ''}
               </button>
             `;
           }).join('');
@@ -4341,23 +4402,18 @@
           const others = s.players.filter(p => p.id !== sheetScorerId);
           document.getElementById('payerInputsList').innerHTML = others.map(p => {
             const val = sheetPayerInputs[p.id] || '';
-            const nick = (p.name || '?').trim();
-            const avTxt = Array.from(nick).length <= 2 ? 'text-[10px]' : 'text-[8px] leading-tight';
             return `
-              <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+              <div class="px-3 py-2.5 bg-white dark:bg-slate-900/60 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                  <span class="w-8 h-8 rounded-full text-white font-bold ${avTxt} flex items-center justify-center shrink-0 px-0.5 text-center break-all shadow-sm" style="background:${p.color}">${escapeHtml(nick)}</span>
-                  <span class="text-sm font-extrabold text-slate-900 dark:text-white truncate">${escapeHtml(p.name)}</span>
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${p.color}"></span>
+                  <span class="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(p.name)}</span>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  <div class="relative flex items-center">
-                    <span class="absolute left-2.5 text-sm font-black text-rose-400 pointer-events-none select-none">−</span>
-                    <input type="number" inputmode="decimal" min="0" max="999999" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
-                      class="w-[74px] h-10 pl-5 pr-2 text-right text-base font-extrabold text-rose-600 dark:text-rose-400 tabular-nums rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 focus:outline-none focus:border-indigo-500">
-                  </div>
-                  <button type="button" data-payer-add="${p.id}" data-amt="15" class="h-10 px-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200 tabular-nums active:scale-95">+15</button>
-                  <button type="button" data-payer-add="${p.id}" data-amt="30" class="h-10 px-2 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold tabular-nums active:scale-95">+30</button>
-                  <button type="button" data-payer-add="${p.id}" data-amt="-30" class="h-10 px-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-xs font-extrabold tabular-nums active:scale-95">-30</button>
+                <div class="flex items-center gap-1 shrink-0">
+                  <input type="number" inputmode="decimal" min="0" max="999999" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
+                    class="w-[70px] h-9 px-2 text-right text-sm font-extrabold text-slate-900 dark:text-white tabular-nums rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:border-indigo-500">
+                  <button type="button" data-payer-add="${p.id}" data-amt="15" class="${quickBtnCls}">+15</button>
+                  <button type="button" data-payer-add="${p.id}" data-amt="30" class="${quickAccentCls}">+30</button>
+                  <button type="button" data-payer-add="${p.id}" data-amt="-30" class="${quickBtnCls}">-30</button>
                 </div>
               </div>
             `;
@@ -4368,17 +4424,17 @@
             const sign = sheetMultiSign[p.id] || -1;
             const isWin = sign > 0;
             return `
-              <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+              <div class="px-3 py-2.5 bg-white dark:bg-slate-900/60 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                  <button type="button" data-toggle-sign="${p.id}" class="h-8 px-2.5 rounded-lg text-xs font-black shrink-0 transition-colors active:scale-95 ${isWin ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">${isWin ? '+ 加' : '− 扣'}</button>
-                  <span class="text-sm font-extrabold text-slate-900 dark:text-white truncate">${escapeHtml(p.name)}</span>
+                  <button type="button" data-toggle-sign="${p.id}" class="h-7 w-9 rounded-lg text-[11px] font-bold shrink-0 transition-colors active:scale-95 ${isWin ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}">${isWin ? '加' : '扣'}</button>
+                  <span class="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(p.name)}</span>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center gap-1 shrink-0">
                   <input type="number" inputmode="decimal" min="0" max="999999" step="any" data-payer-input="${p.id}" value="${escapeHtml(val)}" placeholder="0"
-                    class="w-[74px] h-10 px-2 text-right text-base font-extrabold tabular-nums rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 focus:outline-none focus:border-indigo-500 ${isWin ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
-                  <button type="button" data-payer-add="${p.id}" data-amt="15" class="h-10 px-2 rounded-xl bg-slate-100 dark:bg-slate-700 text-xs font-extrabold text-slate-700 dark:text-slate-200 tabular-nums active:scale-95">+15</button>
-                  <button type="button" data-payer-add="${p.id}" data-amt="30" class="h-10 px-2 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold tabular-nums active:scale-95">+30</button>
-                  <button type="button" data-payer-add="${p.id}" data-amt="-30" class="h-10 px-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 text-xs font-extrabold tabular-nums active:scale-95">-30</button>
+                    class="w-[70px] h-9 px-2 text-right text-sm font-extrabold tabular-nums rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:border-indigo-500 ${isWin ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}">
+                  <button type="button" data-payer-add="${p.id}" data-amt="15" class="${quickBtnCls}">+15</button>
+                  <button type="button" data-payer-add="${p.id}" data-amt="30" class="${quickAccentCls}">+30</button>
+                  <button type="button" data-payer-add="${p.id}" data-amt="-30" class="${quickBtnCls}">-30</button>
                 </div>
               </div>
             `;
@@ -4521,6 +4577,7 @@
             owners: mySeatId ? [mySeatId] : [],
             cardSnapshot: buildCurrentRevealedCardSnapshot()
           };
+          markSessionStarted(s);
           s.rounds.push(roundObj);
           s.lastActivityAt = Date.now();
           flashPlayers(changedIds);
@@ -5284,8 +5341,8 @@
           const pid = toggleSign.dataset.toggleSign;
           sheetMultiSign[pid] = (sheetMultiSign[pid] || -1) * -1;
           const isWin = sheetMultiSign[pid] > 0;
-          toggleSign.textContent = isWin ? '+ 加' : '− 扣';
-          toggleSign.className = `h-8 px-2.5 rounded-lg text-xs font-black shrink-0 transition-colors active:scale-95 ${isWin ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}`;
+          toggleSign.textContent = isWin ? '加' : '扣';
+          toggleSign.className = `h-7 w-9 rounded-lg text-[11px] font-bold shrink-0 transition-colors active:scale-95 ${isWin ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'}`;
           const inp = document.querySelector(`#payerInputsList [data-payer-input="${pid}"]`);
           if (inp) {
             inp.classList.toggle('text-emerald-600', isWin);
@@ -5419,7 +5476,7 @@
       const debouncedPublishSnapshot = debounce(() => publishRoomSnapshot(), 400);
 
       document.getElementById('feeSummaryBarBtn').addEventListener('click', openFeeModal);
-      document.getElementById('syncStatusActionBtn').addEventListener('click', () => forceSyncRoom(true));
+      const syncActBtn = document.getElementById('syncStatusActionBtn'); if (syncActBtn) syncActBtn.addEventListener('click', () => forceSyncRoom(true));
       document.getElementById('feeEnabledToggle').addEventListener('change', e => {
         state.currentSession.feeConfig.enabled = e.target.checked;
         state.currentSession.updatedAt = Date.now();
@@ -5569,21 +5626,35 @@
 
       function triggerArchiveNewGame() {
         const s = state.currentSession;
-        if (!s.rounds.length) { showToast('当前还没有记录', 'error'); return; }
-        askConfirm('存档并开启新局？', `保存「${s.title}」并保留当前座位信息开启新一局。`, () => {
-          const snap = createArchiveSnapshot(s, false);
-          addArchiveDedup(snap);
-          const nextSess = createNextSession(s);
-          state.currentSession = nextSess;
-          cardVerifyPoppedCgId = null;
-          const vm = document.getElementById('cardVerifyModal');
-          if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
-          publishRoomEvent({ type: 'ARCHIVE', archive: snap, nextSession: nextSess, ts: Date.now() });
+        if (!s.rounds.length && !s.cardGame) { showToast('当前还没有记录', 'error'); return; }
+        askConfirm('结束本局？', `保存「${s.title}」的统计数据并开启新一局。`, () => {
+          const now = Date.now();
+          if (s.rounds.length > 0) {
+            const snap = createArchiveSnapshot(s, false, now);
+            addArchiveDedup(snap);
+            const nextSess = createNextSession(s);
+            state.currentSession = nextSess;
+            cardVerifyPoppedCgId = null;
+            const vm = document.getElementById('cardVerifyModal');
+            if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
+            publishRoomEvent({ type: 'ARCHIVE', archive: snap, nextSession: nextSess, ts: now });
+          } else {
+            s.cardGame = null;
+            s.cardGameClearedAt = now;
+            s.startedAt = null;
+            s.updatedAt = now;
+            cardVerifyPoppedCgId = null;
+            const vm = document.getElementById('cardVerifyModal');
+            if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
+            publishRoomEvent({ type: 'CARD_CLEAR', clearedAt: now, ts: now });
+          }
           renderAll();
-          showToast('已存档并开启新局', 'success');
-        });
+          showToast('已结束本局并存档', 'success');
+        }, '确认结束');
       }
       document.getElementById('archiveSessionBtn').addEventListener('click', triggerArchiveNewGame);
+      const endSessBtn = document.getElementById('endSessionBtn');
+      if (endSessBtn) endSessBtn.addEventListener('click', triggerArchiveNewGame);
 
       document.querySelectorAll('.stats-scope-btn').forEach(b => {
         b.addEventListener('click', () => { statsScope = b.dataset.statsScope; renderStatsTab(); });
@@ -5640,42 +5711,77 @@
         downloadOrCopy('\uFEFF' + lines.join('\n'), `计分侠_${s.title}.csv`, 'text/csv;charset=utf-8;', '已复制 CSV 文本到剪贴板');
       });
 
-      document.getElementById('exportJsonBtn').addEventListener('click', () => {
-        const payload = JSON.stringify(state, null, 2);
-        downloadOrCopy(payload, `计分侠备份_${new Date().toISOString().slice(0, 10)}.json`, 'application/json', '已复制备份 JSON 到剪贴板');
-      });
+      function buildExcelXml(roomCode, allStats, sessions) {
+        const xmlEsc = v => String(v === undefined || v === null ? '' : v)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const cell = (val, isNum = false) => isNum
+          ? `<Cell><Data ss:Type="Number">${Number(val) || 0}</Data></Cell>`
+          : `<Cell><Data ss:Type="String">${xmlEsc(val)}</Data></Cell>`;
+        const row = cells => `<Row>${cells.join('')}</Row>`;
 
-      document.getElementById('importJsonInput').addEventListener('change', e => {
-        const f = e.target.files[0];
-        if (!f) return;
-        const rd = new FileReader();
-        rd.onload = ev => {
+        const sheet1Rows = [
+          row([cell('排名'), cell('成员'), cell('累计净分'), cell('累计公费'), cell('得分轮次'), cell('扣分轮次')]),
+          ...allStats.map((st, i) => row([
+            cell(i + 1, true), cell(st.name), cell(cleanNum(st.netTotal), true),
+            cell(cleanNum(st.feeTotal), true), cell(st.plusCnt, true), cell(st.minusCnt, true)
+          ]))
+        ].join('');
+
+        const sheet2Rows = [
+          row([cell('场次'), cell('状态'), cell('时长'), cell('轮次'), cell('时间'), cell('公费'), cell('明细'), cell('备注')])
+        ];
+        sessions.forEach(sess => {
+          const durStr = fmtDuration(getSessionDurationMs(sess));
+          const statusStr = sess.archivedAt ? '已存档' : '进行中';
+          (sess.rounds || []).forEach((r, idx) => {
+            const detail = Object.keys(r.entries || {}).map(pid => {
+              const e = r.entries[pid];
+              if (!e || !e.net) return '';
+              const nm = (r.playerNames && r.playerNames[pid]) || '成员';
+              return `${nm} ${fmtSigned(e.net)}`;
+            }).filter(Boolean).join(' / ');
+            sheet2Rows.push(row([
+              cell(sess.title || ''), cell(statusStr), cell(durStr),
+              cell(`第${idx + 1}轮`), cell(new Date(r.timestamp).toLocaleString('zh-CN')),
+              cell(cleanNum(r.totalFee || 0), true), cell(detail), cell(r.note || '')
+            ]));
+          });
+        });
+
+        return `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+  <Worksheet ss:Name="本房总榜"><Table>${sheet1Rows}</Table></Worksheet>
+  <Worksheet ss:Name="场次明细"><Table>${sheet2Rows.join('')}</Table></Worksheet>
+</Workbook>`;
+      }
+
+      const exportExcelBtn = document.getElementById('exportExcelBtn');
+      if (exportExcelBtn) {
+        exportExcelBtn.addEventListener('click', () => {
+          const s = state.currentSession;
+          const roomArchives = getRoomArchives(s.roomCode);
+          const sessions = [...roomArchives, s].filter(x => x.rounds && x.rounds.length > 0);
+          if (!sessions.length) { showToast('暂无数据可导出', 'error'); return; }
+          const allStats = computeAllTimeStats();
+          const xml = buildExcelXml(s.roomCode, allStats, sessions);
+          const fname = `计分侠_房间${s.roomCode}_${new Date().toISOString().slice(0, 10)}.xls`;
           try {
-            const p = JSON.parse(ev.target.result);
-            if (!p || !p.currentSession || !p.currentSession.roomCode || !Array.isArray(p.currentSession.players) || !Array.isArray(p.currentSession.rounds) || !Array.isArray(p.archives)) {
-              throw new Error('invalid');
-            }
-            askConfirm('确认导入备份？', '将覆盖当前房间与存档数据并同步给房内成员。', () => {
-              state = p;
-              // Re-validate mySeatId against imported players
-              const hasSeat = state.currentSession.players.some(pl => pl.id === mySeatId);
-              if (!hasSeat) {
-                mySeatId = loadMySeatId(state.currentSession.roomCode, state.currentSession.roomPin);
-                if (!state.currentSession.players.some(pl => pl.id === mySeatId)) mySeatId = null;
-              }
-              saveMySeatId(state.currentSession.roomCode, state.currentSession.roomPin, mySeatId);
-              state.currentSession.updatedAt = Date.now();
-              saveLocal();
-              connectRealtimeRoom(state.currentSession.roomCode, state.currentSession.roomPin);
-              setTimeout(() => publishRoomSnapshot(true), 600);
-              renderAll();
-              showToast('导入成功', 'success');
-            });
-          } catch (err) { showToast('备份文件格式无效', 'error'); }
-          e.target.value = '';
-        };
-        rd.readAsText(f);
-      });
+            const blob = new Blob(['﻿' + xml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fname;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showToast('已导出 Excel 表格', 'success');
+          } catch (e) {
+            showToast('导出失败，请在浏览器中打开重试', 'error');
+          }
+        });
+      }
 
       // Prevent mobile double-tap & pinch zoom
       document.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
