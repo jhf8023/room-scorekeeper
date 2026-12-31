@@ -226,7 +226,7 @@
         <div id="cardGamePanel" class="hidden card rounded-2xl p-2.5 space-y-2"></div>
 
         <div id="roomActionRow" class="flex items-center gap-2">
-          <div class="w-full flex rounded-2xl overflow-hidden shadow-md">
+          <div id="dealActionBarWrap" class="w-full flex rounded-2xl overflow-hidden shadow-md">
             <button id="openDealModalBtn" type="button" class="flex-1 min-h-[52px] px-5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-extrabold text-base inline-flex items-center justify-center gap-2 transition-all">
               <span class="text-xl leading-none">🃏</span>
               <span>发牌</span>
@@ -235,7 +235,7 @@
               <span id="dealCountBadge">5张</span>
             </button>
           </div>
-          <button id="openRoundSheetBtn" class="hidden" type="button">整轮记分</button>
+          <button id="openRoundSheetBtn" class="hidden w-full min-h-[52px] px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-extrabold text-base shadow-md inline-flex items-center justify-center gap-2 transition-all" type="button">整轮记分</button>
         </div>
       </div>
 
@@ -563,6 +563,17 @@
           </button>
         </div>
 
+        <div id="dealFeatureToggleRow" class="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-slate-800 dark:text-slate-100">发牌功能</div>
+            <div class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">关闭后仅保留纯记分模式，全房同步</div>
+          </div>
+          <label class="inline-flex items-center cursor-pointer shrink-0">
+            <input id="dealFeatureEnabledToggle" type="checkbox" class="sr-only peer" checked>
+            <div class="w-11 h-6 bg-slate-200 dark:bg-slate-700 rounded-full peer peer-checked:bg-indigo-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5 relative"></div>
+          </label>
+        </div>
+
         <div class="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700 space-y-2">
           <div class="text-xs font-bold text-slate-700 dark:text-slate-300">切换房间</div>
           <div class="flex items-center gap-2">
@@ -888,6 +899,7 @@
             rounding: 'round'
           },
           dealConfig: {
+            enabled: true,
             mode: 'uniform',
             uniform: 5,
             custom: {},
@@ -899,7 +911,8 @@
           },
           rounds: [],
           deletedRoundIds: [],
-          cardGame: null
+          cardGame: null,
+          cardGameClearedAt: 0
         };
       }
 
@@ -1056,6 +1069,7 @@
       let quickPayTargetId = null;
       let editingMyPayRoundId = null;
       let backfillRoundId = null;
+      let dealEnabled = true;
       let dealMode = 'uniform';
       let cardHistoryExpanded = false; // 'uniform' | 'custom'
       let dealUniformCount = 5;
@@ -1064,7 +1078,7 @@
       let dealScoreUnit = 30;
       let dealMixWinMode = 'half'; // 'half' | 'full'
       function defaultDealConfig() {
-        return { mode: 'uniform', uniform: 5, custom: {}, autoScore: false, unit: 30, mixWinMode: 'half', ver: 0, updatedAt: 0 };
+        return { enabled: true, mode: 'uniform', uniform: 5, custom: {}, autoScore: false, unit: 30, mixWinMode: 'half', ver: 0, updatedAt: 0 };
       }
       function mergeDealConfig(localCfg, remoteCfg) {
         if (!remoteCfg) return localCfg || null;
@@ -1082,6 +1096,7 @@
         const sc = (state.currentSession && (state.currentSession.dealConfig || state.currentSession.dealScoreConfig)) || null;
         if (sc && typeof sc === 'object') {
           return {
+            enabled: sc.enabled !== false,
             mode: (sc.mode === 'custom' || sc.mode === 'uniform') ? sc.mode : 'uniform',
             uniform: Number(sc.uniform) >= 1 ? Math.min(13, Number(sc.uniform)) : 5,
             custom: (sc.custom && typeof sc.custom === 'object') ? sc.custom : {},
@@ -1096,6 +1111,7 @@
       }
       function syncLocalDealVarsFromRoom() {
         const cfg = getActiveDealConfig();
+        dealEnabled = cfg.enabled !== false;
         dealMode = cfg.mode;
         dealUniformCount = cfg.uniform;
         dealCustomCounts = { ...(cfg.custom || {}) };
@@ -1429,13 +1445,20 @@
             sessionEpoch: remoteEpoch,
             players: mergePlayers(local.players, remote.players, remote.deletedPlayerIds),
             deletedRoundIds: remote.deletedRoundIds || [],
-            deletedPlayerIds: remote.deletedPlayerIds || []
+            deletedPlayerIds: remote.deletedPlayerIds || [],
+            cardGame: remote.cardGame || null,
+            cardGameClearedAt: Number(remote.cardGameClearedAt) || 0
           };
+          if (!state.currentSession.cardGame) {
+            cardVerifyPoppedCgId = null;
+            const vm = document.getElementById('cardVerifyModal');
+            if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
+          }
           syncLocalDealVarsFromRoom();
           syncRemoteLastArchive(remote);
           markMySeatActiveIfWaiting();
           saveLocal(!fromBc);
-          renderAll();
+          if (!checkAutoArchive()) renderAll();
           return;
         }
         if (remoteEpoch < localEpoch) return;
@@ -1461,11 +1484,16 @@
         );
 
         const useRemoteMeta = (remote.updatedAt || 0) >= (local.updatedAt || 0);
-        const prevSig = `${local.updatedAt || 0}|${(local.players || []).length}|${(local.rounds || []).length}|${local.cardGame ? (local.cardGame.id + '_' + (local.cardGame.updatedAt || 0)) : ''}|${JSON.stringify(local.dealConfig || local.dealScoreConfig || null)}`;
+        const prevSig = `${local.updatedAt || 0}|${(local.players || []).length}|${(local.rounds || []).length}|${local.cardGame ? (local.cardGame.id + '_' + (local.cardGame.updatedAt || 0)) : ''}|${local.cardGameClearedAt || 0}|${JSON.stringify(local.dealConfig || local.dealScoreConfig || null)}`;
         const nextDealCfg = mergeDealConfig(
           local.dealConfig || local.dealScoreConfig || null,
           remote.dealConfig || remote.dealScoreConfig || null
         );
+        const clearedAt = Math.max(Number(local.cardGameClearedAt) || 0, Number(remote.cardGameClearedAt) || 0);
+        let mergedCardGame = mergeCardGame(local.cardGame, remote.cardGame);
+        if (mergedCardGame && clearedAt > 0 && (mergedCardGame.updatedAt || mergedCardGame.startedAt || 0) <= clearedAt) {
+          mergedCardGame = null;
+        }
         state.currentSession = {
           ...local,
           title: useRemoteMeta ? (remote.title || local.title) : local.title,
@@ -1477,16 +1505,18 @@
           deletedPlayerIds: Array.from(delPlayerSet),
           rounds: mergedRounds,
           deletedRoundIds: Array.from(delRoundSet),
-          cardGame: mergeCardGame(local.cardGame, remote.cardGame),
+          cardGame: mergedCardGame,
+          cardGameClearedAt: clearedAt,
           lastActivityAt: mergedRounds.length ? new Date(mergedRounds[mergedRounds.length - 1].timestamp).getTime() : null,
           updatedAt: Math.max(local.updatedAt || 0, remote.updatedAt || 0)
         };
         syncLocalDealVarsFromRoom();
         const nextS = state.currentSession;
-        const nextSig = `${nextS.updatedAt || 0}|${(nextS.players || []).length}|${(nextS.rounds || []).length}|${nextS.cardGame ? (nextS.cardGame.id + '_' + (nextS.cardGame.updatedAt || 0)) : ''}|${JSON.stringify(nextS.dealConfig || nextS.dealScoreConfig || null)}`;
+        const nextSig = `${nextS.updatedAt || 0}|${(nextS.players || []).length}|${(nextS.rounds || []).length}|${nextS.cardGame ? (nextS.cardGame.id + '_' + (nextS.cardGame.updatedAt || 0)) : ''}|${nextS.cardGameClearedAt || 0}|${JSON.stringify(nextS.dealConfig || nextS.dealScoreConfig || null)}`;
 
         syncRemoteLastArchive(remote);
         saveLocal(false);
+        if (checkAutoArchive()) return;
         if (nextSig !== prevSig) {
           renderAll();
           const dm = document.getElementById('dealModal');
@@ -1567,10 +1597,25 @@
           saveLocal();
           renderAll();
         } else if (ev.type === 'CARD_UPDATE' && ev.cardGame) {
+          const cgTs = ev.cardGame.updatedAt || ev.cardGame.startedAt || 0;
+          if ((Number(s.cardGameClearedAt) || 0) > 0 && cgTs <= Number(s.cardGameClearedAt)) return;
           s.cardGame = mergeCardGame(s.cardGame, ev.cardGame);
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal(false);
           renderCardGamePanel();
+        } else if (ev.type === 'CARD_CLEAR') {
+          const cAt = Number(ev.clearedAt || ev.ts) || Date.now();
+          const curCgTs = (s.cardGame && (s.cardGame.updatedAt || s.cardGame.startedAt)) || 0;
+          if (cAt >= curCgTs) {
+            s.cardGame = null;
+            s.cardGameClearedAt = Math.max(Number(s.cardGameClearedAt) || 0, cAt);
+            s.updatedAt = Math.max(s.updatedAt || 0, cAt);
+            cardVerifyPoppedCgId = null;
+            const vm = document.getElementById('cardVerifyModal');
+            if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
+            saveLocal(false);
+            renderCardGamePanel();
+          }
         } else if (ev.type === 'DEAL_CONFIG' && (ev.dealConfig || ev.dealScoreConfig)) {
           const incoming = ev.dealConfig || ev.dealScoreConfig;
           const merged = mergeDealConfig(s.dealConfig || s.dealScoreConfig || null, incoming);
@@ -1579,11 +1624,19 @@
           syncLocalDealVarsFromRoom();
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal(false);
-          renderSummary();
+          const dealToggleEl = document.getElementById('dealFeatureEnabledToggle');
+          if (dealToggleEl) dealToggleEl.checked = dealEnabled;
+          renderAll();
           const dm = document.getElementById('dealModal');
-          if (dm && !dm.classList.contains('hidden')) renderDealModalBody();
+          if (dm && !dm.classList.contains('hidden')) {
+            if (!dealEnabled) closeModal('dealModal');
+            else renderDealModalBody();
+          }
           const vm = document.getElementById('cardVerifyModal');
-          if (vm && !vm.classList.contains('hidden')) updateVerifyAutoPayPreview(verifyingPrevRound ? (s.cardGame && s.cardGame.prevPendingGame) : s.cardGame);
+          if (vm && !vm.classList.contains('hidden')) {
+            if (!dealEnabled) closeModal('cardVerifyModal');
+            else updateVerifyAutoPayPreview(verifyingPrevRound ? (s.cardGame && s.cardGame.prevPendingGame) : s.cardGame);
+          }
         } else if (ev.type === 'SEAT_TAKE_REQ' && ev.targetPlayerId && ev.requesterClientId) {
           if (!mySeatId || mySeatId === ev.targetPlayerId) return;
           const me = s.players.find(p => p.id === mySeatId);
@@ -1636,10 +1689,19 @@
             renderAll();
             return;
           }
+          const nextDealCfg = ev.nextSession.dealConfig || ev.nextSession.dealScoreConfig || s.dealConfig || s.dealScoreConfig || defaultDealConfig();
           state.currentSession = {
             ...ev.nextSession,
+            dealConfig: nextDealCfg,
+            dealScoreConfig: nextDealCfg,
+            cardGame: ev.nextSession.cardGame || null,
+            cardGameClearedAt: Number(ev.nextSession.cardGameClearedAt) || Date.now(),
             players: mergePlayers(s.players, ev.nextSession.players, ev.nextSession.deletedPlayerIds)
           };
+          cardVerifyPoppedCgId = null;
+          const vm = document.getElementById('cardVerifyModal');
+          if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
+          syncLocalDealVarsFromRoom();
           saveLocal();
           renderAll();
         }
@@ -1925,9 +1987,12 @@
           players: s.players.map(p => ({ ...p, waitingRejoin: p.id !== mySeatId })),
           deletedPlayerIds: s.deletedPlayerIds || [],
           feeConfig: { ...s.feeConfig },
+          dealConfig: (() => { const d = getActiveDealConfig(); return { ...d, custom: { ...(d.custom || {}) } }; })(),
+          dealScoreConfig: (() => { const d = getActiveDealConfig(); return { ...d, custom: { ...(d.custom || {}) } }; })(),
           rounds: [],
           deletedRoundIds: [],
-          cardGame: null
+          cardGame: null,
+          cardGameClearedAt: Date.now()
         };
       }
 
@@ -1944,17 +2009,36 @@
 
       function checkAutoArchive() {
         const s = state.currentSession;
-        if (!s.rounds || s.rounds.length === 0) return false;
+        const now = Date.now();
+        const cgTs = (s.cardGame && (s.cardGame.updatedAt || s.cardGame.startedAt)) || 0;
+        if (!s.rounds || s.rounds.length === 0) {
+          if (s.cardGame && cgTs > 0 && now - cgTs >= AUTO_ARCHIVE_MS) {
+            s.cardGame = null;
+            s.cardGameClearedAt = now;
+            s.updatedAt = now;
+            cardVerifyPoppedCgId = null;
+            const vm = document.getElementById('cardVerifyModal');
+            if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
+            publishRoomEvent({ type: 'CARD_CLEAR', clearedAt: now, ts: now });
+            renderAll();
+            return true;
+          }
+          return false;
+        }
         const lastRound = s.rounds[s.rounds.length - 1];
-        const lastTs = s.lastActivityAt || new Date(lastRound.timestamp).getTime();
-        if (!Number.isFinite(lastTs)) return false;
+        const roundTs = new Date(lastRound.timestamp).getTime() || 0;
+        const lastTs = Math.max(Number(s.lastActivityAt) || 0, roundTs, cgTs);
+        if (!Number.isFinite(lastTs) || lastTs <= 0) return false;
 
-        if (Date.now() - lastTs >= AUTO_ARCHIVE_MS) {
+        if (now - lastTs >= AUTO_ARCHIVE_MS) {
           const snap = createArchiveSnapshot(s, true);
           addArchiveDedup(snap);
           const nextSess = createNextSession(s);
           state.currentSession = nextSess;
-          publishRoomEvent({ type: 'ARCHIVE', archive: snap, nextSession: nextSess, ts: Date.now() });
+          cardVerifyPoppedCgId = null;
+          const vm = document.getElementById('cardVerifyModal');
+          if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
+          publishRoomEvent({ type: 'ARCHIVE', archive: snap, nextSession: nextSess, ts: now });
           renderAll();
           return true;
         }
@@ -2094,22 +2178,47 @@
         return true;
       }
 
+      function normPlayerName(n) {
+        return String(n || '').trim().toLowerCase();
+      }
+
       function computeSessionStats(session) {
         const map = {};
+        const idToKey = {};
+        const nameToKey = {};
         (session.players || []).forEach(p => {
-          map[p.id] = { id: p.id, name: p.name, color: p.color, rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
+          const nk = normPlayerName(p.name);
+          const key = (nk && nameToKey[nk]) || p.id;
+          if (!map[key]) {
+            map[key] = { id: p.id, mergedIds: [p.id], name: p.name, color: p.color, rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
+            if (nk) nameToKey[nk] = key;
+          } else if (!map[key].mergedIds.includes(p.id)) {
+            map[key].mergedIds.push(p.id);
+          }
+          idToKey[p.id] = key;
         });
         (session.rounds || []).forEach(r => {
           Object.keys(r.entries || {}).forEach(pid => {
             const e = r.entries[pid];
-            if (!map[pid]) {
-              map[pid] = { id: pid, name: (r.playerNames && r.playerNames[pid]) || '成员', color: '#64748b', rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
+            let key = idToKey[pid];
+            if (!key) {
+              const rawName = (r.playerNames && r.playerNames[pid]) || '成员';
+              const nk = normPlayerName(rawName);
+              if (nk && nameToKey[nk]) {
+                key = nameToKey[nk];
+                if (!map[key].mergedIds.includes(pid)) map[key].mergedIds.push(pid);
+              } else {
+                key = pid;
+                map[key] = { id: pid, mergedIds: [pid], name: rawName, color: '#64748b', rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
+                if (nk) nameToKey[nk] = key;
+              }
+              idToKey[pid] = key;
             }
-            map[pid].rawTotal = cleanNum(map[pid].rawTotal + (e.raw || 0));
-            map[pid].feeTotal = cleanNum(map[pid].feeTotal + (e.fee || 0));
-            map[pid].netTotal = cleanNum(map[pid].netTotal + (e.net || 0));
-            if (e.net > 0) map[pid].plusCnt++;
-            else if (e.net < 0) map[pid].minusCnt++;
+            map[key].rawTotal = cleanNum(map[key].rawTotal + (e.raw || 0));
+            map[key].feeTotal = cleanNum(map[key].feeTotal + (e.fee || 0));
+            map[key].netTotal = cleanNum(map[key].netTotal + (e.net || 0));
+            if (e.net > 0) map[key].plusCnt++;
+            else if (e.net < 0) map[key].minusCnt++;
           });
         });
         return Object.values(map);
@@ -2118,18 +2227,28 @@
       function computeAllTimeStats() {
         const roomArchives = getRoomArchives();
         const sessions = [...roomArchives, state.currentSession].filter(s => s.rounds && s.rounds.length > 0);
-        // Prefer aggregating by playerId so renaming doesn't split a player's history
+        // Aggregate by playerId or normalized nickname so rejoining/switching devices doesn't split history
         const byKey = {};
+        const idToKey = {};
         const nameToKey = {};
         sessions.forEach(sess => {
           computeSessionStats(sess).forEach((st, idx) => {
-            const key = st.id || nameToKey[st.name] || `name_${st.name}`;
-            nameToKey[st.name] = key;
+            const nk = normPlayerName(st.name);
+            const allIds = Array.isArray(st.mergedIds) && st.mergedIds.length ? st.mergedIds : [st.id];
+            let key = null;
+            for (const pid of allIds) {
+              if (idToKey[pid]) { key = idToKey[pid]; break; }
+            }
+            if (!key && nk && nameToKey[nk]) key = nameToKey[nk];
+            if (!key) key = st.id || (nk ? `name_${nk}` : `idx_${idx}`);
+            allIds.forEach(pid => { if (pid) idToKey[pid] = key; });
+            if (nk) nameToKey[nk] = key;
             if (!byKey[key]) {
               byKey[key] = { id: key, name: st.name, color: st.color || COLORS[idx % COLORS.length], rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
             } else {
-              // Keep latest session's player name
+              // Keep latest session's player name and prefer active non-gray color
               byKey[key].name = st.name;
+              if (st.color && st.color !== '#64748b') byKey[key].color = st.color;
             }
             byKey[key].rawTotal = cleanNum(byKey[key].rawTotal + st.rawTotal);
             byKey[key].feeTotal = cleanNum(byKey[key].feeTotal + st.feeTotal);
@@ -2237,6 +2356,11 @@
         if (actionRow) actionRow.classList.toggle('hidden', restricted);
         const dealBadge = document.getElementById('dealCountBadge');
         const activeDeal = getActiveDealConfig();
+        const isDealOn = activeDeal.enabled !== false;
+        const dealBarWrap = document.getElementById('dealActionBarWrap');
+        const roundSheetBtn = document.getElementById('openRoundSheetBtn');
+        if (dealBarWrap) dealBarWrap.classList.toggle('hidden', !isDealOn);
+        if (roundSheetBtn) roundSheetBtn.classList.toggle('hidden', isDealOn);
         if (dealBadge) dealBadge.textContent = activeDeal.mode === 'custom' ? '自定义' : `${activeDeal.uniform}张`;
         const csvBtn = document.getElementById('exportCsvBtn');
         if (csvBtn) csvBtn.classList.toggle('hidden', restricted || !myPlayer);
@@ -2262,7 +2386,10 @@
         const s = state.currentSession;
         const stats = computeSessionStats(s);
         const statsById = {};
-        stats.forEach(st => { statsById[st.id] = st; });
+        stats.forEach(st => {
+          statsById[st.id] = st;
+          if (Array.isArray(st.mergedIds)) st.mergedIds.forEach(id => { statsById[id] = st; });
+        });
         maybeShowLastReportPopup();
 
         const wrap = document.getElementById('playerHorizontalWrap');
@@ -2693,7 +2820,7 @@
 
       function maybeShowCardVerifyModal() {
         const cg = state.currentSession.cardGame;
-        if (!cg || !cg.fullRevealBy) {
+        if (getActiveDealConfig().enabled === false || !cg || !cg.fullRevealBy) {
           cardVerifyPoppedCgId = null;
           const vm = document.getElementById('cardVerifyModal');
           if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
@@ -2714,9 +2841,10 @@
         if (!panel) return;
         const s = state.currentSession;
         const cg = s.cardGame;
-        if (!cg || !cg.hands || Object.keys(cg.hands).length === 0) {
+        if (getActiveDealConfig().enabled === false || !cg || !cg.hands || Object.keys(cg.hands).length === 0) {
           panel.classList.add('hidden');
           if (lastCardPanelHtml !== '') { panel.innerHTML = ''; lastCardPanelHtml = ''; }
+          maybeShowCardVerifyModal();
           return;
         }
         panel.classList.remove('hidden');
@@ -2802,6 +2930,7 @@
       }
 
       function quickDealFlow() {
+        if (getActiveDealConfig().enabled === false) return;
         const s = state.currentSession;
         if (isSpectatorRestricted() || !mySeatId) { showToast('请先入座'); return; }
         if (s.players.length < 1) { showToast('请先入座', 'error'); return; }
@@ -2815,6 +2944,7 @@
       }
 
       function openDealConfigModal() {
+        if (getActiveDealConfig().enabled === false) return;
         const s = state.currentSession;
         if (isSpectatorRestricted() || !mySeatId) { showToast('请先入座'); return; }
         syncLocalDealVarsFromRoom();
@@ -3208,9 +3338,13 @@
             ? 'luck-tab-btn px-2.5 py-1 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
             : 'luck-tab-btn px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400';
         });
+        const card = document.getElementById('luckStatsCard');
         const body = document.getElementById('luckStatsBody');
         if (!body) return;
         const list = computeLuckStats(sessions);
+        const hideCard = getActiveDealConfig().enabled === false && !list.length;
+        if (card) card.classList.toggle('hidden', hideCard);
+        if (hideCard) return;
         if (!list.length) {
           body.innerHTML = '<div class="py-5 text-center text-xs text-slate-400 dark:text-slate-500">暂无发牌记录数据</div>';
           return;
@@ -3288,14 +3422,17 @@
           `).join('') : `<tr><td colspan="4" class="py-6 text-center text-slate-400">暂无数据</td></tr>`;
 
           const labels = ['开场', ...s.rounds.map((_, i) => `R${i + 1}`)];
-          const datasets = s.players.map(p => {
+          const datasets = stats.map(st => {
+            const ids = Array.isArray(st.mergedIds) && st.mergedIds.length ? st.mergedIds : [st.id];
             let run = 0;
             const data = [0];
             s.rounds.forEach(r => {
-              run = cleanNum(run + (r.entries && r.entries[p.id] ? r.entries[p.id].net : 0));
+              let delta = 0;
+              ids.forEach(id => { if (r.entries && r.entries[id]) delta = cleanNum(delta + (r.entries[id].net || 0)); });
+              run = cleanNum(run + delta);
               data.push(run);
             });
-            return { label: p.name, data, borderColor: p.color, backgroundColor: p.color + '15', tension: 0.25, borderWidth: 2, pointRadius: 2.5 };
+            return { label: st.name, data, borderColor: st.color, backgroundColor: st.color + '15', tension: 0.25, borderWidth: 2, pointRadius: 2.5 };
           });
 
           chartConfig = {
@@ -4396,6 +4533,7 @@
         const prevCfg = state.currentSession.dealConfig || state.currentSession.dealScoreConfig || null;
         const now = Date.now();
         const cfg = {
+          enabled: !!dealEnabled,
           mode: dealMode,
           uniform: dealUniformCount,
           custom: { ...dealCustomCounts },
@@ -5106,10 +5244,25 @@
         document.getElementById('roomModalPinPill').classList.toggle('hidden', restricted);
         document.getElementById('inlinePinEditRow').classList.add('hidden');
         document.getElementById('roomPinEditInput').value = s.roomPin || '';
+        const dealRow = document.getElementById('dealFeatureToggleRow');
+        const dealToggle = document.getElementById('dealFeatureEnabledToggle');
+        if (dealRow) dealRow.classList.toggle('hidden', restricted);
+        if (dealToggle) dealToggle.checked = getActiveDealConfig().enabled !== false;
         document.getElementById('joinRoomCodeInput').value = '';
         document.getElementById('joinRoomPinInput').value = '';
         updateSyncIndicator();
         openModal('roomModal');
+      });
+
+      document.getElementById('dealFeatureEnabledToggle').addEventListener('change', e => {
+        if (isSpectatorRestricted()) {
+          e.target.checked = getActiveDealConfig().enabled !== false;
+          return;
+        }
+        dealEnabled = !!e.target.checked;
+        commitDealConfigToRoom(false);
+        renderAll();
+        showToast(dealEnabled ? '已开启发牌功能' : '已关闭发牌功能（纯记分模式）', 'success');
       });
 
       document.getElementById('roomModalPinPill').addEventListener('click', () => {
@@ -5187,6 +5340,9 @@
           addArchiveDedup(snap);
           const nextSess = createNextSession(s);
           state.currentSession = nextSess;
+          cardVerifyPoppedCgId = null;
+          const vm = document.getElementById('cardVerifyModal');
+          if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
           publishRoomEvent({ type: 'ARCHIVE', archive: snap, nextSession: nextSess, ts: Date.now() });
           renderAll();
           showToast('已存档并开启新局', 'success');
@@ -5238,7 +5394,12 @@
             csvCell(new Date(r.timestamp).toLocaleString('zh-CN')),
             csvCell(r.note || ''),
             fmtNum(r.totalFee),
-            ...allParticipants.map(p => fmtNum(r.entries && r.entries[p.id] ? r.entries[p.id].net : 0))
+            ...allParticipants.map(p => {
+              const ids = Array.isArray(p.mergedIds) && p.mergedIds.length ? p.mergedIds : [p.id];
+              let sum = 0;
+              ids.forEach(id => { if (r.entries && r.entries[id]) sum = cleanNum(sum + (r.entries[id].net || 0)); });
+              return fmtNum(sum);
+            })
           ].join(','));
         });
         downloadOrCopy('\uFEFF' + lines.join('\n'), `计分侠_${s.title}.csv`, 'text/csv;charset=utf-8;', '已复制 CSV 文本到剪贴板');
