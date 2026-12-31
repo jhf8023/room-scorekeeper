@@ -330,7 +330,7 @@
                 <span class="jfx-mini-pcard c-right"><span class="text-[9px] text-rose-600">Q</span><span class="text-[10px] text-rose-600 -mt-0.5">♦</span></span>
               </span>
               <span class="relative z-10 flex flex-col items-start leading-none">
-                <span class="text-[17px] font-black tracking-[0.14em] drop-shadow-sm">发牌</span>
+                <span class="text-[17px] font-black tracking-[0.14em] drop-shadow-sm">抽卡</span>
                 <span class="mt-1 inline-flex items-center gap-1.5 text-[10px] font-bold tracking-widest opacity-80" aria-hidden="true">
                   <span class="text-indigo-200">♠</span>
                   <span class="text-rose-300">♥</span>
@@ -339,12 +339,12 @@
                 </span>
               </span>
             </button>
-            <button id="openDealConfigBtn" type="button" title="设置发牌张数" class="jfx-deal-cfg min-h-[56px] min-w-[96px] px-4 text-white tabular-nums shrink-0 inline-flex flex-col items-center justify-center gap-0.5">
+            <button id="openDealConfigBtn" type="button" title="设置抽卡张数" class="jfx-deal-cfg min-h-[56px] min-w-[96px] px-4 text-white tabular-nums shrink-0 inline-flex flex-col items-center justify-center gap-0.5">
               <span class="inline-flex items-center gap-1 text-[14px] font-black leading-none">
                 <svg class="w-3.5 h-3.5 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="12" height="16" rx="2"/><path d="M8 2h10a2 2 0 0 1 2 2v14"/></svg>
                 <span id="dealCountBadge">5张</span>
               </span>
-              <span class="text-[10px] font-semibold text-indigo-200/80 leading-none">牌数设置</span>
+              <span class="text-[10px] font-semibold text-indigo-200/80 leading-none">张数设置</span>
             </button>
           </div>
           <button id="openRoundSheetBtn" class="hidden w-full min-h-[52px] px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-extrabold text-base shadow-md inline-flex items-center justify-center gap-2 transition-all" type="button">整轮记分</button>
@@ -425,13 +425,13 @@
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div>
             <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">🍀 运气指数</h3>
-            <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">对子牌数 + 撞牌张数 + 混赢×2</p>
+            <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">同号张数 + 撞号张数 + 全清×2</p>
           </div>
           <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
             <button type="button" data-luck-tab="index" class="luck-tab-btn px-2.5 py-1 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">总指数</button>
-            <button type="button" data-luck-tab="pair" class="luck-tab-btn px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400">对子</button>
-            <button type="button" data-luck-tab="collided" class="luck-tab-btn px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400">撞牌</button>
-            <button type="button" data-luck-tab="mixwin" class="luck-tab-btn px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400">混赢</button>
+            <button type="button" data-luck-tab="pair" class="luck-tab-btn px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400">同号</button>
+            <button type="button" data-luck-tab="collided" class="luck-tab-btn px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400">撞号</button>
+            <button type="button" data-luck-tab="mixwin" class="luck-tab-btn px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400">全清</button>
           </div>
         </div>
         <div id="luckStatsBody" class="space-y-2"></div>
@@ -519,12 +519,12 @@
         <div id="quickPayHeroTarget" class="flex items-center justify-center gap-3 py-1">
           <div id="quickPayHeroAvatar" class="w-14 h-14 rounded-full text-white font-extrabold text-sm flex items-center justify-center shadow-sm px-1 text-center break-all shrink-0"></div>
           <div class="text-left min-w-0">
-            <div id="quickPayInputLabel" class="text-xs font-semibold text-slate-400 dark:text-slate-500">付给</div>
+            <div id="quickPayInputLabel" class="text-xs font-semibold text-slate-400 dark:text-slate-500">记给</div>
             <div id="quickPayHeroName" class="text-xl font-extrabold text-slate-900 dark:text-white truncate"></div>
           </div>
         </div>
         <div id="quickPayTargetPickerWrap" class="hidden space-y-1.5">
-          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">切换付给谁</div>
+          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">切换记给谁</div>
           <div id="quickPayTargetPicker" class="flex flex-wrap gap-1.5"></div>
         </div>
         <div class="text-center relative">
@@ -556,7 +556,7 @@
         <h3 id="roundSheetTitle" class="font-bold text-slate-900 dark:text-white text-base">整轮记分</h3>
         <div class="flex items-center gap-2">
           <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
-            <button type="button" data-sheet-mode="single" class="sheet-mode-btn px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">单赢家</button>
+            <button type="button" data-sheet-mode="single" class="sheet-mode-btn px-2.5 py-1 rounded-md bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">单人得分</button>
             <button type="button" data-sheet-mode="multi" class="sheet-mode-btn px-2.5 py-1 rounded-md text-slate-500 dark:text-slate-400">多人得分</button>
           </div>
           <button data-close-modal="roundSheetModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg">
@@ -566,7 +566,7 @@
       </div>
       <div class="p-4 overflow-y-auto space-y-3">
         <div id="scorerPickerWrap" class="space-y-1.5">
-          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">本轮赢家</div>
+          <div class="text-xs font-semibold text-slate-500 dark:text-slate-400">本轮得分方</div>
           <div id="scorerPickerGrid" class="flex flex-wrap gap-1.5"></div>
         </div>
         <div class="space-y-1.5">
@@ -596,7 +596,7 @@
       <div class="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <div>
           <h3 class="font-bold text-slate-900 dark:text-white text-base">公费规则</h3>
-          <p class="text-[11px] text-slate-400 dark:text-slate-500">仅从每轮正分赢家中按比例抽成</p>
+          <p class="text-[11px] text-slate-400 dark:text-slate-500">仅从每轮正分成员中按比例计提</p>
         </div>
         <label class="inline-flex items-center gap-2 cursor-pointer min-h-[36px]">
           <span id="feeToggleText" class="text-xs font-semibold text-slate-600 dark:text-slate-300">已开启</span>
@@ -606,7 +606,7 @@
       </div>
       <div id="feeModalBody" class="p-4 space-y-4">
         <div class="space-y-2">
-          <div class="text-xs font-bold text-slate-700 dark:text-slate-300">抽成比例</div>
+          <div class="text-xs font-bold text-slate-700 dark:text-slate-300">公费比例</div>
           <div class="flex items-center gap-2">
             <button type="button" data-rate="10" class="quick-rate-btn h-10 flex-1 text-xs font-bold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">10%</button>
             <button type="button" data-rate="15" class="quick-rate-btn h-10 flex-1 text-xs font-bold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">15%</button>
@@ -677,7 +677,7 @@
 
         <div id="dealFeatureToggleRow" class="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-3">
           <div class="min-w-0">
-            <div class="text-xs font-bold text-slate-800 dark:text-slate-100">发牌功能</div>
+            <div class="text-xs font-bold text-slate-800 dark:text-slate-100">抽卡功能</div>
             <div class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">关闭后仅保留纯记分模式，全房同步</div>
           </div>
           <label class="inline-flex items-center cursor-pointer shrink-0">
@@ -741,7 +741,7 @@
       <!-- Header -->
       <div class="px-5 pt-4 pb-3.5 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between shrink-0">
         <div>
-          <h3 class="font-extrabold text-slate-900 dark:text-white text-[17px] leading-tight">发牌设置</h3>
+          <h3 class="font-extrabold text-slate-900 dark:text-white text-[17px] leading-tight">抽卡设置</h3>
           <p class="text-xs font-medium text-slate-400 dark:text-slate-500 mt-0.5">保存后自动同步全房并每局沿用</p>
         </div>
         <button data-close-modal="dealModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
@@ -792,7 +792,7 @@
           <div class="flex items-center justify-between gap-3">
             <div>
               <div class="text-[15px] font-bold text-slate-900 dark:text-white">自动计分</div>
-              <div id="dealAutoScoreSub" class="text-xs font-medium text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">确认亮牌后按未亮牌数自动转账</div>
+              <div id="dealAutoScoreSub" class="text-xs font-medium text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">确认开卡后按未开卡数自动记分</div>
             </div>
             <button type="button" id="dealAutoScoreToggle" role="switch" aria-checked="false" class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full bg-slate-200 dark:bg-slate-700 transition-colors">
               <span id="dealAutoScoreKnob" class="pointer-events-none inline-block h-6 w-6 translate-x-0.5 mt-0.5 rounded-full bg-white shadow-sm transition-transform"></span>
@@ -820,8 +820,8 @@
             <!-- Mix Win -->
             <div class="flex items-center justify-between gap-3 pt-3.5 border-t border-slate-100 dark:border-slate-800">
               <div>
-                <div class="text-[13px] font-semibold text-slate-700 dark:text-slate-300">混赢计分</div>
-                <div id="dealMixWinHint" class="text-xs text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">无未亮牌时转 15 分</div>
+                <div class="text-[13px] font-semibold text-slate-700 dark:text-slate-300">全清计分</div>
+                <div id="dealMixWinHint" class="text-xs text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">无未开卡时记 15 分</div>
               </div>
               <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold shrink-0">
                 <button type="button" data-mix-mode="half" class="deal-mix-btn px-3.5 py-1.5 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition-all">半张</button>
@@ -844,13 +844,13 @@
   <div id="penaltyModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
       <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-        <h3 class="font-bold text-slate-900 dark:text-white text-base">⚠️ 临时罚一张牌</h3>
+        <h3 class="font-bold text-slate-900 dark:text-white text-base">✨ 临时补抽一张卡</h3>
         <button data-close-modal="penaltyModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
       <div class="p-4 modal-safe-footer space-y-3">
-        <div class="text-xs text-slate-500 dark:text-slate-400">选择要罚牌的成员（从剩余牌堆随机补发 1 张暗牌，本局可多次罚牌）</div>
+        <div class="text-xs text-slate-500 dark:text-slate-400">选择要补卡的成员（从剩余卡池随机补抽 1 张暗卡，本轮可多次补卡）</div>
         <div id="penaltyPlayerList" class="grid grid-cols-2 gap-2"></div>
       </div>
     </div>
@@ -860,7 +860,7 @@
   <div id="cardVerifyModal" class="fixed inset-0 z-50 hidden bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
       <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-        <h3 id="cardVerifyTitle" class="font-bold text-slate-900 dark:text-white text-base">🃏 核对亮牌</h3>
+        <h3 id="cardVerifyTitle" class="font-bold text-slate-900 dark:text-white text-base">✦ 核对开卡</h3>
         <button data-close-modal="cardVerifyModal" class="w-9 h-9 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
@@ -869,10 +869,10 @@
         <div id="cardVerifyDesc" class="rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 leading-relaxed"></div>
         <div id="cardVerifyGrid" class="grid grid-cols-5 gap-2"></div>
         <div id="cardVerifyAutoPayPreview" class="hidden rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200/80 dark:border-indigo-800/60 px-3 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 text-center tabular-nums"></div>
-        <div class="text-[11px] text-slate-400 dark:text-slate-500 text-center">点击切换亮/未亮，撞牌不可切换</div>
+        <div class="text-[11px] text-slate-400 dark:text-slate-500 text-center">点击切换亮/未亮，撞号不可切换</div>
       </div>
       <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 shrink-0">
-        <button id="confirmCardVerifyBtn" class="w-full min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-colors">确认亮牌</button>
+        <button id="confirmCardVerifyBtn" class="w-full min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-colors">确认开卡</button>
       </div>
     </div>
   </div>
@@ -2746,7 +2746,7 @@
         const crownSvg = `<svg class="w-5 h-5 ${suitCls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 18h18v2H3v-2zm0-2L2 7l5.5 4L12 4l4.5 7L22 7l-1 9H3z"/></svg>`;
         const suitHtml = isJoker ? crownSvg : `<span class="text-2xl leading-none ${suitCls}">${card.suit}</span>`;
         const bottomTag = isCollided
-          ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-amber-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">撞牌</span>'
+          ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-amber-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">撞号</span>'
           : (isConfirmedUnrevealed
               ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-slate-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">未亮</span>'
               : '');
@@ -2787,11 +2787,11 @@
         const winner = s.players.find(p => p.id === cg.fullRevealBy);
         return {
           winnerId: cg.fullRevealBy,
-          winnerName: winner ? winner.name : '亮牌人',
+          winnerName: winner ? winner.name : '开卡人',
           amount,
           unrevealedCount,
           isMixWin,
-          reason: isMixWin ? (cfg.mixWinMode === 'full' ? '混赢一张' : '混赢半张') : `${unrevealedCount}张未亮`
+          reason: isMixWin ? (cfg.mixWinMode === 'full' ? '全清一张' : '全清半张') : `${unrevealedCount}张未亮`
         };
       }
 
@@ -2868,16 +2868,16 @@
         if (!myCards.length) return;
         verifyingPrevRound = false;
         const titleEl = document.getElementById('cardVerifyTitle');
-        if (titleEl) titleEl.textContent = '🃏 核对亮牌';
+        if (titleEl) titleEl.textContent = '✦ 核对开卡';
         const fuller = s.players.find(p => p.id === cg.fullRevealBy);
-        document.getElementById('cardVerifyDesc').textContent = `「${fuller ? fuller.name : '成员'}」已亮牌，请核对你的牌并确认。`;
+        document.getElementById('cardVerifyDesc').textContent = `「${fuller ? fuller.name : '成员'}」已开卡，请核对你的卡片并确认。`;
         const othersRanks = getOthersRevealedRanks(cg, mySeatId);
         document.getElementById('cardVerifyGrid').innerHTML = myCards.map(c => renderMiniCardHtml(c, true, othersRanks.has(c.rank), true)).join('');
         const previewEl = document.getElementById('cardVerifyAutoPayPreview');
         if (previewEl) {
           const pay = calcMyAutoScorePay(cg);
           if (pay && pay.amount > 0) {
-            previewEl.textContent = `自动计分：将转给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+            previewEl.textContent = `自动记分：将记给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
             previewEl.classList.remove('hidden');
           } else {
             previewEl.classList.add('hidden');
@@ -2895,10 +2895,10 @@
         if (myPrevCards && myPrevCards.length) {
           verifyingPrevRound = true;
           const titleEl = document.getElementById('cardVerifyTitle');
-          if (titleEl) titleEl.textContent = `🃏 确认第${pg.roundNo || ''}局亮牌`;
+          if (titleEl) titleEl.textContent = `✦ 确认第${pg.roundNo || ''}轮开卡`;
           const fuller = pg.fullRevealBy ? s.players.find(p => p.id === pg.fullRevealBy) : null;
           document.getElementById('cardVerifyDesc').textContent = fuller
-            ? `上一局「${fuller.name}」已亮牌，请核对你的牌并确认。`
+            ? `上一局「${fuller.name}」已开卡，请核对你的卡片并确认。`
             : `请核对上一局（第${pg.roundNo || ''}局）你的牌并确认。`;
           const othersRanks = getOthersRevealedRanks(pg, mySeatId);
           document.getElementById('cardVerifyGrid').innerHTML = myPrevCards.map(c => renderMiniCardHtml(c, true, othersRanks.has(c.rank), true)).join('');
@@ -2906,7 +2906,7 @@
           if (previewEl) {
             const pay = (pg.fullRevealBy && !(pg.autoScoredBy && pg.autoScoredBy[mySeatId])) ? calcMyAutoScorePay(pg) : null;
             if (pay && pay.amount > 0) {
-              previewEl.textContent = `自动计分：将转给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+              previewEl.textContent = `自动记分：将记给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
               previewEl.classList.remove('hidden');
             } else {
               previewEl.classList.add('hidden');
@@ -2917,7 +2917,7 @@
         }
         askConfirm(
           '确认上一局？',
-          '确认上一局牌面无误后，将解除本局亮牌限制。',
+          '确认上一轮卡片无误后，将解除本轮开卡限制。',
           () => {
             const curCg = state.currentSession.cardGame;
             if (!curCg || !mySeatId || !Array.isArray(curCg.prevUnconfirmed)) return;
@@ -2926,7 +2926,7 @@
             publishRoomEvent({ type: 'CARD_UPDATE', cardGame: curCg, ts: curCg.updatedAt });
             renderCardGamePanel();
           },
-          '确认亮牌'
+          '确认开卡'
         );
       }
 
@@ -2981,13 +2981,13 @@
           const needMyVerify = isMe && hasFullRevealer && !isFullRevealer && !(cg.confirmedCheckBy && cg.confirmedCheckBy[pid]);
           const myActionHtml = isMe
             ? (!hasFullRevealer
-                ? `<button type="button" data-reveal-all-mine="1" class="min-h-[28px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0">亮牌</button>`
+                ? `<button type="button" data-reveal-all-mine="1" class="min-h-[28px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0">开卡</button>`
                 : isFullRevealer
-                  ? `<button type="button" data-undo-full-reveal="1" class="min-h-[28px] px-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 text-[11px] font-bold shrink-0">撤回亮牌</button>`
+                  ? `<button type="button" data-undo-full-reveal="1" class="min-h-[28px] px-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 text-[11px] font-bold shrink-0">撤回开卡</button>`
                   : needMyVerify
-                    ? `<button type="button" data-open-card-verify="1" class="min-h-[28px] px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold shrink-0">核对亮牌</button>`
+                    ? `<button type="button" data-open-card-verify="1" class="min-h-[28px] px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold shrink-0">核对开卡</button>`
                     : (cg.confirmedCheckBy && cg.confirmedCheckBy[pid] ? '<span class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0">已确认</span>' : ''))
-            : (isFullRevealer ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">已亮牌</span>' : (cg.confirmedCheckBy && cg.confirmedCheckBy[pid] ? '<span class="text-[11px] font-semibold text-indigo-500 shrink-0">已确认</span>' : ''));
+            : (isFullRevealer ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">已开卡</span>' : (cg.confirmedCheckBy && cg.confirmedCheckBy[pid] ? '<span class="text-[11px] font-semibold text-indigo-500 shrink-0">已确认</span>' : ''));
 
           const isConfirmedPublic = hasFullRevealer && !!(cg.confirmedCheckBy && cg.confirmedCheckBy[pid]);
           const othersRanksForRow = (isMe || isConfirmedPublic) ? (isMe ? othersRevealedForMe : getOthersRevealedRanks(cg, pid)) : null;
@@ -3013,7 +3013,7 @@
         const needMeConfirmPrev = !!mySeatId && prevPendingList.some(x => x.pid === mySeatId);
         const prevPendingBarHtml = prevPendingList.length > 0
           ? `<div class="rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 px-2.5 py-1.5 flex items-center justify-between gap-2">
-              <span class="text-[11px] font-bold text-amber-800 dark:text-amber-300 truncate">上局未确认：${escapeHtml(prevPendingList.map(x => x.name).join('、'))}（确认后方可亮牌）</span>
+              <span class="text-[11px] font-bold text-amber-800 dark:text-amber-300 truncate">上局未确认：${escapeHtml(prevPendingList.map(x => x.name).join('、'))}（确认后方可开卡）</span>
               ${needMeConfirmPrev ? '<button type="button" data-confirm-prev-round="1" class="min-h-[26px] px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold shrink-0">确认上局</button>' : ''}
             </div>`
           : '';
@@ -3021,13 +3021,13 @@
         const nextPanelHtml = `
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
-              <span class="text-xs font-extrabold text-slate-900 dark:text-white shrink-0">🃏 第${cg.roundNo || 1}局</span>
+              <span class="text-xs font-extrabold text-slate-900 dark:text-white shrink-0">✦ 第${cg.roundNo || 1}轮</span>
               <span class="text-[11px] font-semibold text-slate-400 tabular-nums shrink-0">剩${remDeck}张</span>
               ${allRevealed ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 truncate">已全亮</span>' : ''}
             </div>
             ${!restricted && !cg.fullRevealBy ? `
               <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" data-open-penalty="1" class="min-h-[32px] px-2.5 rounded-lg bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 border border-orange-200/80 dark:border-orange-800/60 text-xs font-bold">+罚牌</button>
+                <button type="button" data-open-penalty="1" class="min-h-[32px] px-2.5 rounded-lg bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 border border-orange-200/80 dark:border-orange-800/60 text-xs font-bold">+补卡</button>
               </div>
             ` : ''}
           </div>
@@ -3048,7 +3048,7 @@
         if (s.players.length < 1) { showToast('请先入座', 'error'); return; }
         const cg = s.cardGame;
         if (cg && cg.hands && Object.keys(cg.hands).length > 0 && !cg.fullRevealBy) {
-          showToast('本局还未结束，不可发牌', 'error');
+          showToast('本轮还未结束，暂不可抽卡', 'error');
           return;
         }
         // Once someone has revealed, allow dealing next round (next round locks reveal until previous round is confirmed)
@@ -3108,9 +3108,9 @@
         const totalNeed = s.players.reduce((sum, p) => sum + (isUniform ? dealUniformCount : (Number(dealCustomCounts[p.id]) || 0)), 0);
         const hint = document.getElementById('dealSummaryHint');
         if (totalNeed > 54) {
-          hint.innerHTML = `<span class="text-rose-600 dark:text-rose-400">共 ${totalNeed} 张，超过 54 张（含大小王）</span>`;
+          hint.innerHTML = `<span class="text-rose-600 dark:text-rose-400">共 ${totalNeed} 张，超过 54 张（标准卡组）</span>`;
         } else {
-          hint.textContent = `含大小王共 54 张 · 本局发 ${totalNeed} 张 · 剩 ${54 - totalNeed} 张`;
+          hint.textContent = `标准卡组共 54 张 · 本轮抽 ${totalNeed} 张 · 剩 ${54 - totalNeed} 张`;
         }
         // Sync auto-score UI (collapse detail fields when disabled for cleaner layout)
         const tog = document.getElementById('dealAutoScoreToggle');
@@ -3125,7 +3125,7 @@
           knob.className = `pointer-events-none inline-block h-6 w-6 mt-0.5 rounded-full bg-white shadow-sm transition-transform ${dealAutoScore ? 'translate-x-5' : 'translate-x-0.5'}`;
         }
         if (fields) fields.classList.toggle('hidden', !dealAutoScore);
-        if (sub) sub.textContent = dealAutoScore ? `每张 ${fmtNum(u)} 分 · 混赢 ${fmtNum(mixVal)} 分` : '确认亮牌后按未亮牌数自动转账';
+        if (sub) sub.textContent = dealAutoScore ? `每张 ${fmtNum(u)} 分 · 全清 ${fmtNum(mixVal)} 分` : '确认开卡后按未开卡数自动记分';
         const unitInput = document.getElementById('dealScoreUnitInput');
         if (unitInput && document.activeElement !== unitInput) unitInput.value = dealScoreUnit;
         document.querySelectorAll('.deal-unit-preset-btn').forEach(b => {
@@ -3142,7 +3142,7 @@
         });
         const mixHint = document.getElementById('dealMixWinHint');
         if (mixHint) {
-          mixHint.textContent = `无未亮牌时转 ${fmtNum(mixVal)} 分`;
+          mixHint.textContent = `无未开卡时记 ${fmtNum(mixVal)} 分`;
         }
       }
 
@@ -3159,8 +3159,8 @@
           counts[p.id] = c;
           totalNeed += c;
         });
-        if (totalNeed <= 0) { showToast('请至少发 1 张牌', 'error'); return; }
-        if (totalNeed > 54) { showToast('总发牌数不能超过 54 张', 'error'); return; }
+        if (totalNeed <= 0) { showToast('请至少抽 1 张卡', 'error'); return; }
+        if (totalNeed > 54) { showToast('总抽卡数不能超过 54 张', 'error'); return; }
 
         const deck = buildShuffledDeck();
         const hands = {};
@@ -3218,23 +3218,23 @@
         if (isSpectatorRestricted() || !mySeatId) return;
         const cg = s.cardGame;
         if (cg && cg.fullRevealBy) {
-          showToast('已有人亮牌，本局不可再罚牌');
+          showToast('已有人开卡，本轮不可再补卡');
           return;
         }
         if (!cg || !cg.deck || cg.deck.length === 0) {
-          showToast('牌堆已空', 'error');
+          showToast('卡池已空', 'error');
           return;
         }
-        askConfirm('给自己罚 1 张牌？', '随机补发 1 张暗牌给自己。', () => {
+        askConfirm('给自己补抽 1 张卡？', '随机补抽 1 张暗卡给自己。', () => {
           applyPenaltyCard(mySeatId);
-        }, '确认罚牌');
+        }, '确认补卡');
       }
 
       function applyPenaltyCard(pid) {
         const s = state.currentSession;
         const cg = s.cardGame;
-        if (cg && cg.fullRevealBy) { showToast('已有人亮牌，本局不可再罚牌'); closeModal('penaltyModal'); return; }
-        if (!cg || !cg.deck || cg.deck.length === 0) { showToast('牌堆已空', 'error'); closeModal('penaltyModal'); return; }
+        if (cg && cg.fullRevealBy) { showToast('已有人开卡，本轮不可再补卡'); closeModal('penaltyModal'); return; }
+        if (!cg || !cg.deck || cg.deck.length === 0) { showToast('卡池已空', 'error'); closeModal('penaltyModal'); return; }
         const card = cg.deck.shift();
         card.penalty = true;
         card.revealed = false;
@@ -3245,7 +3245,7 @@
         closeModal('penaltyModal');
         renderAll();
         const p = s.players.find(x => x.id === pid);
-        showToast(`已给「${p ? p.name : '成员'}」罚 1 张牌`, 'success');
+        showToast(`已给「${p ? p.name : '成员'}」补抽 1 张卡`, 'success');
       }
 
       function getRecentMismatchRoundIds() {
@@ -3359,7 +3359,7 @@
                 <span class="text-slate-800 dark:text-slate-100 font-bold shrink-0">第${num}轮</span>
                 <span class="shrink-0">${timeStr}</span>
                 ${r.totalFee > 0 ? `<span class="text-amber-600 dark:text-amber-400 shrink-0">公费 ${fmtNum(r.totalFee)}</span>` : ''}
-                ${isMismatchRow ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 text-[11px] font-bold shrink-0">收款人不同</span>` : ''}
+                ${isMismatchRow ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 text-[11px] font-bold shrink-0">得分人不同</span>` : ''}
                 ${r.note ? `<span class="text-slate-500 dark:text-slate-400 truncate">· ${escapeHtml(r.note)}</span>` : ''}
               </div>
               ${rightActions}
@@ -3368,7 +3368,7 @@
               ? `<div class="text-[15px] font-medium text-slate-800 dark:text-slate-100 leading-snug tabular-nums">
                   ${payerText || '-'} <span class="text-slate-300 dark:text-slate-600 mx-0.5">→</span> ${scorerText || '-'}
                 </div>`
-              : '<div class="text-xs font-semibold text-slate-400 dark:text-slate-500">已亮牌，等待确认与结算…</div>'}
+              : '<div class="text-xs font-semibold text-slate-400 dark:text-slate-500">已开卡，等待确认与记分…</div>'}
             ${cardSnapHtml}
           </div>
         `;
@@ -3458,7 +3458,7 @@
         if (card) card.classList.toggle('hidden', hideCard);
         if (hideCard) return;
         if (!list.length) {
-          body.innerHTML = '<div class="py-5 text-center text-xs text-slate-400 dark:text-slate-500">暂无发牌记录数据</div>';
+          body.innerHTML = '<div class="py-5 text-center text-xs text-slate-400 dark:text-slate-500">暂无抽卡记录数据</div>';
           return;
         }
         const metricKey = luckTab === 'pair' ? 'pairCards' : luckTab === 'collided' ? 'collidedCards' : luckTab === 'mixwin' ? 'mixWinCount' : 'luckIndex';
@@ -3483,14 +3483,14 @@
                   <span class="text-[11px] text-slate-400 tabular-nums shrink-0">${st.games}局</span>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5 pl-6 text-[11px] font-semibold tabular-nums">
-                  <span class="px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300">对子 ${st.pairCount}次/${st.pairCards}张</span>
-                  <span class="px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">撞牌 ${st.collidedCards}张</span>
-                  <span class="px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">混赢 ${st.mixWinCount}次</span>
+                  <span class="px-1.5 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300">同号 ${st.pairCount}次/${st.pairCards}张</span>
+                  <span class="px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">撞号 ${st.collidedCards}张</span>
+                  <span class="px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">全清 ${st.mixWinCount}次</span>
                 </div>
               </div>
               <div class="text-right shrink-0 tabular-nums">
                 <div class="text-lg font-black text-indigo-600 dark:text-indigo-400 leading-none">${mainVal}</div>
-                <div class="text-[10px] font-semibold text-slate-400 mt-1">${luckTab === 'index' ? '运气指数' : luckTab === 'pair' ? '拿到对子' : luckTab === 'collided' ? '撞牌张数' : '混赢次数'}</div>
+                <div class="text-[10px] font-semibold text-slate-400 mt-1">${luckTab === 'index' ? '运气指数' : luckTab === 'pair' ? '拿到同号' : luckTab === 'collided' ? '撞号张数' : '全清次数'}</div>
               </div>
             </div>
           `;
@@ -3817,8 +3817,8 @@
           .map(pid => (recentOther.playerNames && recentOther.playerNames[pid]) || '成员');
         if (!winner || !curTarget) { box.classList.add('hidden'); return; }
 
-        txt.textContent = `刚刚 ${payerNames.slice(0, 2).join('、')} 已付给「${winner.name}」，确认付给「${curTarget.name}」吗？`;
-        swBtn.textContent = `改付${winner.name}`;
+        txt.textContent = `刚刚 ${payerNames.slice(0, 2).join('、')} 已记给「${winner.name}」，确认记给「${curTarget.name}」吗？`;
+        swBtn.textContent = `改记${winner.name}`;
         swBtn.dataset.switchTo = winner.id;
         box.classList.remove('hidden');
       }
@@ -3835,7 +3835,7 @@
           av.textContent = target.name || '?';
         }
         if (nm) nm.textContent = target.name || '';
-        if (lb) lb.textContent = backfillRoundId ? '补录付给' : '付给';
+        if (lb) lb.textContent = backfillRoundId ? '补录记给' : '记给';
       }
 
       function openQuickPay(targetId, editRound = null, backfillRound = null, backfillNum = 0) {
@@ -3856,7 +3856,7 @@
         if (editRound) {
           pickerWrap.classList.remove('hidden');
           renderQuickPayTargetPicker();
-          document.getElementById('quickPayTitle').textContent = '修改我的付分';
+          document.getElementById('quickPayTitle').textContent = '修改我的记分';
           document.getElementById('confirmQuickPayBtn').textContent = '保存修改';
           const myAmt = editRound.entries && editRound.entries[mySeatId] ? Math.abs(Number(editRound.entries[mySeatId].raw) || 0) : 0;
           document.getElementById('quickPayInput').value = myAmt > 0 ? String(myAmt) : '';
@@ -4247,7 +4247,7 @@
             return `
               <div class="px-3.5 py-3 flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
-                  <button type="button" data-toggle-sign="${p.id}" class="h-8 px-2.5 rounded-lg text-xs font-extrabold shrink-0 transition-colors ${isWin ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">${isWin ? '赢' : '输'}</button>
+                  <button type="button" data-toggle-sign="${p.id}" class="h-8 px-2.5 rounded-lg text-xs font-extrabold shrink-0 transition-colors ${isWin ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}">${isWin ? '加' : '扣'}</button>
                   <span class="text-base font-extrabold text-slate-900 dark:text-white truncate">${escapeHtml(p.name)}</span>
                 </div>
                 <div class="flex items-center gap-1.5 shrink-0">
@@ -4318,13 +4318,13 @@
           `;
         } else {
           const statusHtml = total === 0 && negTotal === 0
-            ? '<span class="text-slate-400">请输入各成员赢/输分值</span>'
+            ? '<span class="text-slate-400">请输入各成员加/扣分值</span>'
             : balanced
               ? '<span class="text-emerald-600 dark:text-emerald-400 font-bold">收支已平衡 ✓</span>'
-              : `<span class="text-rose-600 dark:text-rose-400 font-bold">差额 ${fmtSigned(diff)}（需赢输相等）</span>`;
+              : `<span class="text-rose-600 dark:text-rose-400 font-bold">差额 ${fmtSigned(diff)}（需加扣相等）</span>`;
           box.innerHTML = `
             <div class="flex items-center justify-between text-xs tabular-nums">
-              <span class="font-bold text-slate-700 dark:text-slate-200">赢 +${fmtNum(total)} / 输 -${fmtNum(negTotal)}</span>
+              <span class="font-bold text-slate-700 dark:text-slate-200">加 +${fmtNum(total)} / 扣 -${fmtNum(negTotal)}</span>
               ${statusHtml}
             </div>
             <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
@@ -4342,7 +4342,7 @@
         if (sheetMode === 'single') {
           if (total <= 0) { showToast('请至少输入一位成员的分值', 'error'); return; }
         } else {
-          if (total <= 0 || !balanced) { showToast('多人模式下赢分与输分总和需相等', 'error'); return; }
+          if (total <= 0 || !balanced) { showToast('多人模式下加分与扣分总和需相等', 'error'); return; }
         }
         if (!validatePlayersExist(s, raw)) {
           closeModal('roundSheetModal');
@@ -4468,7 +4468,7 @@
                 <div class="text-xl font-extrabold tabular-nums mt-0.5">${fmtNum(totalFee)}</div>
               </div>
               <div class="rounded-xl bg-white/12 px-3 py-2">
-                <div class="text-[10px] font-medium text-indigo-100/80">${mvp ? '👑 本场大赢家' : '参与人数'}</div>
+                <div class="text-[10px] font-medium text-indigo-100/80">${mvp ? '👑 本场榜首' : '参与人数'}</div>
                 <div class="text-base font-extrabold truncate mt-1 tabular-nums">${mvp ? `${escapeHtml(mvp.name)} ${fmtSigned(mvp.netTotal)}` : `${stats.length} 人`}</div>
               </div>
             </div>
@@ -4659,7 +4659,7 @@
         state.currentSession.dealScoreConfig = cfg;
         publishRoomEvent({ type: 'DEAL_CONFIG', dealConfig: cfg, dealScoreConfig: cfg, ts: now });
         renderSummary();
-        if (showSavedToast) showToast('发牌设置已同步全房', 'success');
+        if (showSavedToast) showToast('抽卡设置已同步全房', 'success');
       }
       document.getElementById('saveDealConfigOnlyBtn').addEventListener('click', () => {
         commitDealConfigToRoom(true);
@@ -4725,7 +4725,7 @@
         if (!previewEl) return;
         const pay = (targetCg && targetCg.fullRevealBy && !(targetCg.autoScoredBy && targetCg.autoScoredBy[mySeatId])) ? calcMyAutoScorePay(targetCg) : null;
         if (pay && pay.amount > 0) {
-          previewEl.textContent = `自动计分：将转给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+          previewEl.textContent = `自动记分：将记给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
           previewEl.classList.remove('hidden');
         } else {
           previewEl.classList.add('hidden');
@@ -4816,8 +4816,8 @@
           const cg = state.currentSession.cardGame;
           if (!cg || !mySeatId || cg.fullRevealBy !== mySeatId) return;
           askConfirm(
-            '撤回亮牌？',
-            '将恢复亮牌前的牌面状态，其他人可重新操作。',
+            '撤回开卡？',
+            '将恢复开卡前的卡片状态，其他人可重新操作。',
             () => {
               const curCg = state.currentSession.cardGame;
               if (!curCg || curCg.fullRevealBy !== mySeatId || !curCg.hands) return;
@@ -4865,7 +4865,7 @@
               }
               publishRoomEvent({ type: 'CARD_UPDATE', cardGame: curCg, ts: now });
               renderAll();
-              showToast('已撤回亮牌');
+              showToast('已撤回开卡');
             },
             '确认撤回'
           );
@@ -4879,13 +4879,13 @@
           const cg = state.currentSession.cardGame;
           if (!cg || !mySeatId || !cg.hands || !cg.hands[mySeatId]) return;
           if (Array.isArray(cg.prevUnconfirmed) && cg.prevUnconfirmed.length > 0) {
-            showToast(`有人上一局未确认（${cg.prevUnconfirmed.map(x => x.name).join('、')}），暂无法亮牌`, 'error');
+            showToast(`有人上一局未确认（${cg.prevUnconfirmed.map(x => x.name).join('、')}），暂无法开卡`, 'error');
             return;
           }
-          if (cg.fullRevealBy) { showToast('本局已有人亮牌'); return; }
+          if (cg.fullRevealBy) { showToast('本轮已有人开卡'); return; }
           askConfirm(
-            '亮牌确认',
-            '确认要点亮所有牌吗？',
+            '开卡确认',
+            '确认要翻开所有卡片吗？',
             () => {
               const curCg = state.currentSession.cardGame;
               if (!curCg || curCg.fullRevealBy || !curCg.hands || !curCg.hands[mySeatId]) return;
@@ -4945,9 +4945,9 @@
                 publishRoomEvent({ type: 'ADD_ROUND', round: pendingRound, ts: now });
               }
               renderAll();
-              showToast('已亮牌，等待其他人确认', 'success');
+              showToast('已开卡，等待其他人确认', 'success');
             },
-            '确认亮牌'
+            '确认开卡'
           );
           return;
         }
@@ -4997,7 +4997,7 @@
                 if (!pg.autoScoredBy) pg.autoScoredBy = {};
                 pg.autoScoredBy[mySeatId] = true;
                 if (recordAutoTransferScore(mySeatId, pay.winnerId, pay.amount)) {
-                  autoPayToast = `已自动转给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+                  autoPayToast = `已自动记给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
                 }
               }
             }
@@ -5022,7 +5022,7 @@
               cg.autoScoredBy[mySeatId] = true;
               if (recordAutoTransferScore(mySeatId, pay.winnerId, pay.amount)) {
                 didAutoScore = true;
-                autoPayToast = `已自动转给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+                autoPayToast = `已自动记给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
               }
             }
           }
@@ -5161,7 +5161,7 @@
           const pid = toggleSign.dataset.toggleSign;
           sheetMultiSign[pid] = (sheetMultiSign[pid] || -1) * -1;
           const isWin = sheetMultiSign[pid] > 0;
-          toggleSign.textContent = isWin ? '赢' : '输';
+          toggleSign.textContent = isWin ? '加' : '扣';
           toggleSign.className = `h-7 px-2 rounded-md text-[11px] font-bold shrink-0 transition-colors ${isWin ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'}`;
           const inp = document.querySelector(`#payerInputsList [data-payer-input="${pid}"]`);
           if (inp) {
@@ -5258,7 +5258,7 @@
           if (!r || !within) { showToast('超过 3 分钟已锁定', 'error'); renderAll(); return; }
           const myEntry = r.entries && r.entries[mySeatId];
           if (!myEntry || (Number(myEntry.raw) || 0) >= 0) return;
-          askConfirm('撤回我的这笔付分？', '仅撤回你本人的付分，不影响同轮其他人的记录。', () => {
+          askConfirm('撤回我的这笔记分？', '仅撤回你本人的记分，不影响同轮其他人的记录。', () => {
             const stillWithin = Date.now() - new Date(r.timestamp).getTime() <= EDIT_WINDOW_MS;
             if (!stillWithin) { showToast('已超过 3 分钟锁定窗口', 'error'); renderAll(); return; }
             const myPaid = Math.abs(Number(myEntry.raw) || 0);
@@ -5285,7 +5285,7 @@
               publishRoomEvent({ type: 'EDIT_ROUND', round: updated, ts: Date.now() });
             }
             renderAll();
-            showToast('已撤回你的付分', 'success');
+            showToast('已撤回你的记分', 'success');
           });
         }
       }
@@ -5374,7 +5374,7 @@
         dealEnabled = !!e.target.checked;
         commitDealConfigToRoom(false);
         renderAll();
-        showToast(dealEnabled ? '已开启发牌功能' : '已关闭发牌功能（纯记分模式）', 'success');
+        showToast(dealEnabled ? '已开启抽卡功能' : '已关闭抽卡功能（纯记分模式）', 'success');
       });
 
       document.getElementById('roomModalPinPill').addEventListener('click', () => {
