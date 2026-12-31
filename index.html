@@ -121,6 +121,98 @@
     }
     .h-scroll::-webkit-scrollbar { display: none; }
     .h-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+    /* Custom Poker-Themed Deal Action Bar */
+    .jfx-deal-bar {
+      position: relative;
+      background: linear-gradient(135deg, #1e1b4b 0%, #3730a3 52%, #4f46e5 100%);
+      border: 1px solid rgba(165, 180, 252, 0.28);
+      box-shadow: 0 8px 20px -6px rgba(49, 46, 129, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+    html.dark .jfx-deal-bar {
+      background: linear-gradient(135deg, #17153b 0%, #2e2a7a 52%, #4338ca 100%);
+      border-color: rgba(165, 180, 252, 0.22);
+      box-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+    .jfx-deal-bar::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        repeating-linear-gradient(45deg, rgba(255,255,255,0.045) 0 1px, transparent 1px 10px),
+        repeating-linear-gradient(-45deg, rgba(255,255,255,0.045) 0 1px, transparent 1px 10px);
+    }
+    .jfx-deal-main {
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.16s ease, filter 0.16s ease;
+    }
+    .jfx-deal-main:active {
+      transform: scale(0.985);
+      filter: brightness(0.95);
+    }
+    .jfx-poker-fan {
+      position: relative;
+      width: 44px;
+      height: 34px;
+      flex-shrink: 0;
+    }
+    .jfx-mini-pcard {
+      position: absolute;
+      top: 2px;
+      left: 11px;
+      width: 22px;
+      height: 30px;
+      border-radius: 4.5px;
+      background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.34);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      font-weight: 900;
+      transform-origin: 50% 92%;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      user-select: none;
+    }
+    .jfx-mini-pcard.c-left {
+      transform: translateX(-9px) translateY(2px) rotate(-17deg);
+      color: #0f172a;
+      z-index: 1;
+    }
+    .jfx-mini-pcard.c-mid {
+      transform: translateY(-1px) rotate(0deg);
+      color: #e11d48;
+      z-index: 3;
+    }
+    .jfx-mini-pcard.c-right {
+      transform: translateX(9px) translateY(2px) rotate(17deg);
+      color: #0f172a;
+      z-index: 2;
+    }
+    .jfx-deal-main:hover .jfx-mini-pcard.c-left,
+    .jfx-deal-main:active .jfx-mini-pcard.c-left { transform: translateX(-11px) translateY(1px) rotate(-22deg); }
+    .jfx-deal-main:hover .jfx-mini-pcard.c-mid,
+    .jfx-deal-main:active .jfx-mini-pcard.c-mid { transform: translateY(-3px) scale(1.04); }
+    .jfx-deal-main:hover .jfx-mini-pcard.c-right,
+    .jfx-deal-main:active .jfx-mini-pcard.c-right { transform: translateX(11px) translateY(1px) rotate(22deg); }
+    .jfx-deal-cfg {
+      position: relative;
+      background: rgba(15, 23, 42, 0.26);
+      border-left: 1px dashed rgba(255, 255, 255, 0.24);
+      transition: background-color 0.16s ease;
+    }
+    .jfx-deal-cfg:hover { background: rgba(15, 23, 42, 0.38); }
+    .jfx-deal-cfg:active { background: rgba(15, 23, 42, 0.46); }
+    .jfx-suit-bg {
+      position: absolute;
+      pointer-events: none;
+      user-select: none;
+      line-height: 1;
+      font-weight: 900;
+    }
   </style>
 </head>
 <body class="h-[100dvh] flex flex-col overflow-hidden text-slate-900 dark:text-slate-100">
@@ -226,13 +318,33 @@
         <div id="cardGamePanel" class="hidden card rounded-2xl p-2.5 space-y-2"></div>
 
         <div id="roomActionRow" class="flex items-center gap-2">
-          <div id="dealActionBarWrap" class="w-full flex rounded-2xl overflow-hidden shadow-md">
-            <button id="openDealModalBtn" type="button" class="flex-1 min-h-[52px] px-5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-extrabold text-base inline-flex items-center justify-center gap-2 transition-all">
-              <span class="text-xl leading-none">🃏</span>
-              <span>发牌</span>
+          <div id="dealActionBarWrap" class="jfx-deal-bar w-full flex rounded-2xl overflow-hidden">
+            <button id="openDealModalBtn" type="button" class="jfx-deal-main flex-1 min-h-[56px] px-4 text-white inline-flex items-center justify-center gap-3">
+              <span class="jfx-suit-bg left-2.5 -top-1 text-2xl text-white/10 -rotate-12" aria-hidden="true">♠</span>
+              <span class="jfx-suit-bg left-12 -bottom-1.5 text-xl text-rose-300/15 rotate-12" aria-hidden="true">♦</span>
+              <span class="jfx-suit-bg right-10 -top-1 text-xl text-rose-300/15 rotate-12" aria-hidden="true">♥</span>
+              <span class="jfx-suit-bg right-2.5 -bottom-1.5 text-2xl text-white/10 -rotate-12" aria-hidden="true">♣</span>
+              <span class="jfx-poker-fan" aria-hidden="true">
+                <span class="jfx-mini-pcard c-left"><span class="text-[9px]">A</span><span class="text-[10px] -mt-0.5">♠</span></span>
+                <span class="jfx-mini-pcard c-mid"><span class="text-[9px]">K</span><span class="text-[10px] -mt-0.5">♥</span></span>
+                <span class="jfx-mini-pcard c-right"><span class="text-[9px] text-rose-600">Q</span><span class="text-[10px] text-rose-600 -mt-0.5">♦</span></span>
+              </span>
+              <span class="relative z-10 flex flex-col items-start leading-none">
+                <span class="text-[17px] font-black tracking-[0.14em] drop-shadow-sm">发牌</span>
+                <span class="mt-1 inline-flex items-center gap-1.5 text-[10px] font-bold tracking-widest opacity-80" aria-hidden="true">
+                  <span class="text-indigo-200">♠</span>
+                  <span class="text-rose-300">♥</span>
+                  <span class="text-indigo-200">♣</span>
+                  <span class="text-rose-300">♦</span>
+                </span>
+              </span>
             </button>
-            <button id="openDealConfigBtn" type="button" title="设置发牌张数" class="min-h-[52px] min-w-[92px] px-6 bg-indigo-700 hover:bg-indigo-800 text-indigo-50 text-sm font-extrabold border-l border-indigo-400/40 tabular-nums shrink-0 inline-flex items-center justify-center transition-colors">
-              <span id="dealCountBadge">5张</span>
+            <button id="openDealConfigBtn" type="button" title="设置发牌张数" class="jfx-deal-cfg min-h-[56px] min-w-[96px] px-4 text-white tabular-nums shrink-0 inline-flex flex-col items-center justify-center gap-0.5">
+              <span class="inline-flex items-center gap-1 text-[14px] font-black leading-none">
+                <svg class="w-3.5 h-3.5 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="12" height="16" rx="2"/><path d="M8 2h10a2 2 0 0 1 2 2v14"/></svg>
+                <span id="dealCountBadge">5张</span>
+              </span>
+              <span class="text-[10px] font-semibold text-indigo-200/80 leading-none">牌数设置</span>
             </button>
           </div>
           <button id="openRoundSheetBtn" class="hidden w-full min-h-[52px] px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-extrabold text-base shadow-md inline-flex items-center justify-center gap-2 transition-all" type="button">整轮记分</button>
