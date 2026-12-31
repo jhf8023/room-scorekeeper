@@ -1045,6 +1045,12 @@
         const d = new Date();
         return `${d.getMonth() + 1}月${d.getDate()}日 巅峰赛`;
       }
+      function normalizeSessionTitle(t) {
+        const str = String(t || '').trim();
+        if (!str) return todayTitle();
+        if (/^\d{1,2}月\d{1,2}日\s*记分场$/.test(str)) return str.replace(/记分场$/, '巅峰赛');
+        return str;
+      }
       function sanitizeRoomCode(raw) {
         return String(raw || '').trim().replace(/^#+/, '').replace(/\s+/g, '');
       }
@@ -1161,6 +1167,7 @@
               if (!Array.isArray(p.deletedPlayerIds)) p.deletedPlayerIds = [];
               if (!Array.isArray(p.rounds)) p.rounds = [];
               if (!p.feeConfig) p.feeConfig = defaultSession(code, pin).feeConfig;
+              p.title = normalizeSessionTitle(p.title);
               return p;
             }
           }
@@ -1679,6 +1686,7 @@
         if (remoteEpoch > localEpoch) {
           state.currentSession = {
             ...remote,
+            title: normalizeSessionTitle(remote.title),
             sessionEpoch: remoteEpoch,
             players: mergePlayers(local.players, remote.players, remote.deletedPlayerIds),
             deletedRoundIds: remote.deletedRoundIds || [],
@@ -1733,7 +1741,7 @@
         }
         state.currentSession = {
           ...local,
-          title: useRemoteMeta ? (remote.title || local.title) : local.title,
+          title: normalizeSessionTitle(useRemoteMeta ? (remote.title || local.title) : local.title),
           seatsLocked: useRemoteMeta ? !!remote.seatsLocked : !!local.seatsLocked,
           feeConfig: useRemoteMeta ? (remote.feeConfig || local.feeConfig) : local.feeConfig,
           dealConfig: nextDealCfg,
@@ -1920,8 +1928,8 @@
           } else {
             renderAll();
           }
-        } else if (ev.type === 'ARCHIVE' && ev.archive && ev.nextSession) {
-          if (ev.archive.roomCode === s.roomCode) addArchiveDedup(ev.archive);
+        } else if (ev.type === 'ARCHIVE' && ev.nextSession) {
+          if (ev.archive && ev.archive.roomCode === s.roomCode) addArchiveDedup(ev.archive);
           if ((Number(ev.nextSession.sessionEpoch) || 0) <= (Number(s.sessionEpoch) || 0)) {
             saveLocal();
             renderAll();
@@ -1930,6 +1938,7 @@
           const nextDealCfg = ev.nextSession.dealConfig || ev.nextSession.dealScoreConfig || s.dealConfig || s.dealScoreConfig || defaultDealConfig();
           state.currentSession = {
             ...ev.nextSession,
+            title: normalizeSessionTitle(ev.nextSession.title),
             dealConfig: nextDealCfg,
             dealScoreConfig: nextDealCfg,
             cardGame: ev.nextSession.cardGame || null,
@@ -5788,30 +5797,22 @@
 
       function triggerArchiveNewGame() {
         const s = state.currentSession;
-        if (!s.rounds.length && !s.cardGame) { showToast('当前还没有记录', 'error'); return; }
-        askConfirm('结束本局？', `保存「${s.title}」的统计数据并开启新一局。`, () => {
+        const hasRecords = s.rounds.length > 0;
+        const msg = hasRecords
+          ? `保存「${s.title}」的统计数据并开启新一局。`
+          : '当前暂无记分数据，结束将直接重置并开启新一局（不保存任何存档记录）。';
+        askConfirm('结束本局？', msg, () => {
           const now = Date.now();
-          if (s.rounds.length > 0) {
-            const snap = createArchiveSnapshot(s, false, now);
-            addArchiveDedup(snap);
-            const nextSess = createNextSession(s);
-            state.currentSession = nextSess;
-            cardVerifyPoppedCgId = null;
-            const vm = document.getElementById('cardVerifyModal');
-            if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
-            publishRoomEvent({ type: 'ARCHIVE', archive: snap, nextSession: nextSess, ts: now });
-          } else {
-            s.cardGame = null;
-            s.cardGameClearedAt = now;
-            s.startedAt = null;
-            s.updatedAt = now;
-            cardVerifyPoppedCgId = null;
-            const vm = document.getElementById('cardVerifyModal');
-            if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
-            publishRoomEvent({ type: 'CARD_CLEAR', clearedAt: now, ts: now });
-          }
+          const snap = hasRecords ? createArchiveSnapshot(s, false, now) : null;
+          if (snap) addArchiveDedup(snap);
+          const nextSess = createNextSession(s);
+          state.currentSession = nextSess;
+          cardVerifyPoppedCgId = null;
+          const vm = document.getElementById('cardVerifyModal');
+          if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
+          publishRoomEvent({ type: 'ARCHIVE', archive: snap, nextSession: nextSess, ts: now });
           renderAll();
-          showToast('已结束本局并存档', 'success');
+          showToast(hasRecords ? '已结束本局并存档' : '已结束本局（无记录，未存档）', 'success');
         }, '确认结束');
       }
       document.getElementById('archiveSessionBtn').addEventListener('click', triggerArchiveNewGame);
