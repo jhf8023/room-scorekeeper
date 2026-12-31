@@ -9,7 +9,7 @@
       for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
       return (h >>> 0).toString(36);
     }
-    const DEMO_VER = 'jfx_demo_daoge_v1';
+    const DEMO_VER = 'jfx_demo_daoge_v2';
     const forceReset = location.search.indexOf('reset=1') !== -1;
     const code = '9966', pin = '8888';
     const tk = code + '_' + simpleHash(code + ':' + pin);
@@ -190,6 +190,37 @@
     localStorage.setItem('jfx_v7_' + tk, JSON.stringify(sess));
     localStorage.setItem('jfx_v7_seat_' + tk, 'p1');
     sessionStorage.setItem('jfx_v7_seat_' + tk, 'p1');
+    // Also seed 1 completed historical archive session for room 9966 to preview Historical Battle Report & Details
+    const archStart = now - 24 * 60 * 60 * 1000 - 42 * 60 * 1000;
+    const archEnd = now - 24 * 60 * 60 * 1000;
+    const archRounds = rounds.slice(0, 12).map((r, i) => ({
+      ...r,
+      id: 'demo_arch_r_' + (i + 1),
+      timestamp: new Date(archStart + (i + 1) * 3.5 * 60 * 1000).toISOString(),
+      editedAt: archStart + (i + 1) * 3.5 * 60 * 1000
+    }));
+    const prevDay = new Date(archEnd);
+    const archTitle = (prevDay.getMonth() + 1) + '月' + prevDay.getDate() + '日 巅峰赛';
+    const archSnap = {
+      id: 'arch_9966_demo_prev',
+      sessionEpoch: 0,
+      roomCode: code,
+      roomPin: pin,
+      title: archTitle,
+      createdAt: new Date(archStart).toISOString(),
+      startedAt: archStart,
+      endedAt: archEnd,
+      durationMs: archEnd - archStart,
+      archivedAt: new Date(archEnd).toISOString(),
+      autoArchived: false,
+      players,
+      feeConfig: sess.feeConfig,
+      dealConfig: sess.dealConfig,
+      rounds: archRounds
+    };
+    const existArch = JSON.parse(localStorage.getItem('jfx_v7_archives') || '[]').filter(a => a && a.id !== archSnap.id);
+    existArch.unshift(archSnap);
+    localStorage.setItem('jfx_v7_archives', JSON.stringify(existArch));
     localStorage.setItem(DEMO_VER, '1');
   } catch (e) {
     console.error('Demo seed error:', e);
@@ -2962,13 +2993,17 @@
       function buildTextReport(session) {
         const stats = computeSessionStats(session).sort((a, b) => b.netTotal - a.netTotal);
         const totalFee = getSessionTotalFee(session);
-        const lines = [`【记分侠 · ${session.title}】#${session.roomCode || '8842'}（共${(session.rounds || []).length}轮）`];
+        const durMs = getSessionDurationMs(session);
+        const durPart = durMs > 0 ? ` · 用时${fmtDuration(durMs)}` : '';
+        const lines = [`【记分侠 · ${session.title}】#${session.roomCode || '8842'}（共${(session.rounds || []).length}轮${durPart}）`];
         if (session.feeConfig && session.feeConfig.enabled) {
           lines.push(`公费：得分方 ${session.feeConfig.rate}%｜累计公费 ${fmtNum(totalFee)}`);
         }
         lines.push('----------------');
         stats.forEach((st, i) => {
-          lines.push(`${i + 1}. ${st.name}：${fmtSigned(st.netTotal)}${st.feeTotal > 0 ? `（公费 ${fmtNum(st.feeTotal)}）` : ''}`);
+          const totalR = st.plusCnt + st.minusCnt;
+          const wr = totalR > 0 ? ` · ${st.plusCnt}胜${st.minusCnt}负` : '';
+          lines.push(`${i + 1}. ${st.name}：${fmtSigned(st.netTotal)}${wr}${st.feeTotal > 0 ? `（公费 ${fmtNum(st.feeTotal)}）` : ''}`);
         });
         return lines.join('\n');
       }
@@ -5208,16 +5243,121 @@
         document.getElementById('feeRoundingSelect').value = cfg.rounding || 'round';
       }
 
+      function renderReadOnlyRoundRowHtml(r, num) {
+        const scorers = [], payers = [];
+        Object.keys(r.entries || {}).forEach(pid => {
+          const e = r.entries[pid];
+          const name = (r.playerNames && r.playerNames[pid]) || '成员';
+          if (e.raw > 0) scorers.push({ name, ...e });
+          else if (e.raw < 0) payers.push({ name, ...e });
+        });
+        const payerText = payers.map(l => `${escapeHtml(l.name)} <strong class="text-rose-600 dark:text-rose-400">${fmtSigned(l.net)}</strong>`).join('、');
+        const scorerText = scorers.map(w => `${escapeHtml(w.name)} <strong class="text-emerald-600 dark:text-emerald-400">${fmtSigned(w.net)}</strong>`).join('、');
+        const timeStr = new Date(r.timestamp).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+        const fmtCardTag = c => {
+          const isJk = c.rank === '大王' || c.rank === '小王' || c.rank === '大' || c.rank === '小' || c.suit === '👑' || c.suit === '🃏';
+          const text = isJk ? (c.color === 'red' ? '大王' : '小王') : `${c.suit}${c.rank}`;
+          return `<span class="inline-flex items-center font-bold ${c.color === 'red' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}">${text}</span>`;
+        };
+        const dotRev = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-emerald-500 text-white text-[11px] font-bold shrink-0">亮</span>';
+        const dotCol = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-amber-500 text-white text-[11px] font-bold shrink-0">撞</span>';
+        const dotUnrev = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-slate-400 dark:bg-slate-600 text-white text-[11px] font-bold shrink-0">未</span>';
+        const cardSnapHtml = (r.cardSnapshot && Array.isArray(r.cardSnapshot.list) && r.cardSnapshot.list.length)
+          ? `<div class="pt-1.5 border-t border-slate-100 dark:border-slate-700/70 space-y-1 text-xs text-slate-500 dark:text-slate-400">
+              ${r.cardSnapshot.list.map(item => {
+                const rev = Array.isArray(item.revealed) ? item.revealed : (Array.isArray(item.cards) ? item.cards : []);
+                const unrevRaw = Array.isArray(item.unrevealed) ? item.unrevealed : [];
+                const col = Array.isArray(item.collided) ? item.collided : unrevRaw.filter(c => c.otherMatched);
+                const unrev = Array.isArray(item.collided) ? unrevRaw : unrevRaw.filter(c => !c.otherMatched);
+                const isFuller = !!item.isFullRevealer || (r.cardSnapshot.fullRevealBy && item.pid === r.cardSnapshot.fullRevealBy);
+                const nameCls = isFuller ? 'font-extrabold text-rose-600 dark:text-rose-400 shrink-0' : 'font-bold text-slate-800 dark:text-slate-100 shrink-0';
+                return `<div class="flex flex-wrap items-center gap-x-2 gap-y-1 leading-snug">
+                  <span class="${nameCls}">${escapeHtml(item.name)}</span>
+                  ${rev.length ? `<span class="inline-flex flex-wrap items-center gap-1">${dotRev}${rev.map(fmtCardTag).join(' ')}</span>` : ''}
+                  ${col.length ? `<span class="inline-flex flex-wrap items-center gap-1">${dotCol}${col.map(fmtCardTag).join(' ')}</span>` : ''}
+                  ${unrev.length ? `<span class="inline-flex flex-wrap items-center gap-1 opacity-75">${dotUnrev}${unrev.map(fmtCardTag).join(' ')}</span>` : ''}
+                </div>`;
+              }).join('')}
+            </div>`
+          : '';
+        return `
+          <div class="px-3.5 py-2.5 space-y-1.5">
+            <div class="flex items-center gap-1.5 text-xs font-semibold text-slate-400 dark:text-slate-400 tabular-nums flex-wrap">
+              <span class="text-slate-800 dark:text-slate-100 font-bold shrink-0">第${num}轮</span>
+              <span class="shrink-0">${timeStr}</span>
+              ${r.totalFee > 0 ? `<span class="text-amber-600 dark:text-amber-400 shrink-0">公费 ${fmtNum(r.totalFee)}</span>` : ''}
+              ${r.note ? `<span class="text-slate-500 dark:text-slate-400 truncate">· ${escapeHtml(r.note)}</span>` : ''}
+            </div>
+            <div class="text-sm font-medium text-slate-800 dark:text-slate-100 leading-snug tabular-nums">
+              ${payerText || '-'} <span class="text-slate-300 dark:text-slate-500 mx-0.5">→</span> ${scorerText || '-'}
+            </div>
+            ${cardSnapHtml}
+          </div>
+        `;
+      }
+
       function renderBeautifulReportHtml(session, subtitle = '') {
         const stats = computeSessionStats(session).sort((a, b) => b.netTotal - a.netTotal);
+        const rounds = Array.isArray(session.rounds) ? session.rounds : [];
         const totalFee = getSessionTotalFee(session);
         const maxAbs = Math.max(1, ...stats.map(st => Math.abs(st.netTotal)));
         const mvp = stats.length && stats[0].netTotal > 0 ? stats[0] : null;
-        const dtStr = new Date(session.archivedAt || session.updatedAt || session.createdAt || Date.now()).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+        const durMs = getSessionDurationMs(session);
+        const durText = durMs > 0 ? fmtDuration(durMs) : (rounds.length > 0 ? '<1分' : '0分');
+        const avgMin = (durMs > 0 && rounds.length > 0) ? Math.max(1, Math.round(durMs / 60000 / rounds.length)) : 0;
+
+        // Start & end time span
+        const startTs = getSessionStartTs(session);
+        const endTs = session.endedAt || (session.archivedAt ? new Date(session.archivedAt).getTime() : 0) || getSessionLastChangeTs(session) || Date.now();
+        const fmtTimeOnly = ts => new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+        const datePrefix = new Date(endTs).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
+        const timeSpanStr = (startTs && endTs && endTs > startTs)
+          ? `${datePrefix} ${fmtTimeOnly(startTs)} – ${fmtTimeOnly(endTs)}`
+          : new Date(endTs).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+        // Compute luck king or peak single-round scorer
+        const luckList = computeLuckStats([session]).sort((a, b) => b.luckIndex - a.luckIndex);
+        const luckByName = new Map(luckList.map(x => [x.name, x]));
+        const luckKing = luckList.length && luckList[0].luckIndex > 0 ? luckList[0] : null;
+        let peakRound = null;
+        rounds.forEach((r, idx) => {
+          Object.keys(r.entries || {}).forEach(pid => {
+            const net = Number(r.entries[pid] && r.entries[pid].net) || 0;
+            if (net > 0 && (!peakRound || net > peakRound.net)) {
+              peakRound = { name: (r.playerNames && r.playerNames[pid]) || '成员', net, roundNo: idx + 1 };
+            }
+          });
+        });
+
         const medals = ['🥇', '🥈', '🥉'];
+        const secondaryHighlightLabel = luckKing ? '🍀 本场手气王' : (peakRound ? '🔥 单轮最高' : '参与人数');
+        const secondaryHighlightVal = luckKing
+          ? `${escapeHtml(luckKing.name)} · ${luckKing.luckIndex} (${luckKing.freeRate}%)`
+          : (peakRound ? `${escapeHtml(peakRound.name)} ${fmtSigned(peakRound.net)}` : `${stats.length} 人`);
+
+        const roundsListHtml = rounds.length
+          ? `
+            <details class="rounded-2xl border border-slate-200/90 dark:border-slate-700 bg-white dark:bg-slate-800/50 overflow-hidden group">
+              <summary class="px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer select-none list-none hover:bg-slate-50 dark:hover:bg-slate-700/40 transition-colors">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-sm font-bold text-slate-900 dark:text-white">对局明细</span>
+                  <span class="text-xs font-semibold text-slate-400 dark:text-slate-400 tabular-nums">共 ${rounds.length} 轮</span>
+                </div>
+                <span class="text-xs font-semibold text-indigo-600 dark:text-indigo-300 shrink-0 inline-flex items-center gap-1">
+                  <span class="group-open:hidden">展开查看</span>
+                  <span class="hidden group-open:inline">收起明细</span>
+                  <svg class="w-3.5 h-3.5 transition-transform group-open:rotate-180" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
+              </summary>
+              <div class="border-t border-slate-100 dark:border-slate-700/70 divide-y divide-slate-100 dark:divide-slate-700/70">
+                ${[...rounds].reverse().map((r, i) => renderReadOnlyRoundRowHtml(r, rounds.length - i)).join('')}
+              </div>
+            </details>
+          `
+          : '';
 
         return `
-          <div class="rounded-2xl bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-700 p-4 text-white shadow-md space-y-3">
+          <div class="rounded-2xl bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-700 p-3.5 text-white shadow-md space-y-2.5">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <div class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-100/90">
@@ -5227,20 +5367,35 @@
                   ${subtitle ? `<span>· ${escapeHtml(subtitle)}</span>` : ''}
                 </div>
                 <div class="text-lg font-extrabold tracking-tight truncate mt-0.5">${escapeHtml(session.title || todayTitle())}</div>
-                <div class="text-[11px] text-indigo-200/80 mt-0.5 tabular-nums">${dtStr}</div>
-              </div>
-              <div class="shrink-0 text-right tabular-nums">
-                <div class="px-2.5 py-1 rounded-xl bg-white/15 backdrop-blur-sm text-xs font-bold">${(session.rounds || []).length} 轮</div>
+                <div class="text-[11px] text-indigo-100/85 mt-0.5 tabular-nums">${timeSpanStr} · ${stats.length}人参与</div>
               </div>
             </div>
-            <div class="grid grid-cols-2 gap-2 pt-1">
-              <div class="rounded-xl bg-white/12 px-3 py-2">
-                <div class="text-[11px] font-medium text-indigo-100/80">累计公费池</div>
-                <div class="text-xl font-extrabold tabular-nums mt-0.5">${fmtNum(totalFee)}</div>
+
+            <!-- 3-Column Core Metrics: Rounds / Duration / Public Fee -->
+            <div class="grid grid-cols-3 gap-2 pt-0.5">
+              <div class="rounded-xl bg-white/12 px-2.5 py-2 tabular-nums">
+                <div class="text-[11px] font-medium text-indigo-100/80">总轮次</div>
+                <div class="text-lg font-extrabold leading-tight mt-0.5">${rounds.length}<span class="text-xs font-semibold text-indigo-100/80 ml-0.5">轮</span></div>
               </div>
-              <div class="rounded-xl bg-white/12 px-3 py-2">
-                <div class="text-[11px] font-medium text-indigo-100/80">${mvp ? '👑 本场榜首' : '参与人数'}</div>
-                <div class="text-base font-extrabold truncate mt-1 tabular-nums">${mvp ? `${escapeHtml(mvp.name)} ${fmtSigned(mvp.netTotal)}` : `${stats.length} 人`}</div>
+              <div class="rounded-xl bg-white/12 px-2.5 py-2 tabular-nums">
+                <div class="text-[11px] font-medium text-indigo-100/80">对局时长</div>
+                <div class="text-lg font-extrabold leading-tight mt-0.5 truncate">${durText}</div>
+              </div>
+              <div class="rounded-xl bg-white/12 px-2.5 py-2 tabular-nums">
+                <div class="text-[11px] font-medium text-indigo-100/80">累计公费</div>
+                <div class="text-lg font-extrabold leading-tight mt-0.5 truncate">${fmtNum(totalFee)}</div>
+              </div>
+            </div>
+
+            <!-- 2-Column Highlights: MVP & Luck King / Peak Round -->
+            <div class="grid grid-cols-2 gap-2">
+              <div class="rounded-xl bg-white/10 px-3 py-2 min-w-0">
+                <div class="text-[11px] font-medium text-indigo-100/80">${mvp ? '👑 本场榜首' : '场均节奏'}</div>
+                <div class="text-sm font-extrabold truncate mt-0.5 tabular-nums">${mvp ? `${escapeHtml(mvp.name)} ${fmtSigned(mvp.netTotal)}` : (avgMin ? `约 ${avgMin}分/轮` : '—')}</div>
+              </div>
+              <div class="rounded-xl bg-white/10 px-3 py-2 min-w-0">
+                <div class="text-[11px] font-medium text-indigo-100/80">${secondaryHighlightLabel}</div>
+                <div class="text-sm font-extrabold truncate mt-0.5 tabular-nums">${secondaryHighlightVal}</div>
               </div>
             </div>
           </div>
@@ -5251,7 +5406,9 @@
               const isPos = st.netTotal > 0;
               const isNeg = st.netTotal < 0;
               const barCls = isPos ? 'bg-emerald-500/80' : isNeg ? 'bg-rose-500/75' : 'bg-slate-300 dark:bg-slate-600';
-              const nickLen = Array.from(st.name || '').length;
+              const totalR = st.plusCnt + st.minusCnt;
+              const winRate = totalR > 0 ? Math.round((st.plusCnt / totalR) * 100) : 0;
+              const lk = luckByName.get(st.name);
               const avTxt = 'text-[11px] leading-tight';
               return `
                 <div class="px-3.5 py-2.5 space-y-1.5">
@@ -5261,7 +5418,7 @@
                       <div class="w-9 h-9 rounded-full text-white font-bold ${avTxt} flex items-center justify-center shrink-0 px-0.5 text-center break-all shadow-sm" style="background:${st.color || '#4f46e5'}">${escapeHtml(st.name)}</div>
                       <div class="min-w-0">
                         <div class="text-sm font-bold text-slate-900 dark:text-white truncate">${escapeHtml(st.name)}</div>
-                        <div class="text-[11px] text-slate-400 dark:text-slate-400 tabular-nums">${st.plusCnt}胜 ${st.minusCnt}负${st.feeTotal > 0 ? ` · 公费 ${fmtNum(st.feeTotal)}` : ''}</div>
+                        <div class="text-[11px] text-slate-400 dark:text-slate-400 tabular-nums">${st.plusCnt}胜 ${st.minusCnt}负${totalR > 0 ? ` (${winRate}%)` : ''}${st.feeTotal > 0 ? ` · 公费 ${fmtNum(st.feeTotal)}` : ''}${lk && lk.luckIndex > 0 ? ` · 运气 ${lk.luckIndex}` : ''}</div>
                       </div>
                     </div>
                     <div class="text-right shrink-0">
@@ -5273,8 +5430,9 @@
                   </div>
                 </div>
               `;
-            }).join('') : '<div class="py-8 text-center text-xs text-slate-400">暂无记录</div>'}
+            }).join('') : '<div class="py-6 text-center text-xs text-slate-400">暂无记录</div>'}
           </div>
+          ${roundsListHtml}
         `;
       }
 
