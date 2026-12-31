@@ -62,26 +62,115 @@
       overscroll-behavior-y: contain;
       -webkit-overflow-scrolling: touch;
     }
-    /* Native zero-latency card face classes (independent of Tailwind CDN JIT) */
-    .jfx-card-unrev { background-color: #ffffff; border: 1px solid #cbd5e1; color: #0f172a; cursor: pointer; }
-    html.dark .jfx-card-unrev { background-color: #1e293b; border: 1px solid #475569; color: #f8fafc; }
+    /* Native zero-latency poker card styles (matching bespoke deal bar) */
+    .jfx-card-back {
+      background: linear-gradient(145deg, #1e1b4b 0%, #3730a3 55%, #4f46e5 100%);
+      border: 1px solid rgba(165, 180, 252, 0.38);
+      box-shadow: 0 3px 8px rgba(30, 27, 75, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      position: relative;
+      overflow: hidden;
+    }
+    .jfx-card-back::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image:
+        repeating-linear-gradient(45deg, rgba(255,255,255,0.06) 0 1px, transparent 1px 7px),
+        repeating-linear-gradient(-45deg, rgba(255,255,255,0.06) 0 1px, transparent 1px 7px);
+      pointer-events: none;
+    }
+    .jfx-card-back::after {
+      content: '';
+      position: absolute;
+      inset: 4px;
+      border-radius: 7px;
+      border: 1px solid rgba(199, 210, 254, 0.32);
+      pointer-events: none;
+    }
+    .jfx-card-unrev {
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      color: #0f172a;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    html.dark .jfx-card-unrev {
+      background: linear-gradient(180deg, #1e293b 0%, #172033 100%);
+      border: 1px solid #475569;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      color: #f8fafc;
+    }
     .jfx-card-unrev:hover { border-color: #6366f1; }
-    .jfx-card-rev { background-color: #e0e7ff; border: 2px solid #4f46e5; color: #0f172a; cursor: pointer; }
-    html.dark .jfx-card-rev { background-color: #c7d2fe; border: 2px solid #4f46e5; color: #0f172a; }
-    .jfx-card-col { background-color: #fffbeb; border: 1px solid #fcd34d; opacity: 0.92; }
-    html.dark .jfx-card-col { background-color: rgba(69, 26, 3, 0.35); border: 1px solid rgba(180, 83, 9, 0.7); }
-    .jfx-card-gray { background-color: #e2e8f0; border: 1px solid #94a3b8; opacity: 0.88; }
-    html.dark .jfx-card-gray { background-color: rgba(51, 65, 85, 0.85); border: 1px solid #475569; }
-    .jfx-card-other-rev { background-color: #ffffff; border: 2px solid #10b981; }
-    html.dark .jfx-card-other-rev { background-color: #1e293b; border: 2px solid #10b981; }
+    .jfx-card-rev {
+      background: linear-gradient(180deg, #eef2ff 0%, #e0e7ff 100%);
+      border: 2px solid #4f46e5;
+      box-shadow: 0 3px 10px rgba(79, 70, 229, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      color: #0f172a;
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+    }
+    html.dark .jfx-card-rev {
+      background: linear-gradient(180deg, #e0e7ff 0%, #c7d2fe 100%);
+      border: 2px solid #6366f1;
+      box-shadow: 0 3px 10px rgba(99, 102, 241, 0.32);
+      color: #0f172a;
+    }
+    .jfx-card-col {
+      background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+      border: 1.5px solid #f59e0b;
+      box-shadow: 0 2px 6px rgba(245, 158, 11, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+      opacity: 0.96;
+    }
+    html.dark .jfx-card-col {
+      background: linear-gradient(180deg, rgba(120, 53, 15, 0.42) 0%, rgba(69, 26, 3, 0.5) 100%);
+      border: 1.5px solid rgba(245, 158, 11, 0.72);
+    }
+    .jfx-card-gray {
+      background: linear-gradient(180deg, #f1f5f9 0%, #e2e8f0 100%);
+      border: 1px solid #94a3b8;
+      opacity: 0.86;
+    }
+    html.dark .jfx-card-gray {
+      background: linear-gradient(180deg, rgba(51, 65, 85, 0.85) 0%, rgba(30, 41, 59, 0.9) 100%);
+      border: 1px solid #475569;
+    }
+    .jfx-card-other-rev {
+      background: linear-gradient(180deg, #ffffff 0%, #ecfdf5 100%);
+      border: 2px solid #10b981;
+      box-shadow: 0 2px 8px rgba(16, 185, 129, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    html.dark .jfx-card-other-rev {
+      background: linear-gradient(180deg, #1e293b 0%, #0f2922 100%);
+      border: 2px solid #10b981;
+      box-shadow: 0 2px 8px rgba(16, 185, 129, 0.22);
+    }
     .jfx-rank-red { color: #e11d48 !important; }
     .jfx-rank-black { color: #0f172a !important; }
     html.dark .jfx-card-unrev .jfx-rank-black,
     html.dark .jfx-card-other-rev .jfx-rank-black { color: #f8fafc !important; }
     html.dark .jfx-card-unrev .jfx-rank-red,
     html.dark .jfx-card-other-rev .jfx-rank-red { color: #fb7185 !important; }
+    html.dark .jfx-card-col .jfx-rank-black { color: #fef3c7 !important; }
+    html.dark .jfx-card-col .jfx-rank-red { color: #fda4af !important; }
     html.dark .jfx-card-gray .jfx-rank-black { color: #e2e8f0 !important; }
     html.dark .jfx-card-gray .jfx-rank-red { color: #fda4af !important; }
+    .jfx-card-act-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      min-height: 28px;
+      padding: 0 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 700;
+      border-width: 1px;
+      border-style: solid;
+      flex-shrink: 0;
+      transition: transform 0.14s ease, background-color 0.14s ease;
+    }
+    .jfx-card-act-btn:active { transform: scale(0.95); }
     /* Prevent iOS Safari zoom on small inputs without crushing large numeric display inputs */
     @supports (-webkit-touch-callout: none) {
       input:not(#quickPayInput):not([data-payer-input]), select, textarea { font-size: 16px; }
@@ -366,7 +455,7 @@
       <div class="flex items-center justify-between px-0.5">
         <div>
           <h2 class="text-base font-extrabold text-slate-900 dark:text-white">本场明细</h2>
-          <p class="text-[11px] text-slate-400 dark:text-slate-500">3 分钟内可修改/撤销本人记录，漏录可随时补录</p>
+          <p class="text-[11px] text-slate-400 dark:text-slate-500">1 分钟内可修改/撤销本人记录，漏录可随时补录</p>
         </div>
         <button id="exportCsvBtn" class="min-h-[34px] px-3 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors">导出 CSV</button>
       </div>
@@ -906,7 +995,7 @@
         'wss://broker.emqx.io:8084/mqtt',
         'wss://broker.hivemq.com:8884/mqtt'
       ];
-      const EDIT_WINDOW_MS = 3 * 60 * 1000; // 3 minutes edit/undo/merge window
+      const EDIT_WINDOW_MS = 1 * 60 * 1000; // 1 minute edit/undo/merge window
       const AUTO_ARCHIVE_MS = 2 * 60 * 60 * 1000; // 2 hours inactivity auto-archive & new game
       const MAX_SCORE = 999999;
 
@@ -2531,8 +2620,9 @@
                     : 'grid grid-cols-4 sm:grid-cols-5 gap-1.5';
           const compact = cnt >= 4;
 
+          const orderedPlayers = [...s.players].sort((a, b) => (a.id === mySeatId ? -1 : b.id === mySeatId ? 1 : 0));
           wrap.innerHTML = `<div class="${gridCls}">
-            ${s.players.map(p => {
+            ${orderedPlayers.map(p => {
               const st = statsById[p.id] || { netTotal: 0, feeTotal: 0 };
               const isMe = p.id === mySeatId;
               const nick = p.name.trim() || '?';
@@ -2704,21 +2794,37 @@
         return { roundNo: cg.roundNo || 1, fullRevealBy: cg.fullRevealBy || null, list: snap };
       }
 
+      function canPlayerConfirmClear(cg, pid) {
+        if (!cg || !pid || cg.fullRevealBy || !cg.hands) return false;
+        const cards = cg.hands[pid] || [];
+        if (!cards.length) return false;
+        const othersRanks = getOthersRevealedRanks(cg, pid);
+        const myRevealedRanks = new Set(
+          cards.filter(c => c.revealed && !c.lockedByFullReveal).map(c => c.rank)
+        );
+        return cards.every(c =>
+          (c.revealed && !c.lockedByFullReveal) ||
+          myRevealedRanks.has(c.rank) ||
+          !!c.lockedByFullReveal ||
+          othersRanks.has(c.rank)
+        );
+      }
+
       function renderMiniCardHtml(card, isMine, otherMatchedRank = false, inVerifyModal = false, isConfirmedPublic = false) {
         const isRed = card.color === 'red';
         const showFace = isMine || card.revealed || isConfirmedPublic;
         const penaltyBadge = card.penalty
-          ? '<span class="absolute -top-1 -right-1 px-1 rounded bg-orange-500 text-white text-[8px] leading-tight font-extrabold shadow-sm">罚</span>'
+          ? '<span class="absolute -top-1 -right-1 z-10 px-1 rounded bg-orange-500 text-white text-[8px] leading-tight font-extrabold shadow-sm">补</span>'
           : '';
         // Collided card: someone else already revealed the same rank (or locked by full-reveal)
         const isCollided = (isMine || isConfirmedPublic) && (!!card.lockedByFullReveal || (!card.revealed && otherMatchedRank));
 
-        // Unrevealed card of OTHER players before they confirm: indigo/violet card back
+        // Unrevealed card of OTHER players before they confirm: bespoke poker card back
         if (!showFace) {
           return `
-            <div class="relative h-[74px] rounded-xl bg-gradient-to-br from-indigo-600 to-violet-700 border border-indigo-400/50 shadow-sm flex items-center justify-center select-none">
+            <div class="jfx-card-back relative h-[76px] rounded-xl flex items-center justify-center select-none">
               ${penaltyBadge}
-              <span class="text-white/75 text-lg font-extrabold">?</span>
+              <span class="relative z-10 text-indigo-200/80 text-base font-black drop-shadow-sm">✦</span>
             </div>
           `;
         }
@@ -2735,30 +2841,32 @@
         } else if (isConfirmedUnrevealed) {
           cardStyle = 'jfx-card-gray';
         } else if (isMine) {
-          cardStyle = card.revealed ? 'jfx-card-rev shadow-sm active:scale-95' : 'jfx-card-unrev shadow-sm active:scale-95';
+          cardStyle = card.revealed ? 'jfx-card-rev active:scale-95' : 'jfx-card-unrev active:scale-95';
         } else {
-          cardStyle = 'jfx-card-other-rev shadow-sm';
+          cardStyle = 'jfx-card-other-rev';
         }
         const rankCls = isRed ? 'jfx-rank-red' : 'jfx-rank-black';
         const suitCls = rankCls;
 
         const isJoker = !!card.isJoker || card.id === 'JOKER_BIG' || card.id === 'JOKER_SMALL' || card.rank === '大王' || card.rank === '小王' || card.rank === '大' || card.rank === '小';
         const displayRank = isJoker ? (isRed ? '大' : '小') : card.rank;
-        const rankSize = displayRank === '10' ? 'text-xl tracking-tight' : 'text-2xl';
-        const crownSvg = `<svg class="w-5 h-5 ${suitCls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 18h18v2H3v-2zm0-2L2 7l5.5 4L12 4l4.5 7L22 7l-1 9H3z"/></svg>`;
-        const suitHtml = isJoker ? crownSvg : `<span class="text-2xl leading-none ${suitCls}">${card.suit}</span>`;
+        const cornerRankCls = displayRank === '10' ? 'text-[11px] tracking-tighter' : 'text-[12px]';
+        const crownSvg = `<svg class="w-6 h-6 ${suitCls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 18h18v2H3v-2zm0-2L2 7l5.5 4L12 4l4.5 7L22 7l-1 9H3z"/></svg>`;
+        const centerSuitHtml = isJoker ? crownSvg : `<span class="text-[26px] leading-none ${suitCls}">${card.suit}</span>`;
+        const miniSuitHtml = isJoker ? '' : `<span class="absolute bottom-1 right-1.5 text-[9px] leading-none opacity-45 ${suitCls}">${card.suit}</span>`;
         const bottomTag = isCollided
-          ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-amber-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">撞号</span>'
+          ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 z-10 px-1 rounded bg-amber-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">撞号</span>'
           : (isConfirmedUnrevealed
-              ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 px-1 rounded bg-slate-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">未亮</span>'
+              ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 z-10 px-1 rounded bg-slate-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">未开</span>'
               : '');
 
         return `
-          <${tag} class="relative h-[74px] rounded-xl ${cardStyle} flex flex-col items-center justify-center gap-0.5 select-none">
+          <${tag} class="relative h-[76px] rounded-xl ${cardStyle} flex items-center justify-center select-none">
             ${penaltyBadge}
-            ${card.revealed && isMine && !isCollided ? '<span data-rev-check="1" class="absolute -top-1 -left-1 w-4 h-4 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-extrabold flex items-center justify-center shadow-sm">✓</span>' : ''}
-            <span class="${rankSize} font-black leading-none ${rankCls}">${escapeHtml(displayRank)}</span>
-            ${suitHtml}
+            ${card.revealed && isMine && !isCollided ? '<span data-rev-check="1" class="absolute -top-1 -left-1 z-10 w-4 h-4 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-extrabold flex items-center justify-center shadow-sm">✓</span>' : ''}
+            <span class="absolute top-1 left-1.5 ${cornerRankCls} font-black leading-none ${rankCls}">${escapeHtml(displayRank)}</span>
+            <span class="mt-2 flex items-center justify-center">${centerSuitHtml}</span>
+            ${miniSuitHtml}
             ${bottomTag}
           </${closeTag}>
         `;
@@ -2980,16 +3088,17 @@
 
           const hasFullRevealer = !!cg.fullRevealBy;
           const isFullRevealer = cg.fullRevealBy === pid;
+          const canClearMine = isMe && canPlayerConfirmClear(cg, pid);
           const needMyVerify = isMe && hasFullRevealer && !isFullRevealer && !(cg.confirmedCheckBy && cg.confirmedCheckBy[pid]);
           const myActionHtml = isMe
             ? (!hasFullRevealer
-                ? `<button type="button" data-reveal-all-mine="1" class="min-h-[28px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0">开卡</button>`
+                ? `<button type="button" data-reveal-all-mine="1" class="${canClearMine ? '' : 'hidden '}jfx-card-act-btn bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-500/40 shadow-sm">确认清卡</button>`
                 : isFullRevealer
-                  ? `<button type="button" data-undo-full-reveal="1" class="min-h-[28px] px-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800 text-[11px] font-bold shrink-0">撤回开卡</button>`
+                  ? `<button type="button" data-undo-full-reveal="1" class="jfx-card-act-btn bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800">撤回清卡</button>`
                   : needMyVerify
-                    ? `<button type="button" data-open-card-verify="1" class="min-h-[28px] px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold shrink-0">核对开卡</button>`
+                    ? `<button type="button" data-open-card-verify="1" class="jfx-card-act-btn bg-amber-500 hover:bg-amber-600 text-white border-amber-400/40 shadow-sm">核对卡片</button>`
                     : (cg.confirmedCheckBy && cg.confirmedCheckBy[pid] ? '<span class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0">已确认</span>' : ''))
-            : (isFullRevealer ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">已开卡</span>' : (cg.confirmedCheckBy && cg.confirmedCheckBy[pid] ? '<span class="text-[11px] font-semibold text-indigo-500 shrink-0">已确认</span>' : ''));
+            : (isFullRevealer ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">已清卡</span>' : (cg.confirmedCheckBy && cg.confirmedCheckBy[pid] ? '<span class="text-[11px] font-semibold text-indigo-500 shrink-0">已确认</span>' : ''));
 
           const isConfirmedPublic = hasFullRevealer && !!(cg.confirmedCheckBy && cg.confirmedCheckBy[pid]);
           const othersRanksForRow = (isMe || isConfirmedPublic) ? (isMe ? othersRevealedForMe : getOthersRevealedRanks(cg, pid)) : null;
@@ -3029,7 +3138,7 @@
             </div>
             ${!restricted && !cg.fullRevealBy ? `
               <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" data-open-penalty="1" class="min-h-[32px] px-2.5 rounded-lg bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 border border-orange-200/80 dark:border-orange-800/60 text-xs font-bold">+补卡</button>
+                <button type="button" data-open-penalty="1" class="jfx-card-act-btn bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-800/70">+补卡</button>
               </div>
             ` : ''}
           </div>
@@ -3970,7 +4079,7 @@
             if (!r || !withinEdit) {
               editingMyPayRoundId = null;
               closeModal('quickPayModal');
-              showToast('已超过 3 分钟锁定窗口', 'error');
+              showToast('已超过 1 分钟锁定窗口', 'error');
               renderAll();
               return;
             }
@@ -4162,7 +4271,7 @@
         s.players.forEach(p => { sheetMultiSign[p.id] = -1; });
 
         if (editRound) {
-          if (!isRoundEditable(editRound.id)) { showToast('已超过 3 分钟锁定窗口', 'error'); return; }
+          if (!isRoundEditable(editRound.id)) { showToast('已超过 1 分钟锁定窗口', 'error'); return; }
           editingRoundId = editRound.id;
           document.getElementById('roundSheetTitle').textContent = '修改本轮';
           document.getElementById('submitRoundSheetBtn').textContent = '保存修改';
@@ -4372,7 +4481,7 @@
           if (editingRoundId) {
             if (!isRoundEditable(editingRoundId)) {
               closeModal('roundSheetModal');
-              showToast('已超过 3 分钟锁定窗口', 'error');
+              showToast('已超过 1 分钟锁定窗口', 'error');
               renderAll();
               return;
             }
@@ -4803,6 +4912,8 @@
           const revCnt = allMine.filter(c => c.revealed).length;
           cntEl.textContent = `${revCnt}/${allMine.length}`;
         }
+        const clearBtn = panel && panel.querySelector('[data-reveal-all-mine]');
+        if (clearBtn) clearBtn.classList.toggle('hidden', !canPlayerConfirmClear(cg, mySeatId));
         if (inVerifyModal) updateVerifyAutoPayPreview(cg);
         lastCardPanelHtml = panel ? panel.innerHTML : '';
         // 2. Async storage + MQTT publish off the click critical path
@@ -4825,8 +4936,8 @@
           const cg = state.currentSession.cardGame;
           if (!cg || !mySeatId || cg.fullRevealBy !== mySeatId) return;
           askConfirm(
-            '撤回开卡？',
-            '将恢复开卡前的卡片状态，其他人可重新操作。',
+            '撤回清卡？',
+            '将恢复清卡前的卡片状态，其他人可重新操作。',
             () => {
               const curCg = state.currentSession.cardGame;
               if (!curCg || curCg.fullRevealBy !== mySeatId || !curCg.hands) return;
@@ -4874,7 +4985,7 @@
               }
               publishRoomEvent({ type: 'CARD_UPDATE', cardGame: curCg, ts: now });
               renderAll();
-              showToast('已撤回开卡');
+              showToast('已撤回清卡');
             },
             '确认撤回'
           );
@@ -4888,13 +4999,14 @@
           const cg = state.currentSession.cardGame;
           if (!cg || !mySeatId || !cg.hands || !cg.hands[mySeatId]) return;
           if (Array.isArray(cg.prevUnconfirmed) && cg.prevUnconfirmed.length > 0) {
-            showToast(`有人上一局未确认（${cg.prevUnconfirmed.map(x => x.name).join('、')}），暂无法开卡`, 'error');
+            showToast(`有人上一局未确认（${cg.prevUnconfirmed.map(x => x.name).join('、')}），暂无法清卡`, 'error');
             return;
           }
-          if (cg.fullRevealBy) { showToast('本轮已有人开卡'); return; }
+          if (cg.fullRevealBy) { showToast('本轮已有人确认清卡'); return; }
+          if (!canPlayerConfirmClear(cg, mySeatId)) { showToast('还有未开或未撞号的卡片', 'error'); return; }
           askConfirm(
-            '开卡确认',
-            '确认要翻开所有卡片吗？',
+            '确认清卡',
+            '确认本轮所有卡片已清空并开始核对吗？',
             () => {
               const curCg = state.currentSession.cardGame;
               if (!curCg || curCg.fullRevealBy || !curCg.hands || !curCg.hands[mySeatId]) return;
@@ -4954,9 +5066,9 @@
                 publishRoomEvent({ type: 'ADD_ROUND', round: pendingRound, ts: now });
               }
               renderAll();
-              showToast('已开卡，等待其他人确认', 'success');
+              showToast('已确认清卡，等待其他人核对', 'success');
             },
-            '确认开卡'
+            '确认清卡'
           );
           return;
         }
@@ -5223,7 +5335,7 @@
           const rid = editMyPayBtn.dataset.editMyPay;
           const r = s.rounds.find(x => x.id === rid);
           const within = r && (Date.now() - new Date(r.timestamp).getTime() <= EDIT_WINDOW_MS);
-          if (!r || !within) { showToast('超过 3 分钟已锁定', 'error'); renderAll(); return; }
+          if (!r || !within) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
           const posId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0 && pid !== mySeatId)
             || (s.players.find(p => p.id !== mySeatId) || {}).id;
           if (posId) openQuickPay(posId, r);
@@ -5235,7 +5347,7 @@
           const r = s.rounds.find(x => x.id === rid);
           const owners = r ? (Array.isArray(r.owners) ? r.owners : (r.createdBy ? [r.createdBy] : [])) : [];
           if (!r || !(owners.length === 1 && owners[0] === mySeatId)) { showToast('只能修改自己提交的记录', 'error'); return; }
-          if (!isRoundEditable(rid)) { showToast('超过 3 分钟已锁定', 'error'); renderAll(); return; }
+          if (!isRoundEditable(rid)) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
           openRoundSheet(r);
           return;
         }
@@ -5245,9 +5357,9 @@
           const r = s.rounds.find(x => x.id === rid);
           const owners = r ? (Array.isArray(r.owners) ? r.owners : (r.createdBy ? [r.createdBy] : [])) : [];
           if (!r || !(owners.length === 1 && owners[0] === mySeatId)) { showToast('只能撤销自己提交的记录', 'error'); return; }
-          if (!isRoundEditable(rid)) { showToast('超过 3 分钟已锁定', 'error'); renderAll(); return; }
+          if (!isRoundEditable(rid)) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
           askConfirm('撤销刚刚这轮？', '撤销后分数与公费将恢复至上一轮状态。', () => {
-            if (!isRoundEditable(rid)) { showToast('已超过 3 分钟锁定窗口', 'error'); renderAll(); return; }
+            if (!isRoundEditable(rid)) { showToast('已超过 1 分钟锁定窗口', 'error'); renderAll(); return; }
             if (!s.deletedRoundIds) s.deletedRoundIds = [];
             s.deletedRoundIds.push(rid);
             s.rounds = s.rounds.filter(x => x.id !== rid);
@@ -5264,12 +5376,12 @@
           const idx = s.rounds.findIndex(x => x.id === rid);
           const r = idx !== -1 ? s.rounds[idx] : null;
           const within = r && (Date.now() - new Date(r.timestamp).getTime() <= EDIT_WINDOW_MS);
-          if (!r || !within) { showToast('超过 3 分钟已锁定', 'error'); renderAll(); return; }
+          if (!r || !within) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
           const myEntry = r.entries && r.entries[mySeatId];
           if (!myEntry || (Number(myEntry.raw) || 0) >= 0) return;
           askConfirm('撤回我的这笔记分？', '仅撤回你本人的记分，不影响同轮其他人的记录。', () => {
             const stillWithin = Date.now() - new Date(r.timestamp).getTime() <= EDIT_WINDOW_MS;
-            if (!stillWithin) { showToast('已超过 3 分钟锁定窗口', 'error'); renderAll(); return; }
+            if (!stillWithin) { showToast('已超过 1 分钟锁定窗口', 'error'); renderAll(); return; }
             const myPaid = Math.abs(Number(myEntry.raw) || 0);
             const posId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0);
             const newRaw = {};
