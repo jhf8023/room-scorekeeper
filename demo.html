@@ -200,7 +200,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>计分侠 — 团队桌面活动记分工具</title>
+  <title>记分侠</title>
   <script>
     // Apply theme before paint to prevent FOUC
     (function() {
@@ -217,22 +217,30 @@
   </script>
   <style>
     :root {
-      --bg: #f4f6fa;
+      --bg: #eef0fa;
+      --bg-glow: radial-gradient(120% 55% at 50% 0%, rgba(79, 70, 229, 0.10) 0%, rgba(99, 102, 241, 0.03) 45%, transparent 78%);
       --surface: #ffffff;
-      --surface-soft: #f8fafc;
-      --ink: #0f172a;
-      --muted: #64748b;
-      --line: rgba(15, 23, 42, 0.08);
+      --surface-soft: #f4f5fe;
+      --chrome: rgba(255, 255, 255, 0.90);
+      --chrome-line: rgba(55, 48, 163, 0.12);
+      --ink: #141236;
+      --muted: #5e5d84;
+      --line: rgba(55, 48, 163, 0.11);
       --accent: #4f46e5;
+      --gold: #d97706;
     }
     html.dark {
-      --bg: #0b1120;
-      --surface: #131c2e;
-      --surface-soft: #1b263b;
-      --ink: #f1f5f9;
-      --muted: #94a3b8;
-      --line: rgba(148, 163, 184, 0.14);
+      --bg: #0b0d1f;
+      --bg-glow: radial-gradient(120% 55% at 50% 0%, rgba(79, 70, 229, 0.22) 0%, rgba(49, 46, 129, 0.08) 48%, transparent 80%);
+      --surface: #141736;
+      --surface-soft: #1c2048;
+      --chrome: rgba(16, 19, 44, 0.92);
+      --chrome-line: rgba(165, 180, 252, 0.16);
+      --ink: #f1f3ff;
+      --muted: #9da3c9;
+      --line: rgba(165, 180, 252, 0.16);
       --accent: #6366f1;
+      --gold: #fbbf24;
     }
     html, body {
       height: 100%;
@@ -246,6 +254,8 @@
     body {
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
       background-color: var(--bg);
+      background-image: var(--bg-glow);
+      background-attachment: fixed;
       color: var(--ink);
       -webkit-font-smoothing: antialiased;
       -webkit-tap-highlight-color: transparent;
@@ -379,10 +389,84 @@
     .card {
       background: var(--surface);
       border: 1px solid var(--line);
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      box-shadow: 0 2px 8px -2px rgba(30, 27, 75, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.85);
     }
     html.dark .card {
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+      background: linear-gradient(180deg, #171b3e 0%, #131634 100%);
+      box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(165, 180, 252, 0.08);
+    }
+    .jfx-chrome-top {
+      background: var(--chrome);
+      border-bottom: 1px solid var(--chrome-line);
+      box-shadow: 0 2px 10px -4px rgba(30, 27, 75, 0.08);
+    }
+    html.dark .jfx-chrome-top {
+      box-shadow: 0 4px 16px -4px rgba(0, 0, 0, 0.45);
+    }
+    .jfx-chrome-dock {
+      background: var(--chrome);
+      border-top: 1px solid var(--chrome-line);
+      box-shadow: 0 -4px 16px -4px rgba(30, 27, 75, 0.07);
+    }
+    html.dark .jfx-chrome-dock {
+      box-shadow: 0 -6px 20px -4px rgba(0, 0, 0, 0.50);
+    }
+    /* Refined Poker-Chip Seat Cards */
+    .jfx-seat-card {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(180deg, #ffffff 0%, #f7f8ff 100%);
+      border: 1px solid rgba(55, 48, 163, 0.12);
+      box-shadow: 0 3px 10px -3px rgba(30, 27, 75, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    }
+    html.dark .jfx-seat-card {
+      background: linear-gradient(180deg, #1a1f47 0%, #131635 100%);
+      border: 1px solid rgba(165, 180, 252, 0.18);
+      box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(165, 180, 252, 0.10);
+    }
+    .jfx-seat-card::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        repeating-linear-gradient(45deg, rgba(79, 70, 229, 0.024) 0 1px, transparent 1px 9px),
+        repeating-linear-gradient(-45deg, rgba(79, 70, 229, 0.024) 0 1px, transparent 1px 9px);
+    }
+    html.dark .jfx-seat-card::before {
+      background-image:
+        repeating-linear-gradient(45deg, rgba(165, 180, 252, 0.035) 0 1px, transparent 1px 9px),
+        repeating-linear-gradient(-45deg, rgba(165, 180, 252, 0.035) 0 1px, transparent 1px 9px);
+    }
+    .jfx-seat-card.is-me {
+      background: linear-gradient(165deg, #ffffff 0%, #eef0ff 60%, #e5e8ff 100%);
+      border: 1.5px solid rgba(79, 70, 229, 0.72);
+      box-shadow: 0 6px 16px -4px rgba(79, 70, 229, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    }
+    html.dark .jfx-seat-card.is-me {
+      background: linear-gradient(165deg, #272462 0%, #1d1e4d 58%, #15173d 100%);
+      border: 1.5px solid rgba(165, 180, 252, 0.72);
+      box-shadow: 0 6px 18px -4px rgba(79, 70, 229, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+    .jfx-seat-chip {
+      position: relative;
+      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.26), inset 0 -4px 8px rgba(15, 23, 42, 0.22), 0 4px 10px -2px rgba(30, 27, 75, 0.28);
+    }
+    .jfx-seat-chip::after {
+      content: '';
+      position: absolute;
+      inset: 3px;
+      border-radius: 9999px;
+      border: 1px dashed rgba(255, 255, 255, 0.34);
+      pointer-events: none;
+    }
+    .jfx-seat-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3px;
+      pointer-events: none;
     }
     .fade-in { animation: fadeIn 0.15s ease-out; }
     @keyframes fadeIn {
@@ -510,6 +594,11 @@
       line-height: 1;
       font-weight: 900;
     }
+    html.dark .bg-slate-900 { background-color: #141736 !important; }
+    html.dark .bg-slate-950 { background-color: #0b0d1f !important; }
+    html.dark .bg-slate-800 { background-color: #1c2048 !important; }
+    html.dark .border-slate-800 { border-color: rgba(165, 180, 252, 0.14) !important; }
+    html.dark .border-slate-700 { border-color: rgba(165, 180, 252, 0.20) !important; }
     @media (prefers-reduced-motion: reduce) {
       .fade-in, .score-flash, .pulse-dot { animation: none !important; }
       *, *::before, *::after { transition-duration: 0.01ms !important; }
@@ -519,10 +608,10 @@
 <body class="h-[100dvh] flex flex-col overflow-hidden text-slate-900 dark:text-slate-100">
 
   <!-- Compact Top Navigation Bar -->
-  <header class="safe-top shrink-0 z-30 w-full bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200/80 dark:border-slate-800">
+  <header class="safe-top jfx-chrome-top shrink-0 z-30 w-full backdrop-blur-md">
     <div class="max-w-xl mx-auto px-4 min-h-[52px] py-1.5 flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
-        <span class="text-base font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">计分侠</span>
+        <span class="inline-flex items-center gap-1.5 text-base font-black tracking-tight text-indigo-950 dark:text-white whitespace-nowrap"><span class="w-5 h-5 rounded-md bg-gradient-to-br from-indigo-600 to-violet-700 text-amber-300 text-[11px] font-black inline-flex items-center justify-center shadow-sm shrink-0" aria-hidden="true">♠</span><span>记分侠</span></span>
         <button id="openRoomModalBtn" class="inline-flex items-center gap-1.5 px-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 transition-colors min-h-[40px]">
           <span id="syncStatusDot" class="w-2 h-2 rounded-full bg-amber-400 pulse-dot shrink-0"></span>
           <span id="roomCodeLabel" class="text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums whitespace-nowrap">#8842</span>
@@ -761,7 +850,7 @@
   </main>
 
   <!-- BOTTOM NAVIGATION BAR -->
-  <nav class="dock-bar shrink-0 w-full z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-t border-slate-200/90 dark:border-slate-800 shadow-[0_-4px_16px_rgba(15,23,42,0.04)]">
+  <nav class="dock-bar jfx-chrome-dock shrink-0 w-full z-40 backdrop-blur-md">
     <div id="bottomNavGrid" class="max-w-xl mx-auto grid grid-cols-3 h-14">
       <button data-tab="room" class="bottom-tab flex flex-col items-center justify-center gap-0.5 text-indigo-600 dark:text-indigo-400 font-bold transition-colors">
         <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>
@@ -2759,7 +2848,7 @@
       function buildTextReport(session) {
         const stats = computeSessionStats(session).sort((a, b) => b.netTotal - a.netTotal);
         const totalFee = getSessionTotalFee(session);
-        const lines = [`【计分侠 · ${session.title}】#${session.roomCode || '8842'}（共${(session.rounds || []).length}轮）`];
+        const lines = [`【记分侠 · ${session.title}】#${session.roomCode || '8842'}（共${(session.rounds || []).length}轮）`];
         if (session.feeConfig && session.feeConfig.enabled) {
           lines.push(`公费：得分方 ${session.feeConfig.rate}%｜累计公费 ${fmtNum(totalFee)}`);
         }
@@ -2928,9 +3017,9 @@
           const compact = cnt >= 4;
 
           const orderedPlayers = [...s.players].sort((a, b) => {
-            if (!!a.resting !== !!b.resting) return a.resting ? 1 : -1;
             if (a.id === mySeatId) return -1;
             if (b.id === mySeatId) return 1;
+            if (!!a.resting !== !!b.resting) return a.resting ? 1 : -1;
             return 0;
           });
           wrap.innerHTML = `<div class="${gridCls}">
@@ -2946,22 +3035,26 @@
                 ? 'text-emerald-600 dark:text-emerald-400'
                 : st.netTotal < 0
                   ? 'text-rose-600 dark:text-rose-400'
-                  : 'text-slate-900 dark:text-slate-100';
+                  : 'text-indigo-950 dark:text-indigo-100';
+              const barCls = st.netTotal > 0
+                ? 'bg-gradient-to-r from-emerald-400/80 via-emerald-500 to-emerald-400/80'
+                : st.netTotal < 0
+                  ? 'bg-gradient-to-r from-rose-400/80 via-rose-500 to-rose-400/80'
+                  : (isMe ? 'bg-gradient-to-r from-indigo-400/70 via-indigo-500 to-violet-500/70' : 'bg-indigo-200/60 dark:bg-indigo-400/20');
               const flashCls = recentChangedPlayerIds.has(p.id) ? 'score-flash' : '';
-              const ringCls = isMe
-                ? 'ring-2 ring-indigo-600 dark:ring-indigo-400 bg-indigo-50/40 dark:bg-indigo-950/30'
-                : 'hover:border-slate-300 dark:hover:border-slate-600';
+              const meCls = isMe ? 'is-me' : 'hover:border-indigo-300/70 dark:hover:border-indigo-400/40';
 
               const isResting = !!p.resting;
               const isWaiting = !isResting && !!p.waitingRejoin && !isMe;
               const badgeHtml = isResting
-                ? '<span class="absolute top-1 right-1 px-1.5 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px] leading-none font-bold">休息中</span>'
-                : (isMe ? '<span class="absolute top-1 right-1 px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[11px] leading-none font-bold">我</span>' : (isWaiting ? '<span class="absolute top-1 right-1 px-1.5 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px] leading-none font-semibold">待进入</span>' : ''));
+                ? '<span class="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-full bg-slate-200/90 dark:bg-slate-700/90 text-slate-600 dark:text-slate-200 text-[11px] leading-none font-bold shadow-xs">休息中</span>'
+                : (isMe ? '<span class="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 text-white text-[11px] leading-none font-bold shadow-sm">我</span>' : (isWaiting ? '<span class="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-full bg-indigo-100/90 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-200 text-[11px] leading-none font-semibold">待进入</span>' : ''));
               return `
-                <button type="button" data-card-player="${p.id}" class="min-w-0 relative card rounded-2xl px-2 py-2.5 flex flex-col items-center justify-center gap-1.5 text-center transition-all active:scale-[0.97] ${ringCls} ${flashCls} ${isResting ? 'opacity-50' : (isWaiting ? 'opacity-65' : '')}">
+                <button type="button" data-card-player="${p.id}" class="min-w-0 jfx-seat-card ${meCls} rounded-2xl px-2 pt-3 pb-3 flex flex-col items-center justify-center gap-2 text-center transition-all active:scale-[0.97] ${flashCls} ${isResting ? 'opacity-55' : (isWaiting ? 'opacity-70' : '')}">
                   ${badgeHtml}
-                  <div class="${avatarSize} aspect-square shrink-0 rounded-full text-white font-bold ${avatarTextCls} flex items-center justify-center shadow-sm px-1 overflow-hidden text-center break-all" style="background:${p.color}">${escapeHtml(nick)}</div>
-                  <div class="${scoreTextCls} font-extrabold tabular-nums tracking-tight leading-none w-full truncate ${scoreCls}">${fmtSigned(st.netTotal)}</div>
+                  <div class="relative z-10 ${avatarSize} aspect-square shrink-0 rounded-full jfx-seat-chip text-white font-bold ${avatarTextCls} flex items-center justify-center px-1 overflow-hidden text-center break-all" style="background:linear-gradient(145deg, ${p.color} 0%, ${p.color}dd 100%)">${escapeHtml(nick)}</div>
+                  <div class="relative z-10 ${scoreTextCls} font-black tabular-nums tracking-tight leading-none w-full truncate ${scoreCls}">${fmtSigned(st.netTotal)}</div>
+                  <span class="jfx-seat-bar ${barCls}" aria-hidden="true"></span>
                 </button>
               `;
             }).join('')}
@@ -4928,7 +5021,7 @@
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <div class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-indigo-100/90">
-                  <span>计分侠战报</span>
+                  <span>记分侠战报</span>
                   <span>·</span>
                   <span>#${escapeHtml(session.roomCode || '8842')}</span>
                   ${subtitle ? `<span>· ${escapeHtml(subtitle)}</span>` : ''}
@@ -5891,7 +5984,7 @@
       function copyRoomInvite() {
         const s = state.currentSession;
         const link = buildShareRoomUrl();
-        copyText(`来「计分侠」房间 #${s.roomCode} 实时记分\n${link}`, '邀请链接已复制');
+        copyText(`来「记分侠」房间 #${s.roomCode} 实时记分\n${link}`, '邀请链接已复制');
       }
       document.getElementById('quickShareBtn').addEventListener('click', copyRoomInvite);
       document.getElementById('openRoomModalBtn').addEventListener('click', () => {
@@ -6066,7 +6159,7 @@
             })
           ].join(','));
         });
-        downloadOrCopy('\uFEFF' + lines.join('\n'), `计分侠_${s.title}.csv`, 'text/csv;charset=utf-8;', '已复制 CSV 文本到剪贴板');
+        downloadOrCopy('\uFEFF' + lines.join('\n'), `记分侠_${s.title}.csv`, 'text/csv;charset=utf-8;', '已复制 CSV 文本到剪贴板');
       });
 
       // Prevent mobile double-tap & pinch zoom
