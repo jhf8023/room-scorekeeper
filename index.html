@@ -356,14 +356,14 @@
   </header>
 
   <!-- Main Content -->
-  <main class="scroll-area w-full max-w-xl mx-auto flex-1 px-4 pt-3 pb-6 space-y-4">
+  <main class="scroll-area w-full max-w-xl mx-auto flex-1 px-4 pt-2.5 pb-4">
 
     <!-- TAB 1: SCOREBOARD (MAIN) -->
-    <section id="tab-room" class="tab-panel space-y-4 fade-in">
+    <section id="tab-room" class="tab-panel space-y-3 fade-in">
 
       <!-- Module 1: Summary Metrics -->
-      <div class="space-y-2">
-        <div class="w-full card rounded-2xl px-4 py-3 flex items-center justify-between gap-3 transition-colors">
+      <div class="space-y-1.5">
+        <div class="w-full card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3 transition-colors">
           <button type="button" id="feeSummaryBarBtn" class="flex-1 min-w-0 grid grid-cols-3 gap-2 text-left py-0.5 rounded-lg active:opacity-80">
             <div class="min-w-0">
               <div class="text-[11px] font-semibold text-slate-400 dark:text-slate-500 flex items-center gap-1">
@@ -403,10 +403,10 @@
       </div>
 
       <!-- Module 2: Seats & Scoreboard -->
-      <div class="space-y-2">
+      <div class="space-y-1.5">
         <div class="flex items-center justify-between gap-2 px-0.5">
           <div class="flex items-center gap-1.5 min-w-0">
-            <span class="text-[13px] font-bold text-slate-600 dark:text-slate-400 shrink-0">当前座位 (<span id="seatCountLabel">0</span>)</span>
+            <h2 class="text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">当前座位 (<span id="seatCountLabel">0</span>)</h2>
             <span id="seatLockBadge" class="hidden px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold shrink-0">已锁座</span>
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
@@ -426,8 +426,8 @@
       </div>
 
       <!-- Module 3: Card Dealing & Actions -->
-      <div class="space-y-3">
-        <div id="cardGamePanel" class="hidden card rounded-2xl p-3 space-y-2.5"></div>
+      <div class="space-y-2">
+        <div id="cardGamePanel" class="hidden card rounded-2xl p-3 space-y-2"></div>
 
         <div id="roomActionRow" class="flex items-center gap-2">
           <div id="dealActionBarWrap" class="jfx-deal-bar w-full flex rounded-2xl overflow-hidden">
@@ -446,8 +446,8 @@
                 <span class="jfx-mini-pcard c-right"><span class="text-[9px] text-rose-600">Q</span><span class="text-[10px] text-rose-600 -mt-0.5">♦</span></span>
               </span>
               <span class="relative z-10 inline-flex flex-col items-stretch leading-none">
-                <span class="text-[17px] font-black tracking-[0.06em] drop-shadow-sm whitespace-nowrap">开始抽卡</span>
-                <span class="mt-1.5 w-full flex items-center justify-between text-[14px] font-bold leading-none opacity-90" aria-hidden="true">
+                <span class="text-base font-black tracking-[0.06em] drop-shadow-sm whitespace-nowrap">开始抽卡</span>
+                <span class="mt-1.5 w-full flex items-center justify-between text-sm font-bold leading-none opacity-90" aria-hidden="true">
                   <span class="text-indigo-200">♠</span>
                   <span class="text-rose-300">♥</span>
                   <span class="text-indigo-200">♣</span>
@@ -456,7 +456,7 @@
               </span>
             </button>
             <button id="openDealConfigBtn" type="button" title="设置抽卡张数" class="jfx-deal-cfg min-h-[60px] min-w-[84px] px-3 text-white tabular-nums shrink-0 inline-flex flex-col items-center justify-center gap-1">
-              <span class="inline-flex items-center gap-1 text-[14px] font-black leading-none whitespace-nowrap">
+              <span class="inline-flex items-center gap-1 text-xs font-extrabold leading-none whitespace-nowrap">
                 <svg class="w-3.5 h-3.5 text-amber-300 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="12" height="16" rx="2"/><path d="M8 2h10a2 2 0 0 1 2 2v14"/></svg>
                 <span id="dealCountBadge">5张</span>
               </span>
@@ -468,20 +468,20 @@
       </div>
 
       <!-- Module 4: Recent Activity Feed -->
-      <div class="space-y-2">
+      <div class="space-y-1.5">
         <div class="flex items-center justify-between px-0.5">
-          <h2 class="text-[13px] font-bold text-slate-600 dark:text-slate-400">最近记录</h2>
+          <h2 class="text-sm font-bold text-slate-700 dark:text-slate-300">最近记录</h2>
           <button id="viewAllRoundsLink" class="min-h-[32px] px-2 -mr-2 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">全部明细</button>
         </div>
-        <div id="recentFeedList" class="space-y-2.5"></div>
+        <div id="recentFeedList" class="space-y-2"></div>
       </div>
     </section>
 
     <!-- TAB 2: DETAILS -->
-    <section id="tab-rounds" class="tab-panel hidden space-y-4 fade-in">
+    <section id="tab-rounds" class="tab-panel hidden space-y-3 fade-in">
       <div class="flex items-center justify-between px-0.5">
         <div>
-          <h2 class="text-base font-extrabold text-slate-900 dark:text-white">本场明细</h2>
+          <h2 class="text-sm font-bold text-slate-900 dark:text-white">本场明细</h2>
           <p class="text-[11px] text-slate-400 dark:text-slate-500">1 分钟内可修改，漏录可随时补录</p>
         </div>
         <button id="exportCsvBtn" class="min-h-[34px] px-3 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors">导出 CSV</button>
@@ -490,7 +490,7 @@
     </section>
 
     <!-- TAB 3: STATS & ARCHIVES -->
-    <section id="tab-stats" class="tab-panel hidden space-y-4 fade-in">
+    <section id="tab-stats" class="tab-panel hidden space-y-3 fade-in">
       <div class="flex items-center justify-between gap-2">
         <div class="inline-flex rounded-xl bg-slate-200/80 dark:bg-slate-800 p-1 text-xs font-semibold">
           <button data-stats-scope="current" class="stats-scope-btn min-h-[34px] px-3.5 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm">本场</button>
@@ -511,9 +511,9 @@
         <span class="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">点击可改名</span>
       </div>
 
-      <div class="card rounded-2xl p-3.5">
+      <div class="card rounded-2xl p-3">
         <div class="flex items-center justify-between mb-2">
-          <h3 id="chartTitle" class="text-xs font-bold text-slate-700 dark:text-slate-300">积分走势</h3>
+          <h3 id="chartTitle" class="text-sm font-bold text-slate-800 dark:text-slate-200">积分走势</h3>
           <span id="chartMeta" class="text-xs font-semibold text-slate-500 dark:text-slate-400 tabular-nums"></span>
         </div>
         <div class="relative h-48">
@@ -537,10 +537,10 @@
       </div>
 
       <!-- Luck Index Card -->
-      <div id="luckStatsCard" class="card rounded-2xl p-3.5 space-y-3">
+      <div id="luckStatsCard" class="card rounded-2xl p-3 space-y-2.5">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <div>
-            <h3 class="text-sm font-extrabold text-slate-900 dark:text-white">🍀 运气指数</h3>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white">🍀 运气指数</h3>
             <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">同号省卡 + 撞号张数 + 全清</p>
           </div>
           <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
@@ -553,10 +553,10 @@
         <div id="luckStatsBody" class="space-y-2"></div>
       </div>
 
-      <div class="space-y-2 pt-0.5">
+      <div class="space-y-1.5">
         <div class="flex items-center justify-between gap-2 px-0.5">
           <div class="flex items-baseline gap-1.5 min-w-0 flex-wrap">
-            <h3 class="text-xs font-bold text-slate-700 dark:text-slate-300 shrink-0">本房存档 (<span id="archivesCountText">0</span>)</h3>
+            <h3 class="text-sm font-bold text-slate-700 dark:text-slate-300 shrink-0">本房存档 (<span id="archivesCountText">0</span>)</h3>
             <span class="text-[11px] text-slate-400 dark:text-slate-500">离开 1 小时自动结束本局</span>
           </div>
           <button id="exportExcelBtn" type="button" class="min-h-[32px] px-2.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors shrink-0">导出 Excel</button>
@@ -587,13 +587,13 @@
   <!-- MODAL: Take a Seat ("我要入座" / 昵称与座位管理) -->
   <div id="seatModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
-      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <h3 id="seatModalTitle" class="font-bold text-slate-900 dark:text-white text-base">我要入座</h3>
         <button data-close-modal="seatModal" aria-label="关闭" class="w-11 h-11 -mr-1.5 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-xl">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
-      <div class="p-4 modal-safe-footer space-y-3.5">
+      <div class="p-4 modal-safe-footer space-y-3">
         <div>
           <label for="seatNameInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">填写你的昵称</label>
           <input id="seatNameInput" type="text" maxlength="12" placeholder="例如：小王、阿明"
@@ -614,7 +614,7 @@
   <!-- MODAL: Member Rest Status -->
   <div id="restModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
-      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
+      <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
         <div>
           <h3 class="font-bold text-slate-900 dark:text-white text-base">成员休息状态</h3>
           <p class="text-[11px] text-slate-400 dark:text-slate-500">休息中的成员不参与抽卡与记分，全房同步</p>
@@ -630,13 +630,13 @@
   <!-- MODAL: Quick Score (Support Pay & Receive toggle + Clear) -->
   <div id="quickPayModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
-      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <h3 id="quickPayTitle" class="font-bold text-slate-900 dark:text-white text-base">快捷记分</h3>
         <button data-close-modal="quickPayModal" aria-label="关闭" class="w-11 h-11 -mr-1.5 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-xl">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
-      <div class="p-4 modal-safe-footer space-y-3.5">
+      <div class="p-4 modal-safe-footer space-y-3">
         <div id="quickPayMismatchHint" class="hidden rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 px-3 py-2 flex items-center justify-between gap-2 text-xs text-amber-800 dark:text-amber-300">
           <span id="quickPayMismatchText" class="leading-snug min-w-0"></span>
           <button type="button" id="quickPaySwitchTargetBtn" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shrink-0 whitespace-nowrap"></button>
@@ -674,7 +674,7 @@
   <!-- MODAL: Full Round Entry / Edit (Single Winner & Multi-Winner Modes) -->
   <div id="roundSheetModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[90vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
-      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 gap-2">
+      <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 gap-2">
         <h3 id="roundSheetTitle" class="font-bold text-slate-900 dark:text-white text-base">我要记分</h3>
         <div class="flex items-center gap-2">
           <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
@@ -688,12 +688,12 @@
       </div>
       <div class="p-4 overflow-y-auto space-y-3">
         <div id="scorerPickerWrap" class="space-y-2">
-          <div class="text-xs font-bold text-slate-500 dark:text-slate-400 px-0.5">得分方</div>
+          <div class="text-sm font-bold text-slate-700 dark:text-slate-300 px-0.5">得分方</div>
           <div id="scorerPickerGrid" class="flex flex-wrap gap-2"></div>
         </div>
         <div class="space-y-2">
           <div class="flex items-center justify-between px-0.5">
-            <div id="payerSectionLabel" class="text-xs font-bold text-slate-500 dark:text-slate-400 truncate">记分明细</div>
+            <div id="payerSectionLabel" class="text-sm font-bold text-slate-700 dark:text-slate-300 truncate">记分明细</div>
             <button type="button" id="clearAllSheetInputsBtn" class="min-h-[28px] px-2 text-xs font-semibold text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 shrink-0">清零</button>
           </div>
           <div id="payerInputsList" class="rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/50 dark:bg-slate-800/40 divide-y divide-slate-200/60 dark:divide-slate-700/60 overflow-hidden"></div>
@@ -715,7 +715,7 @@
   <!-- MODAL: Public Fee Rules -->
   <div id="feeModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
-      <div class="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <div>
           <h3 class="font-bold text-slate-900 dark:text-white text-base">公费规则</h3>
           <p class="text-[11px] text-slate-400 dark:text-slate-500">仅从每轮正分成员中按比例计提</p>
@@ -726,9 +726,9 @@
           <div class="w-11 h-6 bg-slate-200 dark:bg-slate-700 rounded-full peer peer-checked:bg-indigo-600 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5 relative"></div>
         </label>
       </div>
-      <div id="feeModalBody" class="p-4 space-y-4">
+      <div id="feeModalBody" class="p-4 space-y-3">
         <div class="space-y-2">
-          <div class="text-xs font-bold text-slate-700 dark:text-slate-300">公费比例</div>
+          <div class="text-sm font-bold text-slate-800 dark:text-slate-200">公费比例</div>
           <div class="flex items-center gap-2">
             <button type="button" data-rate="10" class="quick-rate-btn h-10 flex-1 text-xs font-bold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">10%</button>
             <button type="button" data-rate="15" class="quick-rate-btn h-10 flex-1 text-xs font-bold rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">15%</button>
@@ -742,7 +742,7 @@
         </div>
 
         <div class="space-y-2">
-          <div class="text-xs font-bold text-slate-700 dark:text-slate-300">封顶上限 <span class="font-normal text-slate-400">（留空不封顶）</span></div>
+          <div class="text-sm font-bold text-slate-800 dark:text-slate-200">封顶上限 <span class="text-xs font-normal text-slate-400">（留空不封顶）</span></div>
           <div class="grid grid-cols-2 gap-2">
             <input id="sessionCapInput" type="number" inputmode="decimal" min="0" max="999999" step="1" placeholder="本场上限"
               class="w-full h-10 px-3 text-sm font-semibold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
@@ -752,7 +752,7 @@
         </div>
 
         <div class="flex items-center justify-between pt-1">
-          <label for="feeRoundingSelect" class="text-xs font-bold text-slate-700 dark:text-slate-300">取整方式</label>
+          <label for="feeRoundingSelect" class="text-sm font-bold text-slate-800 dark:text-slate-200">取整方式</label>
           <select id="feeRoundingSelect" class="h-10 px-3 text-xs font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
             <option value="round">四舍五入</option>
             <option value="ceil">向上取整</option>
@@ -770,14 +770,14 @@
   <!-- MODAL: Room Security, PIN & Switcher -->
   <div id="roomModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
-      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <h3 class="font-bold text-slate-900 dark:text-white text-base">房间设置</h3>
         <button data-close-modal="roomModal" aria-label="关闭" class="w-11 h-11 -mr-1.5 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-xl">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
       </div>
       <div class="p-4 modal-safe-footer space-y-3">
-        <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 text-center space-y-2.5">
+        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 text-center space-y-2">
           <div class="flex items-center justify-center gap-2 flex-wrap">
             <span id="roomModalCode" class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-widest tabular-nums">8842</span>
             <button type="button" id="roomModalPinPill" class="inline-flex items-center gap-1 px-2.5 min-h-[32px] rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-xs font-bold text-slate-700 dark:text-slate-200 tabular-nums hover:border-indigo-400 transition-colors">
@@ -799,7 +799,7 @@
 
         <div id="dealFeatureToggleRow" class="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-3">
           <div class="min-w-0">
-            <div class="text-xs font-bold text-slate-800 dark:text-slate-100">抽卡功能</div>
+            <div class="text-sm font-bold text-slate-800 dark:text-slate-100">抽卡功能</div>
             <div class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">关闭后仅保留纯记分模式，全房同步</div>
           </div>
           <label class="inline-flex items-center cursor-pointer shrink-0">
@@ -809,7 +809,7 @@
         </div>
 
         <div class="p-3.5 rounded-xl border border-slate-200/80 dark:border-slate-700 space-y-2">
-          <div class="text-xs font-bold text-slate-700 dark:text-slate-300">切换房间</div>
+          <div class="text-sm font-bold text-slate-800 dark:text-slate-200">切换房间</div>
           <div class="flex items-center gap-2">
             <input id="joinRoomCodeInput" type="text" maxlength="10" placeholder="房号（如 8842）"
               class="flex-1 min-w-0 h-10 px-3 text-xs font-bold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
@@ -825,7 +825,7 @@
   <!-- MODAL: Report -->
   <div id="reportModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
-      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <h3 class="font-bold text-slate-900 dark:text-white text-base">本场战报</h3>
         <button data-close-modal="reportModal" aria-label="关闭" class="w-11 h-11 -mr-1.5 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-xl">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
@@ -844,7 +844,7 @@
   <!-- MODAL: Archive Detail -->
   <div id="archiveDetailModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
-      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <h3 id="archiveDetailTitle" class="font-bold text-slate-900 dark:text-white text-base truncate">历史战报</h3>
         <button data-close-modal="archiveDetailModal" aria-label="关闭" class="w-11 h-11 -mr-1.5 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-xl">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
@@ -861,10 +861,10 @@
   <div id="dealModal" class="fixed inset-0 z-50 hidden bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-slate-50 dark:bg-slate-950 rounded-t-3xl sm:rounded-3xl w-full max-w-[672px] max-h-[90vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-slate-200/80 dark:border-slate-800">
       <!-- Header -->
-      <div class="px-5 pt-4 pb-3.5 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between shrink-0">
+      <div class="px-4 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between shrink-0">
         <div>
-          <h3 class="font-extrabold text-slate-900 dark:text-white text-[17px] leading-tight">抽卡设置</h3>
-          <p class="text-xs font-medium text-slate-400 dark:text-slate-500 mt-0.5">保存后自动同步全房并每局沿用</p>
+          <h3 class="font-bold text-slate-900 dark:text-white text-base leading-tight">抽卡设置</h3>
+          <p class="text-[11px] font-medium text-slate-400 dark:text-slate-500 mt-0.5">保存后自动同步全房并每局沿用</p>
         </div>
         <button data-close-modal="dealModal" aria-label="关闭" class="w-11 h-11 -mr-1.5 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full transition-colors">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
@@ -872,18 +872,18 @@
       </div>
 
       <!-- Scrollable Body -->
-      <div id="dealModalBody" class="p-4 overflow-y-auto space-y-3.5">
+      <div id="dealModalBody" class="p-4 overflow-y-auto space-y-3">
         <!-- Card 1: Card Count -->
-        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 p-4 space-y-4 shadow-sm">
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 p-3.5 space-y-3 shadow-sm">
           <div class="flex items-center justify-between gap-3">
-            <span class="text-[15px] font-bold text-slate-900 dark:text-white">每人张数</span>
+            <span class="text-sm font-bold text-slate-900 dark:text-white">每人张数</span>
             <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold shrink-0">
               <button type="button" data-deal-mode="uniform" class="deal-mode-btn px-3 py-1.5 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition-all">统一张数</button>
               <button type="button" data-deal-mode="custom" class="deal-mode-btn px-3 py-1.5 rounded-lg text-slate-500 dark:text-slate-400 transition-all">单独设定</button>
             </div>
           </div>
 
-          <div id="dealUniformWrap" class="space-y-3.5">
+          <div id="dealUniformWrap" class="space-y-2.5">
             <!-- Hero Stepper -->
             <div class="flex items-center justify-between rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60 px-3 py-2.5">
               <button type="button" id="dealUniformMinusBtn" class="w-11 h-11 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-lg font-extrabold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 transition-all">−</button>
@@ -895,11 +895,11 @@
             </div>
             <!-- Quick Presets -->
             <div class="grid grid-cols-5 gap-2">
-              <button type="button" data-deal-preset="2" class="deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 transition-all">2张</button>
-              <button type="button" data-deal-preset="3" class="deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 transition-all">3张</button>
-              <button type="button" data-deal-preset="4" class="deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 transition-all">4张</button>
-              <button type="button" data-deal-preset="5" class="deal-preset-btn h-10 rounded-xl bg-indigo-600 text-[13px] font-bold text-white shadow-sm transition-all">5张</button>
-              <button type="button" data-deal-preset="6" class="deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 transition-all">6张</button>
+              <button type="button" data-deal-preset="2" class="deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition-all">2张</button>
+              <button type="button" data-deal-preset="3" class="deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition-all">3张</button>
+              <button type="button" data-deal-preset="4" class="deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition-all">4张</button>
+              <button type="button" data-deal-preset="5" class="deal-preset-btn h-10 rounded-xl bg-indigo-600 text-xs font-bold text-white shadow-sm transition-all">5张</button>
+              <button type="button" data-deal-preset="6" class="deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition-all">6张</button>
             </div>
           </div>
 
@@ -910,40 +910,40 @@
         </div>
 
         <!-- Card 2: Auto Score -->
-        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 p-4 shadow-sm">
+        <div class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 p-3.5 shadow-sm">
           <div class="flex items-center justify-between gap-3">
             <div>
-              <div class="text-[15px] font-bold text-slate-900 dark:text-white">自动计分</div>
-              <div id="dealAutoScoreSub" class="text-xs font-medium text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">确认开卡后按未开卡数自动记分</div>
+              <div class="text-sm font-bold text-slate-900 dark:text-white">自动计分</div>
+              <div id="dealAutoScoreSub" class="text-[11px] font-medium text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">确认开卡后按未开卡数自动记分</div>
             </div>
             <button type="button" id="dealAutoScoreToggle" role="switch" aria-checked="false" class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full bg-slate-200 dark:bg-slate-700 transition-colors">
               <span id="dealAutoScoreKnob" class="pointer-events-none inline-block h-6 w-6 translate-x-0.5 mt-0.5 rounded-full bg-white shadow-sm transition-transform"></span>
             </button>
           </div>
 
-          <div id="dealAutoScoreFields" class="hidden mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
+          <div id="dealAutoScoreFields" class="hidden mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
             <!-- Unit Score -->
             <div class="space-y-2.5">
               <div class="flex items-center justify-between gap-3">
-                <span class="text-[13px] font-semibold text-slate-700 dark:text-slate-300">每张计分单位</span>
+                <span class="text-xs font-bold text-slate-700 dark:text-slate-300">每张计分单位</span>
                 <div class="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 h-10 focus-within:border-indigo-500">
                   <input id="dealScoreUnitInput" type="number" min="1" step="any" value="30" class="w-12 bg-transparent text-center text-base font-extrabold tabular-nums text-slate-900 dark:text-white focus:outline-none">
                   <span class="text-xs font-semibold text-slate-400 dark:text-slate-500 ml-0.5">分</span>
                 </div>
               </div>
               <div class="grid grid-cols-4 gap-2">
-                <button type="button" data-unit-preset="10" class="deal-unit-preset-btn h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 transition-all">10</button>
-                <button type="button" data-unit-preset="20" class="deal-unit-preset-btn h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 transition-all">20</button>
-                <button type="button" data-unit-preset="30" class="deal-unit-preset-btn h-9 rounded-xl bg-amber-500 text-[13px] font-bold text-white shadow-sm transition-all">30</button>
-                <button type="button" data-unit-preset="50" class="deal-unit-preset-btn h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 transition-all">50</button>
+                <button type="button" data-unit-preset="10" class="deal-unit-preset-btn h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition-all">10</button>
+                <button type="button" data-unit-preset="20" class="deal-unit-preset-btn h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition-all">20</button>
+                <button type="button" data-unit-preset="30" class="deal-unit-preset-btn h-9 rounded-xl bg-amber-500 text-xs font-bold text-white shadow-sm transition-all">30</button>
+                <button type="button" data-unit-preset="50" class="deal-unit-preset-btn h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 transition-all">50</button>
               </div>
             </div>
 
             <!-- Mix Win -->
-            <div class="flex items-center justify-between gap-3 pt-3.5 border-t border-slate-100 dark:border-slate-800">
+            <div class="flex items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
               <div>
-                <div class="text-[13px] font-semibold text-slate-700 dark:text-slate-300">全清计分</div>
-                <div id="dealMixWinHint" class="text-xs text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">无未开卡时记 15 分</div>
+                <div class="text-xs font-bold text-slate-700 dark:text-slate-300">全清计分</div>
+                <div id="dealMixWinHint" class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">无未开卡时记 15 分</div>
               </div>
               <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold shrink-0">
                 <button type="button" data-mix-mode="half" class="deal-mix-btn px-3.5 py-1.5 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition-all">半张</button>
@@ -957,7 +957,7 @@
       <!-- Footer -->
       <div class="px-4 pt-3 modal-safe-footer border-t border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0 space-y-2.5">
         <div id="dealSummaryHint" class="text-xs font-semibold text-slate-500 dark:text-slate-400 text-center tabular-nums"></div>
-        <button id="saveDealConfigOnlyBtn" type="button" class="w-full min-h-[48px] rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-[15px] shadow-sm transition-all">保存设置</button>
+        <button id="saveDealConfigOnlyBtn" type="button" class="w-full min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-sm shadow-sm transition-all">保存设置</button>
       </div>
     </div>
   </div>
@@ -965,7 +965,7 @@
   <!-- MODAL: Penalty Card (Temporary +1 card) -->
   <div id="penaltyModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
-      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <h3 class="font-bold text-slate-900 dark:text-white text-base">✨ 临时补抽一张卡</h3>
         <button data-close-modal="penaltyModal" aria-label="关闭" class="w-11 h-11 -mr-1.5 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-xl">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
@@ -981,7 +981,7 @@
   <!-- MODAL: Card Verify after someone Full-Reveals -->
   <div id="cardVerifyModal" class="fixed inset-0 z-50 hidden bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
-      <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
         <h3 id="cardVerifyTitle" class="font-bold text-slate-900 dark:text-white text-base">✦ 核对开卡</h3>
         <button data-close-modal="cardVerifyModal" aria-label="关闭" class="w-11 h-11 -mr-1.5 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-xl">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
@@ -1003,7 +1003,7 @@
   <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-xs w-full shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
       <div class="p-4 space-y-1.5">
-        <h3 id="confirmTitle" class="font-bold text-slate-900 dark:text-white text-sm">确认操作</h3>
+        <h3 id="confirmTitle" class="font-bold text-slate-900 dark:text-white text-base">确认操作</h3>
         <p id="confirmMsg" class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed"></p>
       </div>
       <div class="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 flex justify-end gap-2">
@@ -2702,7 +2702,7 @@
         const wrap = document.getElementById('playerHorizontalWrap');
         if (s.players.length === 0) {
           wrap.innerHTML = `
-            <div class="card rounded-2xl py-8 px-4 text-center space-y-3">
+            <div class="card rounded-2xl py-5 px-4 text-center space-y-2.5">
               <p class="text-sm font-bold text-slate-700 dark:text-slate-200">还没有人入座</p>
               <p class="text-xs text-slate-400 dark:text-slate-500">点击下方按钮入座，或右上角「邀请」好友同房记分</p>
               ${!s.seatsLocked ? `<button type="button" data-open-seat="1" class="inline-flex items-center justify-center min-h-[42px] px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm transition-colors">我要入座</button>` : ''}
@@ -2737,7 +2737,7 @@
               const nick = p.name.trim() || '?';
               const nickLen = Array.from(nick).length;
               const avatarSize = compact ? 'w-11 h-11' : 'w-12 h-12';
-              const avatarTextCls = nickLen <= 2 ? 'text-xs' : nickLen === 3 ? 'text-[10px]' : 'text-[9px] leading-tight';
+              const avatarTextCls = nickLen <= 2 ? 'text-xs' : 'text-[11px] leading-tight';
               const scoreTextCls = compact ? 'text-base sm:text-lg' : 'text-xl';
               const scoreCls = st.netTotal > 0
                 ? 'text-emerald-600 dark:text-emerald-400'
@@ -2752,10 +2752,10 @@
               const isResting = !!p.resting;
               const isWaiting = !isResting && !!p.waitingRejoin && !isMe;
               const badgeHtml = isResting
-                ? '<span class="absolute top-1 right-1 px-1.5 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[10px] leading-none font-bold">休息中</span>'
-                : (isMe ? '<span class="absolute top-1 right-1 px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[10px] leading-none font-bold">我</span>' : (isWaiting ? '<span class="absolute top-1 right-1 px-1.5 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[10px] leading-none font-semibold">待进入</span>' : ''));
+                ? '<span class="absolute top-1 right-1 px-1.5 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px] leading-none font-bold">休息中</span>'
+                : (isMe ? '<span class="absolute top-1 right-1 px-1.5 py-0.5 rounded-md bg-indigo-600 text-white text-[11px] leading-none font-bold">我</span>' : (isWaiting ? '<span class="absolute top-1 right-1 px-1.5 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-[11px] leading-none font-semibold">待进入</span>' : ''));
               return `
-                <button type="button" data-card-player="${p.id}" class="min-w-0 relative card rounded-2xl px-2 py-3 flex flex-col items-center justify-center gap-2 text-center transition-all active:scale-[0.97] ${ringCls} ${flashCls} ${isResting ? 'opacity-50' : (isWaiting ? 'opacity-65' : '')}">
+                <button type="button" data-card-player="${p.id}" class="min-w-0 relative card rounded-2xl px-2 py-2.5 flex flex-col items-center justify-center gap-1.5 text-center transition-all active:scale-[0.97] ${ringCls} ${flashCls} ${isResting ? 'opacity-50' : (isWaiting ? 'opacity-65' : '')}">
                   ${badgeHtml}
                   <div class="${avatarSize} aspect-square shrink-0 rounded-full text-white font-bold ${avatarTextCls} flex items-center justify-center shadow-sm px-1 overflow-hidden text-center break-all" style="background:${p.color}">${escapeHtml(nick)}</div>
                   <div class="${scoreTextCls} font-extrabold tabular-nums tracking-tight leading-none w-full truncate ${scoreCls}">${fmtSigned(st.netTotal)}</div>
@@ -2768,7 +2768,7 @@
         const feedEl = document.getElementById('recentFeedList');
         if (s.rounds.length === 0) {
           const autoScoreOn = !!getActiveDealConfig().autoScore;
-          feedEl.innerHTML = `<div class="card rounded-2xl py-6 px-4 text-center text-xs text-slate-400 dark:text-slate-500">${autoScoreOn ? '暂无积分记录' : '暂无积分记录，点击名字即可记分'}</div>`;
+          feedEl.innerHTML = `<div class="card rounded-2xl py-5 px-4 text-center text-xs text-slate-400 dark:text-slate-500">${autoScoreOn ? '暂无积分记录' : '暂无积分记录，点击名字即可记分'}</div>`;
         } else {
           const recent = [...s.rounds].reverse().slice(0, 6);
           feedEl.innerHTML = recent.map((r, idx) => renderRoundRowHtml(r, s.rounds.length - idx)).join('');
@@ -2968,9 +2968,9 @@
         const crownSvg = `<svg class="w-4 h-4 ${suitCls} opacity-90" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 18h18v2H3v-2zm0-2L2 7l5.5 4L12 4l4.5 7L22 7l-1 9H3z"/></svg>`;
         const suitSubHtml = isJoker ? crownSvg : `<span class="text-[16px] leading-none ${suitCls} opacity-90">${card.suit}</span>`;
         const bottomTag = isCollided
-          ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 z-10 px-1 rounded bg-amber-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">撞号</span>'
+          ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 z-10 px-1 rounded bg-amber-500 text-white text-[10px] leading-tight font-bold whitespace-nowrap shadow-sm">撞号</span>'
           : (isConfirmedUnrevealed
-              ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 z-10 px-1 rounded bg-slate-500 text-white text-[9px] leading-tight font-bold whitespace-nowrap shadow-sm">未开</span>'
+              ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 z-10 px-1 rounded bg-slate-500 text-white text-[10px] leading-tight font-bold whitespace-nowrap shadow-sm">未开</span>'
               : '');
 
         return `
@@ -3224,7 +3224,7 @@
               <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-1.5 min-w-0">
                   <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${color}"></span>
-                  <span class="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(name)}${isMe ? '（我）' : ''}</span>
+                  <span class="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(name)}${isMe ? '（我）' : ''}</span>
                   <span class="text-[11px] font-semibold text-slate-400 tabular-nums shrink-0" data-player-card-cnt="${pid}">${cards.length - myUnrevealedCnt}/${cards.length}</span>
                 </div>
                 ${myActionHtml}
@@ -3248,7 +3248,7 @@
         const nextPanelHtml = `
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 min-w-0">
-              <span class="text-xs font-extrabold text-slate-900 dark:text-white shrink-0">✦ 第${cg.roundNo || 1}轮</span>
+              <span class="text-sm font-bold text-slate-900 dark:text-white shrink-0">✦ 第${cg.roundNo || 1}轮</span>
               <span class="text-[11px] font-semibold text-slate-400 tabular-nums shrink-0">剩${remDeck}张</span>
               ${allRevealed ? '<span class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 truncate">已全亮</span>' : ''}
             </div>
@@ -3321,8 +3321,8 @@
         document.querySelectorAll('.deal-preset-btn').forEach(b => {
           const act = Number(b.dataset.dealPreset) === Number(dealUniformCount);
           b.className = act
-            ? 'deal-preset-btn h-10 rounded-xl bg-indigo-600 text-[13px] font-bold text-white shadow-sm transition-all'
-            : 'deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-all';
+            ? 'deal-preset-btn h-10 rounded-xl bg-indigo-600 text-xs font-bold text-white shadow-sm transition-all'
+            : 'deal-preset-btn h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-all';
         });
 
         const dealActivePlayers = getActivePlayers(s);
@@ -3371,8 +3371,8 @@
         document.querySelectorAll('.deal-unit-preset-btn').forEach(b => {
           const act = Number(b.dataset.unitPreset) === Number(dealScoreUnit);
           b.className = act
-            ? 'deal-unit-preset-btn h-9 rounded-xl bg-indigo-600 text-[13px] font-bold text-white shadow-sm transition-all'
-            : 'deal-unit-preset-btn h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-[13px] font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-all';
+            ? 'deal-unit-preset-btn h-9 rounded-xl bg-indigo-600 text-xs font-bold text-white shadow-sm transition-all'
+            : 'deal-unit-preset-btn h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-all';
         });
         document.querySelectorAll('.deal-mix-btn').forEach(b => {
           const act = b.dataset.mixMode === dealMixWinMode;
@@ -3585,11 +3585,11 @@
           const text = isJk ? (c.color === 'red' ? '大王' : '小王') : `${c.suit}${c.rank}`;
           return `<span class="inline-flex items-center font-bold ${c.color === 'red' ? 'text-rose-600 dark:text-rose-400' : 'text-slate-800 dark:text-slate-200'}">${text}</span>`;
         };
-        const dotRev = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-emerald-500 text-white text-[10px] font-extrabold shrink-0">亮</span>';
-        const dotCol = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-amber-500 text-white text-[10px] font-extrabold shrink-0">撞</span>';
-        const dotUnrev = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-slate-400 dark:bg-slate-600 text-white text-[10px] font-extrabold shrink-0">未</span>';
+        const dotRev = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-emerald-500 text-white text-[11px] font-bold shrink-0">亮</span>';
+        const dotCol = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-amber-500 text-white text-[11px] font-bold shrink-0">撞</span>';
+        const dotUnrev = '<span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-slate-400 dark:bg-slate-600 text-white text-[11px] font-bold shrink-0">未</span>';
         const cardSnapHtml = (r.cardSnapshot && Array.isArray(r.cardSnapshot.list) && r.cardSnapshot.list.length)
-          ? `<div class="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5 text-[13px] text-slate-500 dark:text-slate-400">
+          ? `<div class="pt-1.5 border-t border-slate-100 dark:border-slate-800 space-y-1 text-xs text-slate-500 dark:text-slate-400">
               ${r.cardSnapshot.list.map(item => {
                 const rev = Array.isArray(item.revealed) ? item.revealed : (Array.isArray(item.cards) ? item.cards : []);
                 const unrevRaw = Array.isArray(item.unrevealed) ? item.unrevealed : [];
@@ -3608,7 +3608,7 @@
           : '';
 
         return `
-          <div class="card rounded-2xl px-4 py-3 space-y-2 ${isMismatchRow ? 'border-amber-300 dark:border-amber-700' : ''}">
+          <div class="card rounded-2xl px-3.5 py-2.5 space-y-1.5 ${isMismatchRow ? 'border-amber-300 dark:border-amber-700' : ''}">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-1.5 text-xs font-semibold text-slate-400 dark:text-slate-500 tabular-nums min-w-0">
                 <span class="text-slate-800 dark:text-slate-100 font-bold shrink-0">第${num}轮</span>
@@ -3620,7 +3620,7 @@
               ${rightActions}
             </div>
             ${(payerText || scorerText)
-              ? `<div class="text-[15px] font-medium text-slate-800 dark:text-slate-100 leading-snug tabular-nums">
+              ? `<div class="text-sm font-medium text-slate-800 dark:text-slate-100 leading-snug tabular-nums">
                   ${payerText || '-'} <span class="text-slate-300 dark:text-slate-600 mx-0.5">→</span> ${scorerText || '-'}
                 </div>`
               : '<div class="text-xs font-semibold text-slate-400 dark:text-slate-500">已开卡，等待确认与记分…</div>'}
@@ -3633,7 +3633,7 @@
         const s = state.currentSession;
         const container = document.getElementById('allRoundsList');
         if (s.rounds.length === 0) {
-          container.innerHTML = `<div class="card rounded-2xl py-10 text-center text-xs text-slate-400 dark:text-slate-500">暂无记录</div>`;
+          container.innerHTML = `<div class="card rounded-2xl py-5 px-4 text-center text-xs text-slate-400 dark:text-slate-500">暂无记录</div>`;
           return;
         }
         container.innerHTML = [...s.rounds].reverse().map((r, i) => renderRoundRowHtml(r, s.rounds.length - i)).join('');
@@ -3784,8 +3784,8 @@
 
           tbody.innerHTML = stats.length ? stats.map(st => `
             <tr>
-              <td class="py-2.5 px-3 font-bold text-slate-800 dark:text-slate-100"><span class="inline-block w-2 h-2 rounded-full mr-1.5" style="background:${st.color}"></span>${escapeHtml(st.name)}</td>
-              <td class="py-2.5 px-2.5 text-right font-extrabold ${st.netTotal > 0 ? 'text-emerald-600 dark:text-emerald-400' : st.netTotal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</td>
+              <td class="py-2.5 px-3 text-sm font-bold text-slate-800 dark:text-slate-100"><span class="inline-block w-2 h-2 rounded-full mr-1.5" style="background:${st.color}"></span>${escapeHtml(st.name)}</td>
+              <td class="py-2.5 px-2.5 text-right text-sm font-extrabold ${st.netTotal > 0 ? 'text-emerald-600 dark:text-emerald-400' : st.netTotal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</td>
               <td class="py-2.5 px-2.5 text-right font-semibold text-amber-600 dark:text-amber-400">${fmtNum(st.feeTotal)}</td>
               <td class="py-2.5 px-3 text-right text-slate-500 dark:text-slate-400">${st.plusCnt}/${st.minusCnt}</td>
             </tr>
@@ -3827,8 +3827,8 @@
 
           tbody.innerHTML = allStats.length ? allStats.map(st => `
             <tr>
-              <td class="py-2.5 px-3 font-bold text-slate-800 dark:text-slate-100"><span class="inline-block w-2 h-2 rounded-full mr-1.5" style="background:${st.color}"></span>${escapeHtml(st.name)}</td>
-              <td class="py-2.5 px-2.5 text-right font-extrabold ${st.netTotal > 0 ? 'text-emerald-600 dark:text-emerald-400' : st.netTotal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</td>
+              <td class="py-2.5 px-3 text-sm font-bold text-slate-800 dark:text-slate-100"><span class="inline-block w-2 h-2 rounded-full mr-1.5" style="background:${st.color}"></span>${escapeHtml(st.name)}</td>
+              <td class="py-2.5 px-2.5 text-right text-sm font-extrabold ${st.netTotal > 0 ? 'text-emerald-600 dark:text-emerald-400' : st.netTotal < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'}">${fmtSigned(st.netTotal)}</td>
               <td class="py-2.5 px-2.5 text-right font-semibold text-amber-600 dark:text-amber-400">${fmtNum(st.feeTotal)}</td>
               <td class="py-2.5 px-3 text-right text-slate-500 dark:text-slate-400">${st.plusCnt}/${st.minusCnt}</td>
             </tr>
@@ -3877,7 +3877,7 @@
         document.getElementById('archivesCountText').textContent = roomArchives.length;
         const archBox = document.getElementById('archivesList');
         if (roomArchives.length === 0) {
-          archBox.innerHTML = `<div class="card rounded-2xl py-6 text-center text-xs text-slate-400 dark:text-slate-500">本房暂无历史存档</div>`;
+          archBox.innerHTML = `<div class="card rounded-2xl py-5 px-4 text-center text-xs text-slate-400 dark:text-slate-500">本房暂无历史存档</div>`;
         } else {
           archBox.innerHTML = roomArchives.map(a => {
             const st = computeSessionStats(a).sort((x, y) => y.netTotal - x.netTotal);
@@ -3885,7 +3885,7 @@
             return `
               <div class="card rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2">
                 <div class="min-w-0">
-                  <div class="text-xs font-bold text-slate-900 dark:text-white truncate">${escapeHtml(a.title)} <span class="font-medium text-slate-400">(${(a.rounds || []).length}轮)</span></div>
+                  <div class="text-sm font-bold text-slate-900 dark:text-white truncate">${escapeHtml(a.title)} <span class="font-medium text-slate-400">(${(a.rounds || []).length}轮)</span></div>
                   <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">${dt}${getSessionDurationMs(a) > 0 ? ` · ${fmtDuration(getSessionDurationMs(a))}` : ''} · 公费 ${fmtNum(getSessionTotalFee(a))} · 榜首 ${st[0] ? escapeHtml(st[0].name) : '-'}</div>
                 </div>
                 <button type="button" data-view-archive="${a.id}" class="min-h-[36px] px-3.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold shrink-0">查看</button>
@@ -4739,11 +4739,11 @@
             </div>
             <div class="grid grid-cols-2 gap-2 pt-1">
               <div class="rounded-xl bg-white/12 px-3 py-2">
-                <div class="text-[10px] font-medium text-indigo-100/80">累计公费池</div>
+                <div class="text-[11px] font-medium text-indigo-100/80">累计公费池</div>
                 <div class="text-xl font-extrabold tabular-nums mt-0.5">${fmtNum(totalFee)}</div>
               </div>
               <div class="rounded-xl bg-white/12 px-3 py-2">
-                <div class="text-[10px] font-medium text-indigo-100/80">${mvp ? '👑 本场榜首' : '参与人数'}</div>
+                <div class="text-[11px] font-medium text-indigo-100/80">${mvp ? '👑 本场榜首' : '参与人数'}</div>
                 <div class="text-base font-extrabold truncate mt-1 tabular-nums">${mvp ? `${escapeHtml(mvp.name)} ${fmtSigned(mvp.netTotal)}` : `${stats.length} 人`}</div>
               </div>
             </div>
@@ -4756,16 +4756,16 @@
               const isNeg = st.netTotal < 0;
               const barCls = isPos ? 'bg-emerald-500/80' : isNeg ? 'bg-rose-500/75' : 'bg-slate-300 dark:bg-slate-600';
               const nickLen = Array.from(st.name || '').length;
-              const avTxt = nickLen <= 2 ? 'text-[11px]' : 'text-[9px] leading-tight';
+              const avTxt = 'text-[11px] leading-tight';
               return `
-                <div class="px-3.5 py-3 space-y-1.5">
+                <div class="px-3.5 py-2.5 space-y-1.5">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5 min-w-0">
                       <span class="w-6 text-center text-sm font-extrabold shrink-0 ${i < 3 ? '' : 'text-xs text-slate-400'}">${i < 3 ? medals[i] : i + 1}</span>
                       <div class="w-9 h-9 rounded-full text-white font-bold ${avTxt} flex items-center justify-center shrink-0 px-0.5 text-center break-all shadow-sm" style="background:${st.color || '#4f46e5'}">${escapeHtml(st.name)}</div>
                       <div class="min-w-0">
-                        <div class="text-xs font-bold text-slate-900 dark:text-white truncate">${escapeHtml(st.name)}</div>
-                        <div class="text-[10px] text-slate-400 dark:text-slate-400 tabular-nums">${st.plusCnt}胜 ${st.minusCnt}负${st.feeTotal > 0 ? ` · 公费 ${fmtNum(st.feeTotal)}` : ''}</div>
+                        <div class="text-sm font-bold text-slate-900 dark:text-white truncate">${escapeHtml(st.name)}</div>
+                        <div class="text-[11px] text-slate-400 dark:text-slate-400 tabular-nums">${st.plusCnt}胜 ${st.minusCnt}负${st.feeTotal > 0 ? ` · 公费 ${fmtNum(st.feeTotal)}` : ''}</div>
                       </div>
                     </div>
                     <div class="text-right shrink-0">
