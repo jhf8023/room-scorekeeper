@@ -9,7 +9,7 @@
       for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
       return (h >>> 0).toString(36);
     }
-    const DEMO_VER = 'jfx_demo_daoge_v13';
+    const DEMO_VER = 'jfx_demo_daoge_v14';
     const forceReset = location.search.indexOf('reset=1') !== -1;
     const code = '9966', pin = '8888';
     const tk = code + '_' + simpleHash(code + ':' + pin);
@@ -1360,9 +1360,8 @@
             <!-- Hero Stepper -->
             <div class="flex items-center justify-between rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60 px-3 py-2.5">
               <button type="button" id="dealUniformMinusBtn" class="w-11 h-11 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-lg font-extrabold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 transition-all">−</button>
-              <div class="flex items-baseline gap-1">
-                <input id="dealUniformInput" type="number" min="1" max="13" value="5" class="w-14 bg-transparent text-center text-2xl font-black tabular-nums text-slate-900 dark:text-white focus:outline-none">
-                <span class="text-xs font-bold text-slate-400 dark:text-slate-500">张 / 人</span>
+              <div class="flex items-center justify-center">
+                <input id="dealUniformInput" type="number" min="1" max="13" value="5" class="w-20 bg-transparent text-center text-4xl leading-none font-black tabular-nums text-slate-900 dark:text-white focus:outline-none">
               </div>
               <button type="button" id="dealUniformPlusBtn" class="w-11 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-lg font-extrabold text-white shadow-sm active:scale-95 transition-all">+</button>
             </div>
@@ -1613,11 +1612,11 @@
             rounding: 'round'
           },
           dealConfig: {
-            enabled: true,
+            enabled: false,
             mode: 'uniform',
             uniform: 5,
             custom: {},
-            autoScore: false,
+            autoScore: true,
             unit: 30,
             mixWinMode: 'half',
             ver: 0,
@@ -1787,16 +1786,16 @@
       let quickPayTargetId = null;
       let editingMyPayRoundId = null;
       let backfillRoundId = null;
-      let dealEnabled = true;
+      let dealEnabled = false;
       let dealMode = 'uniform';
       let cardHistoryExpanded = false; // 'uniform' | 'custom'
       let dealUniformCount = 5;
       let dealCustomCounts = {};
-      let dealAutoScore = false;
+      let dealAutoScore = true;
       let dealScoreUnit = 30;
       let dealMixWinMode = 'half'; // 'half' | 'full'
       function defaultDealConfig() {
-        return { enabled: true, mode: 'uniform', uniform: 5, custom: {}, autoScore: false, unit: 30, mixWinMode: 'half', ver: 0, updatedAt: 0 };
+        return { enabled: false, mode: 'uniform', uniform: 5, custom: {}, autoScore: true, unit: 30, mixWinMode: 'half', ver: 0, updatedAt: 0 };
       }
       function mergeDealConfig(localCfg, remoteCfg) {
         if (!remoteCfg) return localCfg || null;
@@ -1814,11 +1813,11 @@
         const sc = (state.currentSession && (state.currentSession.dealConfig || state.currentSession.dealScoreConfig)) || null;
         if (sc && typeof sc === 'object') {
           return {
-            enabled: sc.enabled !== false,
+            enabled: !!sc.enabled,
             mode: (sc.mode === 'custom' || sc.mode === 'uniform') ? sc.mode : 'uniform',
             uniform: Number(sc.uniform) >= 1 ? Math.min(13, Number(sc.uniform)) : 5,
             custom: (sc.custom && typeof sc.custom === 'object') ? sc.custom : {},
-            autoScore: !!sc.autoScore,
+            autoScore: sc.autoScore !== false,
             unit: Number(sc.unit) > 0 ? Number(sc.unit) : 30,
             mixWinMode: sc.mixWinMode === 'full' ? 'full' : 'half',
             ver: Number(sc.ver) || 0,
@@ -6553,10 +6552,16 @@
           e.target.checked = getActiveDealConfig().enabled !== false;
           return;
         }
+        const prevCfg = getActiveDealConfig();
         dealEnabled = !!e.target.checked;
+        if (dealEnabled && !prevCfg.enabled && (Number(prevCfg.ver) || 0) === 0) {
+          dealAutoScore = true;
+          dealScoreUnit = 30;
+          dealMixWinMode = 'half';
+        }
         commitDealConfigToRoom(false);
         renderAll();
-        showToast(dealEnabled ? '已开启抽卡功能' : '已关闭抽卡功能（纯记分模式）', 'success');
+        showToast(dealEnabled ? '已开启抽卡功能（默认开启自动计分）' : '已关闭抽卡功能（纯记分模式）', 'success');
       });
 
       document.getElementById('roomModalPinPill').addEventListener('click', () => {
@@ -6874,7 +6879,7 @@
         });
 
         if (rstBtn) rstBtn.addEventListener('click', () => {
-          localStorage.removeItem('jfx_demo_daoge_v13');
+          localStorage.removeItem('jfx_demo_daoge_v14');
           location.href = location.pathname + '?reset=1&t=' + Date.now();
         });
       })();
