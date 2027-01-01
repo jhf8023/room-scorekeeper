@@ -3688,8 +3688,8 @@
         return getUnconfirmedPlayers(cg).map(x => x.name);
       }
 
-      function buildCurrentRevealedCardSnapshot() {
-        const cg = state.currentSession.cardGame;
+      function buildCurrentRevealedCardSnapshot(targetCg = null) {
+        const cg = targetCg || state.currentSession.cardGame;
         if (!cg || !cg.hands) return null;
         const s = state.currentSession;
         const snap = [];
@@ -3869,7 +3869,7 @@
         raw[payerId] = -val;
         raw[receiverId] = val;
         const curCg = targetCg || s.cardGame;
-        const curCardSnap = buildCurrentRevealedCardSnapshot();
+        const curCardSnap = buildCurrentRevealedCardSnapshot(curCg);
         let targetIdx = curCg ? (s.rounds || []).findIndex(r => r && r.cardRoundId === curCg.id) : -1;
         if (targetIdx === -1 && s.rounds && s.rounds.length > 0) {
           const lastR = s.rounds[s.rounds.length - 1];
@@ -4177,17 +4177,11 @@
         if (isSpectatorRestricted() || !mySeatId) { showToast('请先入座'); return; }
         if (getActivePlayers(s).length < 1) { showToast('当前没有参与中的成员', 'error'); return; }
         const cg = s.cardGame;
-        if (cg && cg.hands && Object.keys(cg.hands).length > 0) {
-          if (!cg.fullRevealBy) {
-            showToast('本轮还未结束，可点左侧「本局作废」重新抽卡', 'error');
-            return;
-          }
-          const pendingConfirm = getUnconfirmedPlayers(cg);
-          if (pendingConfirm.length > 0) {
-            showToast(`还有人未确认卡片（${pendingConfirm.map(x => x.name).join('、')}），请等全员确认后再开新一局`, 'error');
-            return;
-          }
+        if (cg && cg.hands && Object.keys(cg.hands).length > 0 && !cg.fullRevealBy) {
+          showToast('本轮还未结束，可点左侧「本局作废」重新抽卡', 'error');
+          return;
         }
+        // Once someone has revealed, allow dealing next round immediately; unconfirmed players can still confirm into the previous round's detail
         executeDealCards(false);
       }
 
@@ -4338,6 +4332,8 @@
               roundNo: prevCg.roundNo || 1,
               fullRevealBy: prevCg.fullRevealBy || null,
               hands: JSON.parse(JSON.stringify(prevCg.hands || {})),
+              confirmedCheckBy: { ...(prevCg.confirmedCheckBy || {}) },
+              confirmedOrder: Array.isArray(prevCg.confirmedOrder) ? prevCg.confirmedOrder.slice() : [],
               autoScoredBy: { ...(prevCg.autoScoredBy || {}) }
             };
           } else if (Array.isArray(prevCg.prevUnconfirmed) && prevCg.prevUnconfirmed.length > 0) {
@@ -6628,10 +6624,7 @@
         if (e.target.closest('[data-reveal-all-mine]')) {
           const cg = state.currentSession.cardGame;
           if (!cg || !mySeatId || !cg.hands || !cg.hands[mySeatId]) return;
-          if (Array.isArray(cg.prevUnconfirmed) && cg.prevUnconfirmed.length > 0) {
-            showToast(`有人上一局未确认（${cg.prevUnconfirmed.map(x => x.name).join('、')}），暂无法清卡`, 'error');
-            return;
-          }
+          // Do not block current round reveal even if someone hasn't confirmed the previous round yet
           if (cg.fullRevealBy) { showToast('本轮已有人确认清卡'); return; }
           if (!canPlayerConfirmClear(cg, mySeatId)) { showToast('还有未清或未撞号的卡片', 'error'); return; }
           const myPreviewCards = (cg.hands && cg.hands[mySeatId]) ? cg.hands[mySeatId] : [];
@@ -6772,27 +6765,51 @@
         if (verifyingPrevRound) {
           verifyingPrevRound = false;
           if (cg && mySeatId && Array.isArray(cg.prevUnconfirmed)) {
+            const nowPrev = Date.now();
             cg.prevUnconfirmed = cg.prevUnconfirmed.filter(x => x.pid !== mySeatId);
             const pg = cg.prevPendingGame;
-            if (pg && pg.hands && pg.hands[mySeatId]) autoSelectPairCards(pg.hands[mySeatId], Date.now());
-            if (pg && pg.fullRevealBy && !(pg.autoScoredBy && pg.autoScoredBy[mySeatId])) {
-              const pay = calcMyAutoScorePay(pg);
-              if (pay && pay.amount > 0) {
-                if (!pg.autoScoredBy) pg.autoScoredBy = {};
-                pg.autoScoredBy[mySeatId] = true;
-                if (recordAutoTransferScore(mySeatId, pay.winnerId, pay.amount, pg)) {
-                  autoPayToast = `已自动记给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+            if (pg) {
+              if (pg.hands && pg.hands[mySeatId]) autoSelectPairCards(pg.hands[mySeatId], nowPrev);
+              if (!pg.confirmedCheckBy) pg.confirmedCheckBy = {};
+              pg.confirmedCheckBy[mySeatId] = true;
+              if (!Array.isArray(pg.confirmedOrder)) pg.confirmedOrder = pg.fullRevealBy ? [pg.fullRevealBy] : [];
+              if (!pg.confirmedOrder.includes(mySeatId)) pg.confirmedOrder.push(mySeatId);
+              let prevScored = false;
+              if (pg.fullRevealBy && !(pg.autoScoredBy && pg.autoScoredBy[mySeatId])) {
+                const pay = calcMyAutoScorePay(pg);
+                if (pay && pay.amount > 0) {
+                  if (!pg.autoScoredBy) pg.autoScoredBy = {};
+                  pg.autoScoredBy[mySeatId] = true;
+                  if (recordAutoTransferScore(mySeatId, pay.winnerId, pay.amount, pg)) {
+                    prevScored = true;
+                    autoPayToast = `已补记第${pg.roundNo || ''}轮：记给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+                  }
+                } else if (!getActiveDealScoreConfig().autoScore && pg.fullRevealBy !== mySeatId) {
+                  const manualAmt = clampScore(parseFloat(document.getElementById('cardVerifyManualScoreInput')?.value) || 0);
+                  if (manualAmt > 0 && recordAutoTransferScore(mySeatId, pg.fullRevealBy, manualAmt, pg)) {
+                    prevScored = true;
+                    const wObj = state.currentSession.players.find(p => p.id === pg.fullRevealBy);
+                    autoPayToast = `已补记第${pg.roundNo || ''}轮：记给「${wObj ? wObj.name : '清卡人'}」${fmtNum(manualAmt)}`;
+                  }
                 }
-              } else if (!getActiveDealScoreConfig().autoScore && pg.fullRevealBy !== mySeatId) {
-                const manualAmt = clampScore(parseFloat(document.getElementById('cardVerifyManualScoreInput')?.value) || 0);
-                if (manualAmt > 0 && recordAutoTransferScore(mySeatId, pg.fullRevealBy, manualAmt, pg)) {
-                  const wObj = state.currentSession.players.find(p => p.id === pg.fullRevealBy);
-                  autoPayToast = `已记录：记给「${wObj ? wObj.name : '清卡人'}」${fmtNum(manualAmt)}`;
+              }
+              if (!prevScored) {
+                const sCur = state.currentSession;
+                const prevSnap = buildCurrentRevealedCardSnapshot(pg);
+                const targetPrevR = (sCur.rounds || []).find(r => r && (
+                  (r.cardRoundId && r.cardRoundId === pg.id) ||
+                  (!r.cardRoundId && r.cardSnapshot && Number(r.cardSnapshot.roundNo) === Number(pg.roundNo || 1))
+                ));
+                if (targetPrevR && prevSnap) {
+                  targetPrevR.cardRoundId = targetPrevR.cardRoundId || pg.id;
+                  targetPrevR.cardSnapshot = prevSnap;
+                  targetPrevR.editedAt = nowPrev;
+                  publishRoomEvent({ type: 'EDIT_ROUND', round: targetPrevR, ts: nowPrev });
                 }
               }
             }
-            cg.updatedAt = Date.now();
-            publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: cg.updatedAt });
+            cg.updatedAt = nowPrev;
+            publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: nowPrev });
           }
           closeModal('cardVerifyModal');
           renderAll();
