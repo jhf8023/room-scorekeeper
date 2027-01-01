@@ -9,7 +9,7 @@
       for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
       return (h >>> 0).toString(36);
     }
-    const DEMO_VER = 'jfx_demo_daoge_v12';
+    const DEMO_VER = 'jfx_demo_daoge_v13';
     const forceReset = location.search.indexOf('reset=1') !== -1;
     const code = '9966', pin = '8888';
     const tk = code + '_' + simpleHash(code + ':' + pin);
@@ -4141,7 +4141,10 @@
         const myPaidAmt = myRaw < 0 ? Math.abs(myRaw) : 0;
         const isMyPayRecord = myPlayer && mySeatId && myPaidAmt > 0 && owners.includes(mySeatId);
         const isMyFullSheetRecord = myPlayer && mySeatId && !myPaidAmt && owners.length === 1 && owners[0] === mySeatId;
-        const canBackfill = myPlayer && mySeatId && myRaw === 0 && scorers.length === 1;
+        const backfillTargetId = scorers.length === 1
+          ? (Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0) || null)
+          : (r.cardSnapshot && r.cardSnapshot.fullRevealBy ? r.cardSnapshot.fullRevealBy : null);
+        const canBackfill = !!(myPlayer && mySeatId && myRaw === 0 && backfillTargetId && backfillTargetId !== mySeatId);
 
         const rightActions = (remMs > 0 && isMyPayRecord)
           ? `
@@ -6162,9 +6165,20 @@
             cg.updatedAt = Date.now();
             publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: cg.updatedAt });
           }
+          const prevPg = cg && cg.prevPendingGame;
+          const prevWinnerId = prevPg && prevPg.fullRevealBy;
+          const shouldManualPayPrev = !autoPayToast && getActiveDealConfig().enabled !== false && !getActiveDealScoreConfig().autoScore && prevWinnerId && prevWinnerId !== mySeatId;
           closeModal('cardVerifyModal');
           renderAll();
-          if (autoPayToast) showToast(autoPayToast, 'success');
+          if (autoPayToast) {
+            showToast(autoPayToast, 'success');
+          } else if (shouldManualPayPrev) {
+            const sNow = state.currentSession;
+            const rIdx = (sNow.rounds || []).findIndex(x => x.cardSnapshot && x.cardSnapshot.roundNo === (prevPg.roundNo || 1));
+            const matchRound = rIdx !== -1 ? sNow.rounds[rIdx] : null;
+            const matchNum = rIdx !== -1 ? (rIdx + 1) : (prevPg.roundNo || '');
+            setTimeout(() => openQuickPay(prevWinnerId, null, matchRound, matchNum), 100);
+          }
           return;
         }
         if (cg && mySeatId) {
@@ -6196,9 +6210,19 @@
           cg.updatedAt = Date.now();
           publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: Date.now() });
         }
+        const curWinnerId = cg && cg.fullRevealBy;
+        const shouldManualPayCur = !autoPayToast && getActiveDealConfig().enabled !== false && !getActiveDealScoreConfig().autoScore && curWinnerId && curWinnerId !== mySeatId;
         closeModal('cardVerifyModal');
         renderAll();
-        if (autoPayToast) showToast(autoPayToast, 'success');
+        if (autoPayToast) {
+          showToast(autoPayToast, 'success');
+        } else if (shouldManualPayCur) {
+          const sNow = state.currentSession;
+          const rIdx = (sNow.rounds || []).findIndex(x => x.cardSnapshot && x.cardSnapshot.roundNo === (cg.roundNo || 1));
+          const matchRound = rIdx !== -1 ? sNow.rounds[rIdx] : null;
+          const matchNum = rIdx !== -1 ? (rIdx + 1) : (cg.roundNo || '');
+          setTimeout(() => openQuickPay(curWinnerId, null, matchRound, matchNum), 100);
+        }
       });
       document.querySelectorAll('.luck-tab-btn').forEach(b => {
         b.addEventListener('click', () => {
@@ -6363,7 +6387,8 @@
           const rNum = backfillBtn.dataset.roundNum || '';
           const r = s.rounds.find(x => x.id === rid);
           if (!r) return;
-          const posId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0 && pid !== mySeatId);
+          const posId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0 && pid !== mySeatId)
+            || (r.cardSnapshot && r.cardSnapshot.fullRevealBy && r.cardSnapshot.fullRevealBy !== mySeatId ? r.cardSnapshot.fullRevealBy : null);
           if (posId) openQuickPay(posId, null, r, rNum);
           return;
         }
@@ -6849,7 +6874,7 @@
         });
 
         if (rstBtn) rstBtn.addEventListener('click', () => {
-          localStorage.removeItem('jfx_demo_daoge_v12');
+          localStorage.removeItem('jfx_demo_daoge_v13');
           location.href = location.pathname + '?reset=1&t=' + Date.now();
         });
       })();
