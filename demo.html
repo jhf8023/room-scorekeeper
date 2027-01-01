@@ -1851,7 +1851,21 @@
       let chartLoadPromise = null;
       let syncReplyTimer = null;
       let lastRemoteSnapshotTs = 0;
-      let localDirty = false;
+      function roomDirtyKey(code, pin) {
+        return STORAGE_PREFIX + roomTopicKey(code || state.currentSession.roomCode, pin !== undefined ? pin : state.currentSession.roomPin) + '_dirty';
+      }
+      function readPersistedDirty(code, pin) {
+        try { return localStorage.getItem(roomDirtyKey(code, pin)) === '1'; } catch (e) { return false; }
+      }
+      function setLocalDirty(flag, code, pin) {
+        localDirty = !!flag;
+        try {
+          const k = roomDirtyKey(code, pin);
+          if (localDirty) localStorage.setItem(k, '1');
+          else localStorage.removeItem(k);
+        } catch (e) {}
+      }
+      let localDirty = readPersistedDirty(state.currentSession.roomCode, state.currentSession.roomPin);
       let reconnectDebounceTimer = null;
       let pendingRetainedFlushFn = null;
 
@@ -2101,22 +2115,59 @@
         const mergedPrevUnconfirmed = (lPrev.length && rPrev.length)
           ? basePrev.filter(x => x && lPrevSet.has(x.pid) && rPrevSet.has(x.pid))
           : [];
-        let mergedConfirmed = base.confirmedCheckBy || {};
+        const toConfirmTs = (val, fallback) => (typeof val === 'number' && val > 1) ? val : (val ? (fallback || 1) : 0);
+        let mergedConfirmed = { ...(base.confirmedCheckBy || {}) };
         let mergedOrder = Array.isArray(base.confirmedOrder) ? base.confirmedOrder.slice() : [];
-        let mergedAutoScored = base.autoScoredBy || {};
+        let mergedAutoScored = { ...(base.autoScoredBy || {}) };
+        let mergedUndoneAt = { ...(base.undoneAt || {}) };
         if (base.fullRevealBy && other.fullRevealBy === base.fullRevealBy && (base.fullRevealAt || 0) === (other.fullRevealAt || 0)) {
-          mergedConfirmed = { ...(other.confirmedCheckBy || {}), ...(base.confirmedCheckBy || {}) };
-          mergedAutoScored = { ...(other.autoScoredBy || {}), ...(base.autoScoredBy || {}) };
-          const ordSet = new Set(mergedOrder);
-          (Array.isArray(other.confirmedOrder) ? other.confirmedOrder : []).forEach(pid => {
-            if (!ordSet.has(pid)) { ordSet.add(pid); mergedOrder.push(pid); }
+          const allUndoPids = new Set([...Object.keys(base.undoneAt || {}), ...Object.keys(other.undoneAt || {})]);
+          allUndoPids.forEach(pid => {
+            mergedUndoneAt[pid] = Math.max(Number(base.undoneAt && base.undoneAt[pid]) || 0, Number(other.undoneAt && other.undoneAt[pid]) || 0);
           });
+          const allConfPids = new Set([...Object.keys(base.confirmedCheckBy || {}), ...Object.keys(other.confirmedCheckBy || {})]);
+          mergedConfirmed = {};
+          allConfPids.forEach(pid => {
+            const bTs = toConfirmTs(base.confirmedCheckBy && base.confirmedCheckBy[pid], base.updatedAt || base.fullRevealAt || 1);
+            const oTs = toConfirmTs(other.confirmedCheckBy && other.confirmedCheckBy[pid], other.updatedAt || other.fullRevealAt || 1);
+            const bestConf = Math.max(bTs, oTs);
+            const undoTs = Number(mergedUndoneAt[pid]) || 0;
+            if (bestConf > 0 && bestConf > undoTs) mergedConfirmed[pid] = bestConf;
+          });
+          const allAutoPids = new Set([...Object.keys(base.autoScoredBy || {}), ...Object.keys(other.autoScoredBy || {})]);
+          mergedAutoScored = {};
+          allAutoPids.forEach(pid => {
+            const bTs = toConfirmTs(base.autoScoredBy && base.autoScoredBy[pid], base.updatedAt || base.fullRevealAt || 1);
+            const oTs = toConfirmTs(other.autoScoredBy && other.autoScoredBy[pid], other.updatedAt || other.fullRevealAt || 1);
+            const bestAuto = Math.max(bTs, oTs);
+            const undoTs = Number(mergedUndoneAt[pid]) || 0;
+            if (bestAuto > 0 && bestAuto > undoTs) mergedAutoScored[pid] = bestAuto;
+          });
+          const ordSet = new Set();
+          const nextOrder = [];
+          const pushOrd = pid => {
+            if (!pid || ordSet.has(pid)) return;
+            if (pid === base.fullRevealBy || mergedConfirmed[pid]) { ordSet.add(pid); nextOrder.push(pid); }
+          };
+          pushOrd(base.fullRevealBy);
+          mergedOrder.forEach(pushOrd);
+          (Array.isArray(other.confirmedOrder) ? other.confirmedOrder : []).forEach(pushOrd);
+          Object.keys(mergedConfirmed).forEach(pushOrd);
+          mergedOrder = nextOrder;
+        }
+        let mergedPrevPending = base.prevPendingGame || null;
+        if (localCg.prevPendingGame && remoteCg.prevPendingGame) {
+          mergedPrevPending = mergeCardGame(localCg.prevPendingGame, remoteCg.prevPendingGame);
+        } else if (!mergedPrevPending && other.prevPendingGame && mergedPrevUnconfirmed.length > 0) {
+          mergedPrevPending = other.prevPendingGame;
         }
         return {
           ...base,
           confirmedCheckBy: mergedConfirmed,
           confirmedOrder: mergedOrder,
           autoScoredBy: mergedAutoScored,
+          undoneAt: mergedUndoneAt,
+          prevPendingGame: mergedPrevPending,
           deck: mergedDeck,
           hands: mergedHands,
           history: mergedHistory,
@@ -2168,10 +2219,9 @@
               totalFee: calc.totalFee,
               owners: mergedOwners,
               mergedIds,
+              payerMeta: mergePayerMeta(prev, r, posPrev[0] || posCur[0] || (prev.cardSnapshot && prev.cardSnapshot.fullRevealBy) || (r.cardSnapshot && r.cardSnapshot.fullRevealBy) || null),
               cardRoundId: prev.cardRoundId || r.cardRoundId || null,
-              cardSnapshot: ((r.cardSnapshot && Array.isArray(r.cardSnapshot.list) ? r.cardSnapshot.list.length : 0) >= (prev.cardSnapshot && Array.isArray(prev.cardSnapshot.list) ? prev.cardSnapshot.list.length : 0))
-                ? (r.cardSnapshot || prev.cardSnapshot || null)
-                : (prev.cardSnapshot || r.cardSnapshot || null),
+              cardSnapshot: mergeCardSnapshot(prev.cardSnapshot, r.cardSnapshot),
               editedAt: Math.max(prev.editedAt || 0, r.editedAt || 0, new Date(r.timestamp).getTime())
             };
           } else {
@@ -2202,23 +2252,225 @@
         return matched.length;
       }
 
-      function syncCurrentCardSnapshotIntoRounds(sObj) {
-        if (!sObj || !sObj.cardGame || !sObj.cardGame.fullRevealBy) return false;
-        const cg = sObj.cardGame;
-        const idx = (sObj.rounds || []).findIndex(r => r && (
-          (r.cardRoundId && r.cardRoundId === cg.id) ||
-          (!r.cardRoundId && r.cardSnapshot && Number(r.cardSnapshot.roundNo) === Number(cg.roundNo || 1))
-        ));
-        if (idx === -1) return false;
-        const nextSnap = buildCurrentRevealedCardSnapshot();
-        if (!nextSnap) return false;
-        const prevSnap = sObj.rounds[idx].cardSnapshot;
-        if (JSON.stringify(prevSnap) !== JSON.stringify(nextSnap)) {
-          sObj.rounds[idx].cardSnapshot = nextSnap;
-          sObj.rounds[idx].cardRoundId = sObj.rounds[idx].cardRoundId || cg.id;
-          return true;
+      function mergeCardSnapshot(snapA, snapB) {
+        if (!snapA) return snapB || null;
+        if (!snapB) return snapA || null;
+        const base = (snapB.list && snapB.list.length >= (snapA.list ? snapA.list.length : 0)) ? snapB : snapA;
+        const other = base === snapB ? snapA : snapB;
+        const byPid = new Map();
+        const order = [];
+        const addItem = item => {
+          if (!item || !item.pid) return;
+          if (!byPid.has(item.pid)) order.push(item.pid);
+          byPid.set(item.pid, item);
+        };
+        (other.list || []).forEach(addItem);
+        (base.list || []).forEach(addItem);
+        const fullBy = base.fullRevealBy || other.fullRevealBy || null;
+        order.sort((a, b) => (a === fullBy ? -1 : b === fullBy ? 1 : 0));
+        return {
+          roundNo: base.roundNo || other.roundNo || 1,
+          fullRevealBy: fullBy,
+          list: order.map(pid => byPid.get(pid))
+        };
+      }
+
+      function extractPayerMeta(roundObj, winnerId) {
+        const out = {};
+        if (!roundObj) return out;
+        const fallbackTs = Number(roundObj.editedAt) || new Date(roundObj.timestamp || 0).getTime() || 1;
+        if (roundObj.payerMeta && typeof roundObj.payerMeta === 'object') {
+          Object.keys(roundObj.payerMeta).forEach(pid => {
+            const m = roundObj.payerMeta[pid];
+            if (m && typeof m === 'object') {
+              out[pid] = { raw: cleanNum(Number(m.raw) || 0), updatedAt: Number(m.updatedAt) || fallbackTs };
+            }
+          });
         }
-        return false;
+        const entries = roundObj.entries || {};
+        Object.keys(entries).forEach(pid => {
+          if (pid === winnerId) return;
+          const rv = cleanNum(Number(entries[pid] && entries[pid].raw) || 0);
+          if (rv < 0 && !out[pid]) {
+            out[pid] = { raw: rv, updatedAt: fallbackTs };
+          }
+        });
+        return out;
+      }
+
+      function mergePayerMeta(rA, rB, winnerId) {
+        const mA = extractPayerMeta(rA, winnerId);
+        const mB = extractPayerMeta(rB, winnerId);
+        const merged = { ...mA };
+        Object.keys(mB).forEach(pid => {
+          if (!merged[pid] || mB[pid].updatedAt > merged[pid].updatedAt || (mB[pid].updatedAt === merged[pid].updatedAt && mB[pid].raw < merged[pid].raw)) {
+            merged[pid] = mB[pid];
+          }
+        });
+        return merged;
+      }
+
+      function mergeRoundRecord(localR, remoteR, sessionObj) {
+        if (!localR) return remoteR;
+        if (!remoteR) return localR;
+        const lEdit = Number(localR.editedAt) || 0;
+        const rEdit = Number(remoteR.editedAt) || 0;
+        const newer = rEdit >= lEdit ? remoteR : localR;
+        const older = newer === remoteR ? localR : remoteR;
+        const cardRoundId = newer.cardRoundId || older.cardRoundId || null;
+        const hasPayerMeta = !!(cardRoundId || localR.payerMeta || remoteR.payerMeta);
+        if (!hasPayerMeta) return newer;
+
+        const findPos = r => Object.keys(r.entries || {}).filter(pid => (Number(r.entries[pid] && r.entries[pid].raw) || 0) > 0);
+        const posNew = findPos(newer);
+        const posOld = findPos(older);
+        const snapMerged = mergeCardSnapshot(older.cardSnapshot, newer.cardSnapshot);
+        const winnerId = (snapMerged && snapMerged.fullRevealBy)
+          || (posNew.length === 1 ? posNew[0] : null)
+          || (posOld.length === 1 ? posOld[0] : null);
+        if (!winnerId || posNew.length > 1 || posOld.length > 1) {
+          return {
+            ...newer,
+            cardRoundId,
+            cardSnapshot: snapMerged,
+            playerNames: { ...(older.playerNames || {}), ...(newer.playerNames || {}) },
+            editedAt: Math.max(lEdit, rEdit)
+          };
+        }
+
+        const mergedMeta = mergePayerMeta(older, newer, winnerId);
+        const mergedRaw = {};
+        const players = (sessionObj && Array.isArray(sessionObj.players)) ? sessionObj.players : [];
+        players.forEach(p => { mergedRaw[p.id] = 0; });
+        let winSum = 0;
+        Object.keys(mergedMeta).forEach(pid => {
+          if (pid === winnerId) return;
+          const rv = cleanNum(Number(mergedMeta[pid].raw) || 0);
+          if (rv < 0) {
+            mergedRaw[pid] = rv;
+            winSum = cleanNum(winSum + Math.abs(rv));
+          } else {
+            mergedRaw[pid] = 0;
+          }
+        });
+        mergedRaw[winnerId] = winSum;
+
+        const ownersSet = new Set([
+          ...(Array.isArray(older.owners) ? older.owners : (older.createdBy ? [older.createdBy] : [])),
+          ...(Array.isArray(newer.owners) ? newer.owners : (newer.createdBy ? [newer.createdBy] : []))
+        ]);
+        Object.keys(mergedMeta).forEach(pid => {
+          if (mergedMeta[pid].raw < 0) ownersSet.add(pid);
+          else if (pid !== winnerId) ownersSet.delete(pid);
+        });
+        const mergedIds = Array.from(new Set([
+          ...(Array.isArray(older.mergedIds) ? older.mergedIds : []),
+          ...(Array.isArray(newer.mergedIds) ? newer.mergedIds : [])
+        ]));
+
+        if (winSum <= 0) {
+          return {
+            ...newer,
+            entries: {},
+            totalFee: 0,
+            payerMeta: mergedMeta,
+            owners: Array.from(ownersSet),
+            mergedIds,
+            playerNames: { ...(older.playerNames || {}), ...(newer.playerNames || {}) },
+            cardRoundId,
+            cardSnapshot: snapMerged,
+            editedAt: Math.max(lEdit, rEdit)
+          };
+        }
+        const out = calculateRoundOutcome(sessionObj || state.currentSession, mergedRaw, newer.id);
+        return {
+          ...newer,
+          entries: out.entries,
+          totalFee: out.totalFee,
+          payerMeta: mergedMeta,
+          owners: Array.from(ownersSet),
+          mergedIds,
+          playerNames: { ...(older.playerNames || {}), ...(newer.playerNames || {}) },
+          cardRoundId,
+          cardSnapshot: snapMerged,
+          editedAt: Math.max(lEdit, rEdit)
+        };
+      }
+
+      function syncCurrentCardSnapshotIntoRounds(sObj, targetCg = null) {
+        if (!sObj) return false;
+        const cgs = targetCg ? [targetCg] : [sObj.cardGame, sObj.cardGame && sObj.cardGame.prevPendingGame].filter(Boolean);
+        let anyChanged = false;
+        cgs.forEach(cg => {
+          if (!cg || !cg.fullRevealBy) return;
+          const idx = (sObj.rounds || []).findIndex(r => r && (
+            (r.cardRoundId && r.cardRoundId === cg.id) ||
+            (!r.cardRoundId && r.cardSnapshot && Number(r.cardSnapshot.roundNo) === Number(cg.roundNo || 1))
+          ));
+          if (idx === -1) return;
+          const nextSnap = buildCurrentRevealedCardSnapshot(cg);
+          if (!nextSnap) return;
+          const mergedSnap = mergeCardSnapshot(sObj.rounds[idx].cardSnapshot, nextSnap);
+          if (JSON.stringify(sObj.rounds[idx].cardSnapshot) !== JSON.stringify(mergedSnap)) {
+            sObj.rounds[idx].cardSnapshot = mergedSnap;
+            sObj.rounds[idx].cardRoundId = sObj.rounds[idx].cardRoundId || cg.id;
+            anyChanged = true;
+          }
+        });
+        return anyChanged;
+      }
+
+      let isReconcilingConfirm = false;
+      function reconcileMyCardConfirmation(sObj) {
+        if (isReconcilingConfirm || !sObj || !mySeatId) return false;
+        const cgs = [sObj.cardGame, sObj.cardGame && sObj.cardGame.prevPendingGame].filter(Boolean);
+        if (!cgs.length) return false;
+        isReconcilingConfirm = true;
+        let healed = false;
+        try {
+          const autoOn = !!getActiveDealScoreConfig().autoScore;
+          cgs.forEach(cg => {
+            if (!cg || !cg.fullRevealBy || cg.fullRevealBy === mySeatId) return;
+            if (!(cg.confirmedCheckBy && cg.confirmedCheckBy[mySeatId])) return;
+            const confTs = typeof cg.confirmedCheckBy[mySeatId] === 'number' ? cg.confirmedCheckBy[mySeatId] : (cg.updatedAt || 1);
+            const undoTs = Number(cg.undoneAt && cg.undoneAt[mySeatId]) || 0;
+            if (undoTs >= confTs) return;
+            const idx = (sObj.rounds || []).findIndex(r => r && (
+              (r.cardRoundId && r.cardRoundId === cg.id) ||
+              (!r.cardRoundId && r.cardSnapshot && Number(r.cardSnapshot.roundNo) === Number(cg.roundNo || 1))
+            ));
+            const r = idx !== -1 ? sObj.rounds[idx] : null;
+            const pm = r && r.payerMeta && r.payerMeta[mySeatId];
+            if (pm && pm.raw === 0 && Number(pm.updatedAt || 0) >= confTs) return;
+            const hasMyScore = !!(r && r.entries && r.entries[mySeatId] && (Number(r.entries[mySeatId].raw) || 0) < 0);
+            if (autoOn && !hasMyScore) {
+              const pay = calcMyAutoScorePay(cg);
+              if (pay && pay.amount > 0) {
+                if (!cg.autoScoredBy) cg.autoScoredBy = {};
+                cg.autoScoredBy[mySeatId] = Date.now();
+                if (recordAutoTransferScore(mySeatId, pay.winnerId, pay.amount, cg)) {
+                  healed = true;
+                }
+              }
+            } else if (r) {
+              const hasInSnap = !!(r.cardSnapshot && Array.isArray(r.cardSnapshot.list) && r.cardSnapshot.list.some(item => item && item.pid === mySeatId));
+              if (!hasInSnap) {
+                const nextSnap = buildCurrentRevealedCardSnapshot(cg);
+                if (nextSnap) {
+                  const nowHeal = Date.now();
+                  r.cardRoundId = r.cardRoundId || cg.id;
+                  r.cardSnapshot = mergeCardSnapshot(r.cardSnapshot, nextSnap);
+                  r.editedAt = Math.max(Number(r.editedAt) || 0, nowHeal);
+                  publishRoomEvent({ type: 'EDIT_ROUND', round: r, ts: nowHeal });
+                  healed = true;
+                }
+              }
+            }
+          });
+        } finally {
+          isReconcilingConfirm = false;
+        }
+        return healed;
       }
 
       function applyRemoteSession(remote, fromBc = false) {
@@ -2264,16 +2516,17 @@
         [...(local.rounds || []), ...(remote.rounds || [])].forEach(r => {
           if (r && Array.isArray(r.mergedIds)) r.mergedIds.forEach(id => absorbedIds.add(id));
         });
+        const mergeSessionCtx = { ...local, players: mergedPlayers, feeConfig: (remote.updatedAt || 0) >= (local.updatedAt || 0) ? (remote.feeConfig || local.feeConfig) : local.feeConfig };
         const roundMap = new Map();
         (local.rounds || []).forEach(r => { if (!delRoundSet.has(r.id) && !absorbedIds.has(r.id)) roundMap.set(r.id, r); });
         (remote.rounds || []).forEach(r => {
           if (delRoundSet.has(r.id) || absorbedIds.has(r.id)) return;
           const ex = roundMap.get(r.id);
-          if (!ex || (r.editedAt || 0) >= (ex.editedAt || 0)) roundMap.set(r.id, r);
+          roundMap.set(r.id, ex ? mergeRoundRecord(ex, r, mergeSessionCtx) : r);
         });
         const mergedRounds = consolidateRounds(
           Array.from(roundMap.values()).sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp)),
-          { ...local, players: mergedPlayers, feeConfig: (remote.updatedAt || 0) >= (local.updatedAt || 0) ? (remote.feeConfig || local.feeConfig) : local.feeConfig }
+          mergeSessionCtx
         );
 
         const useRemoteMeta = (remote.updatedAt || 0) >= (local.updatedAt || 0);
@@ -2331,6 +2584,10 @@
         };
         syncLocalDealVarsFromRoom();
         const nextS = state.currentSession;
+        if (!remoteUndidReveal) {
+          syncCurrentCardSnapshotIntoRounds(nextS);
+          reconcileMyCardConfirmation(nextS);
+        }
         (nextS.players || []).forEach(p => propagatePlayerNameAcrossRoom(p));
         const nextSig = sessionSig(nextS);
 
@@ -2399,12 +2656,15 @@
               s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
               saveLocal(false);
               renderAll();
-            } else if ((ev.round.editedAt || 0) >= (s.rounds[idx].editedAt || 0)) {
-              s.rounds[idx] = ev.round;
-              s.rounds = consolidateRounds(s.rounds, s);
-              s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
-              saveLocal(false);
-              renderAll();
+            } else {
+              const mergedR = mergeRoundRecord(s.rounds[idx], ev.round, s);
+              if (JSON.stringify(mergedR) !== JSON.stringify(s.rounds[idx])) {
+                s.rounds[idx] = mergedR;
+                s.rounds = consolidateRounds(s.rounds, s);
+                s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+                saveLocal(false);
+                renderAll();
+              }
             }
           }
         } else if (ev.type === 'DELETE_ROUND' && ev.roundId) {
@@ -2462,9 +2722,10 @@
             if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
           }
           const snapSynced = !wasRevealUndone && syncCurrentCardSnapshotIntoRounds(s);
+          const confHealed = !wasRevealUndone && reconcileMyCardConfirmation(s);
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal(false);
-          if (wasRevealUndone || snapSynced) renderAll();
+          if (wasRevealUndone || snapSynced || confHealed) renderAll();
           else renderCardGamePanel();
         } else if (ev.type === 'CARD_CLEAR') {
           const cAt = Number(ev.clearedAt || ev.ts) || Date.now();
@@ -2718,7 +2979,7 @@
                 const reqTs = Date.now();
                 if (publishOnConnect) {
                   publishSnapshotToConn(entry, true);
-                  localDirty = false;
+                  setLocalDirty(false);
                 }
                 try {
                   client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: reqTs } }), { qos: 1, retain: false });
@@ -2729,7 +2990,7 @@
                   if (!localDirty && lastRemoteSnapshotTs >= reqTs) return;
                   if (state.currentSession.players.length > 0 || state.currentSession.rounds.length > 0 || state.currentSession.updatedAt > 0) {
                     publishSnapshotToConn(entry, true);
-                    localDirty = false;
+                    setLocalDirty(false);
                   }
                 }, 1000);
               });
@@ -2870,7 +3131,7 @@
           } catch (e) {}
         });
         if (!customTopicKey) {
-          localDirty = true;
+          setLocalDirty(true);
           if (sentCount === 0 && !reconnectDebounceTimer) {
             reconnectDebounceTimer = setTimeout(() => {
               reconnectDebounceTimer = null;
@@ -2899,11 +3160,11 @@
                 stateSent++;
               } catch (e) {}
             });
-            if (stateSent > 0) localDirty = false;
+            if (stateSent > 0) setLocalDirty(false);
           };
           if (retainedStateTimer) clearTimeout(retainedStateTimer);
           pendingRetainedFlushFn = flushState;
-          if (includeArch || eventObj.type === 'DEAL_CONFIG' || eventObj.type === 'ROOM_META' || eventObj.type === 'SEAT_JOIN') flushState();
+          if (eventObj.type !== 'CARD_PATCH') flushState();
           else retainedStateTimer = setTimeout(flushState, 250);
         }
       }
@@ -3847,6 +4108,8 @@
             const out = calculateRoundOutcome(s, mergedRaw, targetRound.id);
             const prevOwners = Array.isArray(targetRound.owners) ? targetRound.owners : (targetRound.createdBy ? [targetRound.createdBy] : []);
             const nextOwners = prevOwners.includes(payerId) ? prevOwners : [...prevOwners, payerId];
+            const nowRec = Date.now();
+            const nextPayerMeta = { ...extractPayerMeta(targetRound, receiverId), [payerId]: { raw: -val, updatedAt: nowRec } };
             const updatedRound = {
               ...targetRound,
               timestamp: new Date().toISOString(),
@@ -3854,9 +4117,10 @@
               playerNames: { ...(targetRound.playerNames || {}), ...names },
               totalFee: out.totalFee,
               owners: nextOwners,
+              payerMeta: nextPayerMeta,
               cardRoundId: targetRound.cardRoundId || (curCg ? curCg.id : null),
-              cardSnapshot: curCardSnap || targetRound.cardSnapshot || null,
-              editedAt: Date.now()
+              cardSnapshot: mergeCardSnapshot(targetRound.cardSnapshot, curCardSnap),
+              editedAt: nowRec
             };
             s.rounds[targetIdx] = updatedRound;
             s.lastActivityAt = Date.now();
@@ -3866,6 +4130,7 @@
           }
         }
         if (!mergedIntoLatest) {
+          const nowRecNew = Date.now();
           const out = calculateRoundOutcome(s, raw);
           const roundObj = {
             id: uid('rnd'),
@@ -3876,8 +4141,10 @@
             totalFee: out.totalFee,
             createdBy: payerId,
             owners: [payerId],
+            payerMeta: { [payerId]: { raw: -val, updatedAt: nowRecNew } },
             cardRoundId: curCg ? curCg.id : null,
-            cardSnapshot: curCardSnap
+            cardSnapshot: curCardSnap,
+            editedAt: nowRecNew
           };
           markSessionStarted(s);
           s.rounds.push(roundObj);
@@ -6725,7 +6992,8 @@
             if (pg) {
               if (pg.hands && pg.hands[mySeatId]) autoSelectPairCards(pg.hands[mySeatId], nowPrev);
               if (!pg.confirmedCheckBy) pg.confirmedCheckBy = {};
-              pg.confirmedCheckBy[mySeatId] = true;
+              pg.confirmedCheckBy[mySeatId] = nowPrev;
+              if (pg.undoneAt) delete pg.undoneAt[mySeatId];
               if (!Array.isArray(pg.confirmedOrder)) pg.confirmedOrder = pg.fullRevealBy ? [pg.fullRevealBy] : [];
               if (!pg.confirmedOrder.includes(mySeatId)) pg.confirmedOrder.push(mySeatId);
               let prevScored = false;
@@ -6783,7 +7051,8 @@
           const nowTs = Date.now();
           if (cg.hands && cg.hands[mySeatId]) autoSelectPairCards(cg.hands[mySeatId], nowTs);
           if (!cg.confirmedCheckBy) cg.confirmedCheckBy = {};
-          cg.confirmedCheckBy[mySeatId] = true;
+          cg.confirmedCheckBy[mySeatId] = nowTs;
+          if (cg.undoneAt) delete cg.undoneAt[mySeatId];
           if (!Array.isArray(cg.confirmedOrder)) cg.confirmedOrder = cg.fullRevealBy ? [cg.fullRevealBy] : [];
           if (!cg.confirmedOrder.includes(mySeatId)) cg.confirmedOrder.push(mySeatId);
           if (!cg.autoScoredBy) cg.autoScoredBy = {};
@@ -6813,9 +7082,10 @@
                 const out = calculateRoundOutcome(sCur, mergedRaw, editR.id);
                 editR.entries = out.entries;
                 editR.totalFee = out.totalFee;
-                editR.cardSnapshot = buildCurrentRevealedCardSnapshot();
+                editR.payerMeta = { ...extractPayerMeta(editR, targetWinId), [mySeatId]: { raw: cleanNum(-targetAmt), updatedAt: nowTs } };
+                editR.cardSnapshot = mergeCardSnapshot(editR.cardSnapshot, buildCurrentRevealedCardSnapshot());
                 editR.editedAt = nowTs;
-                if (pay && pay.amount > 0) cg.autoScoredBy[mySeatId] = true;
+                if (pay && pay.amount > 0) cg.autoScoredBy[mySeatId] = nowTs;
                 didAutoScore = true;
                 publishRoomEvent({ type: 'EDIT_ROUND', round: editR, ts: nowTs });
                 const wObj = sCur.players.find(p => p.id === targetWinId);
@@ -6832,7 +7102,7 @@
             if (!cg.autoScoredBy[mySeatId]) {
               const pay = calcMyAutoScorePay(cg);
               if (pay && pay.amount > 0) {
-                cg.autoScoredBy[mySeatId] = true;
+                cg.autoScoredBy[mySeatId] = nowTs;
                 if (recordAutoTransferScore(mySeatId, pay.winnerId, pay.amount)) {
                   didAutoScore = true;
                   autoPayToast = `已自动记给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
@@ -7127,6 +7397,8 @@
             if (isActiveCardRound) {
               if (cgCur.confirmedCheckBy) delete cgCur.confirmedCheckBy[mySeatId];
               if (cgCur.autoScoredBy) delete cgCur.autoScoredBy[mySeatId];
+              if (!cgCur.undoneAt) cgCur.undoneAt = {};
+              cgCur.undoneAt[mySeatId] = nowUndo;
               if (Array.isArray(cgCur.confirmedOrder)) cgCur.confirmedOrder = cgCur.confirmedOrder.filter(id => id !== mySeatId);
               cgCur.updatedAt = nowUndo;
             }
@@ -7141,11 +7413,13 @@
               const out = calculateRoundOutcome(s, newRaw, rid);
               const nextOwners = (r.owners || []).filter(id => id !== mySeatId);
               const nextSnap = isActiveCardRound ? buildCurrentRevealedCardSnapshot() : r.cardSnapshot;
+              const nextUndoMeta = { ...extractPayerMeta(r, posId), [mySeatId]: { raw: 0, updatedAt: nowUndo } };
               const updated = {
                 ...r,
                 entries: remainingTotal <= 0 ? {} : out.entries,
                 totalFee: remainingTotal <= 0 ? 0 : out.totalFee,
                 owners: nextOwners,
+                payerMeta: nextUndoMeta,
                 cardSnapshot: nextSnap || null,
                 editedAt: nowUndo
               };
@@ -7413,6 +7687,7 @@
       checkAutoArchive();
       markMySeatActiveIfWaiting();
       syncLocalDealVarsFromRoom();
+      reconcileMyCardConfirmation(state.currentSession);
       renderAll();
       startAutoArchiveTimer();
       connectRealtimeRoom(state.currentSession.roomCode, state.currentSession.roomPin);
