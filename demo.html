@@ -9,7 +9,7 @@
       for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
       return (h >>> 0).toString(36);
     }
-    const DEMO_VER = 'jfx_demo_daoge_v10';
+    const DEMO_VER = 'jfx_demo_daoge_v11';
     const forceReset = location.search.indexOf('reset=1') !== -1;
     const code = '9966', pin = '8888';
     const tk = code + '_' + simpleHash(code + ':' + pin);
@@ -38,8 +38,8 @@
           deck.push({ id: st.s + r, suit: st.s, rank: r, color: st.c, revealed: false, penalty: false });
         }
       }
-      deck.push({ id: 'JOKER_BIG', suit: '👑', rank: '大王', color: 'red', isJoker: true, revealed: false, penalty: false });
-      deck.push({ id: 'JOKER_SMALL', suit: '🃏', rank: '小王', color: 'black', isJoker: true, revealed: false, penalty: false });
+      deck.push({ id: 'JOKER_BIG', suit: '', rank: '大王', color: 'red', isJoker: true, revealed: false, penalty: false });
+      deck.push({ id: 'JOKER_SMALL', suit: '', rank: '小王', color: 'black', isJoker: true, revealed: false, penalty: false });
       for (let i = deck.length - 1; i > 0; i--) {
         const j = Math.floor(rand() * (i + 1));
         const tmp = deck[i]; deck[i] = deck[j]; deck[j] = tmp;
@@ -1952,7 +1952,7 @@
               renderAll();
               return;
             }
-            if (d.type === 'SEAT_TAKE_EVENT' && d.event) {
+            if ((d.type === 'EVENT' || d.type === 'SEAT_TAKE_EVENT') && d.event) {
               applyRemoteEvent(d.event);
               return;
             }
@@ -2162,6 +2162,7 @@
             ...remote,
             title: normalizeSessionTitle(remote.title),
             sessionEpoch: remoteEpoch,
+            pinChangedAt: Math.max(Number(local.pinChangedAt) || 0, Number(remote.pinChangedAt) || 0),
             players: mergePlayers(local.players, remote.players, remote.deletedPlayerIds),
             deletedRoundIds: remote.deletedRoundIds || [],
             deletedPlayerIds: remote.deletedPlayerIds || [],
@@ -2216,6 +2217,7 @@
         state.currentSession = {
           ...local,
           title: normalizeSessionTitle(useRemoteMeta ? (remote.title || local.title) : local.title),
+          pinChangedAt: Math.max(Number(local.pinChangedAt) || 0, Number(remote.pinChangedAt) || 0),
           seatsLocked: useRemoteMeta ? !!remote.seatsLocked : !!local.seatsLocked,
           feeConfig: useRemoteMeta ? (remote.feeConfig || local.feeConfig) : local.feeConfig,
           dealConfig: nextDealCfg,
@@ -2467,17 +2469,30 @@
           s.pinChangedAt = Math.max(Number(s.pinChangedAt) || 0, changeTs);
           return;
         }
-        s.roomPin = newPin;
-        s.pinChangedAt = changeTs;
-        s.updatedAt = Math.max(s.updatedAt || 0, changeTs);
+        const isEmptyLocal = (!s.players || s.players.length === 0) && (!s.rounds || s.rounds.length === 0) && !(Number(s.updatedAt) > 0);
+        if (isEmptyLocal) {
+          const cachedNew = loadRoomLocal(s.roomCode, newPin);
+          if (cachedNew && ((cachedNew.players && cachedNew.players.length) || (cachedNew.rounds && cachedNew.rounds.length) || Number(cachedNew.updatedAt) > 0)) {
+            state.currentSession = cachedNew;
+          }
+        }
+        const curS = state.currentSession;
+        curS.roomPin = newPin;
+        curS.pinChangedAt = Math.max(Number(curS.pinChangedAt) || 0, changeTs);
+        curS.updatedAt = Math.max(curS.updatedAt || 0, changeTs);
+        if (mySeatId) {
+          saveMySeatId(curS.roomCode, newPin, mySeatId);
+        } else {
+          mySeatId = loadMySeatId(curS.roomCode, newPin);
+        }
         saveLocal(false);
-        saveMySeatId(s.roomCode, newPin, mySeatId);
+        syncUrlBar(curS.roomCode, newPin);
         const pinTextEl = document.getElementById('roomModalPinText');
         if (pinTextEl) pinTextEl.textContent = newPin ? `密码 ${newPin}` : '无密码';
         const pinInp = document.getElementById('roomPinEditInput');
         if (pinInp) pinInp.value = newPin;
-        connectRealtimeRoom(s.roomCode, newPin, false);
-        renderSummary();
+        connectRealtimeRoom(curS.roomCode, newPin, false);
+        renderAll();
         showToast(newPin ? '房间密码已更新，已自动同步' : '房间已取消密码，已自动同步');
       }
 
@@ -2646,6 +2661,7 @@
       }
 
       let retainedStateTimer = null;
+      let pinReconnectTimer = null;
       function publishRoomEvent(eventObj, customTopicKey = null) {
         state.currentSession.updatedAt = Date.now();
         saveLocal();
@@ -3240,7 +3256,10 @@
               const st = statsById[p.id] || { netTotal: 0, feeTotal: 0 };
               const isMe = p.id === mySeatId;
               const nick = p.name.trim() || '?';
-              const scoreTextCls = compact ? 'text-lg' : 'text-xl';
+              const scoreStr = fmtSigned(st.netTotal);
+              const scoreTextCls = compact
+                ? (scoreStr.length >= 6 ? 'text-[15px]' : 'text-lg')
+                : (scoreStr.length >= 7 ? 'text-lg' : 'text-xl');
               const scoreCls = st.netTotal > 0
                 ? 'text-emerald-600 dark:text-emerald-300'
                 : st.netTotal < 0
@@ -3257,8 +3276,8 @@
               const isResting = !!p.resting;
               const isWaiting = !isResting && !!p.waitingRejoin && !isMe;
               const badgeHtml = isResting
-                ? '<span class="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-full bg-slate-200/90 dark:bg-indigo-950/80 text-slate-600 dark:text-indigo-200 text-[11px] leading-none font-bold">休息中</span>'
-                : (isMe ? '<span class="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-amber-400 dark:to-amber-500 text-white dark:text-indigo-950 text-[11px] leading-none font-extrabold shadow-sm">我</span>' : (isWaiting ? '<span class="absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded-full bg-indigo-100/90 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-200 text-[11px] leading-none font-semibold">待进入</span>' : ''));
+                ? '<span class="absolute top-1 right-1 z-10 px-1.5 py-[2px] rounded-full bg-slate-200/90 dark:bg-indigo-950/80 text-slate-600 dark:text-indigo-200 text-[10px] leading-none font-bold">休息中</span>'
+                : (isMe ? '<span class="absolute top-1 right-1 z-10 px-1.5 py-[2px] rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-amber-400 dark:to-amber-500 text-white dark:text-indigo-950 text-[10px] leading-none font-extrabold shadow-sm">我</span>' : (isWaiting ? '<span class="absolute top-1 right-1 z-10 px-1.5 py-[2px] rounded-full bg-indigo-100/90 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-200 text-[10px] leading-none font-semibold">待进入</span>' : ''));
               const animDelay = (idx * 0.75).toFixed(2) + 's';
               // Strict uniqueness: never allow two seats on screen to share the same character
               let portraitIdx = (Number.isInteger(p.avatarIdx) && p.avatarIdx >= 0 && p.avatarIdx < SEAT_PORTRAITS.length && !usedAvatarInRender.has(p.avatarIdx))
@@ -3275,7 +3294,7 @@
               return `
                 <button type="button" data-card-player="${p.id}" class="min-w-0 jfx-seat-card ${meCls} rounded-2xl overflow-hidden flex flex-col items-stretch text-center transition-all active:scale-[0.97] ${flashCls} ${isResting ? 'opacity-65' : (isWaiting ? 'opacity-75' : '')}">
                   ${badgeHtml}
-                  <div class="${compact ? 'pt-2.5 pb-1' : 'pt-3 pb-1'} flex justify-center">
+                  <div class="pt-[22px] pb-1 flex justify-center">
                     <div class="relative ${compact ? 'w-10 h-10' : 'w-12 h-12'} rounded-full overflow-hidden bg-[#26225f] ${isMe ? 'ring-2 ring-indigo-500/80 dark:ring-amber-400/90 shadow-sm' : 'ring-2 ring-indigo-200/70 dark:ring-indigo-300/25'} shrink-0">
                       <img src="${portraitSrc}" alt="${escapeHtml(nick)}" class="w-full h-full object-cover object-top jfx-portrait-img ${isResting ? 'jfx-portrait-resting' : ''}" style="animation-delay:${animDelay}" loading="eager" decoding="async">
                     </div>
@@ -3283,9 +3302,9 @@
                   <div class="relative z-10 px-1.5 pt-0.5 pb-2.5 flex flex-col items-center gap-0.5">
                     <div class="flex items-center justify-center gap-1 w-full min-w-0">
                       <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background:${p.color}"></span>
-                      <span class="text-xs font-bold text-indigo-950 dark:text-indigo-100 leading-tight truncate">${escapeHtml(nick)}</span>
+                      <span class="min-w-0 text-xs font-bold text-indigo-950 dark:text-indigo-100 leading-tight truncate">${escapeHtml(nick)}</span>
                     </div>
-                    <div class="${scoreTextCls} font-black tabular-nums tracking-tight leading-none w-full truncate ${scoreCls}">${fmtSigned(st.netTotal)}</div>
+                    <div class="${scoreTextCls} font-black tabular-nums tracking-tight leading-none w-full truncate ${scoreCls}">${scoreStr}</div>
                   </div>
                   <span class="jfx-seat-bar ${barCls}" aria-hidden="true"></span>
                 </button>
@@ -3498,15 +3517,18 @@
         const bigRankCls = displayRank === '10' ? 'text-[26px] tracking-tighter' : (isJoker ? 'text-[32px]' : 'text-[31px]');
         const cornerPip = isJoker ? (isRed ? '大' : '小') : card.suit;
         const cornerFontCls = isJoker ? 'text-[11px] font-black' : '';
+        const hasBottomTag = isCollided || isConfirmedUnrevealed;
+        const brCornerPos = hasBottomTag ? 'bottom-[17px] right-1.5' : 'bottom-1.5 right-1.5';
+        const rankShiftCls = hasBottomTag ? '-translate-y-[5px]' : '';
         const cornersHtml = `
           <span class="jfx-corner-suit ${cornerFontCls} top-1.5 left-1.5 ${suitCls}" aria-hidden="true">${cornerPip}</span>
-          <span class="jfx-corner-suit ${cornerFontCls} bottom-2 right-1.5 rotate-180 ${suitCls}" aria-hidden="true">${cornerPip}</span>
+          <span class="jfx-corner-suit ${cornerFontCls} ${brCornerPos} rotate-180 ${suitCls}" aria-hidden="true">${cornerPip}</span>
           ${isJoker ? '' : `<span class="jfx-card-watermark ${suitCls}" aria-hidden="true">${card.suit}</span>`}
         `;
         const bottomTag = isCollided
-          ? '<span class="absolute bottom-1 left-1/2 -translate-x-1/2 z-20 px-1.5 py-[2px] rounded-full bg-amber-500 text-white text-[10px] leading-none font-extrabold whitespace-nowrap shadow-sm">撞号</span>'
+          ? '<span class="absolute bottom-[2px] left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1.5px] rounded-full bg-amber-500 text-white text-[9.5px] leading-none font-extrabold whitespace-nowrap shadow-sm">撞号</span>'
           : (isConfirmedUnrevealed
-              ? '<span class="absolute bottom-1 left-1/2 -translate-x-1/2 z-20 px-1.5 py-[2px] rounded-full bg-slate-600/95 text-white text-[10px] leading-none font-extrabold whitespace-nowrap shadow-sm">未开</span>'
+              ? '<span class="absolute bottom-[2px] left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1.5px] rounded-full bg-slate-600/95 text-white text-[9.5px] leading-none font-extrabold whitespace-nowrap shadow-sm">未开</span>'
               : '');
 
         return `
@@ -3514,7 +3536,7 @@
             <span class="jfx-card-frame" aria-hidden="true"></span>
             ${cornersHtml}
             ${penaltyBadge}
-            <span class="relative z-10 ${bigRankCls} font-black leading-none ${rankCls} drop-shadow-[0_1px_0_rgba(255,255,255,0.35)]">${escapeHtml(displayRank)}</span>
+            <span class="relative z-10 ${bigRankCls} ${rankShiftCls} font-black leading-none ${rankCls} drop-shadow-[0_1px_0_rgba(255,255,255,0.35)]">${escapeHtml(displayRank)}</span>
             ${bottomTag}
           </${closeTag}>
         `;
@@ -5542,6 +5564,8 @@
       }
 
       function switchToRoom(code, pin) {
+        if (retainedStateTimer) { clearTimeout(retainedStateTimer); retainedStateTimer = null; }
+        if (pinReconnectTimer) { clearTimeout(pinReconnectTimer); pinReconnectTimer = null; }
         const cleanCode = sanitizeRoomCode(code);
         state.currentSession = loadRoomLocal(cleanCode, pin);
         mySeatId = loadMySeatId(cleanCode, pin);
@@ -5928,6 +5952,7 @@
               curCg.fullRevealRanks = [];
               curCg.confirmedCheckBy = {};
               curCg.confirmedOrder = [];
+              curCg.autoScoredBy = {};
               curCg.fullRevealSnapshot = null;
               curCg.updatedAt = now;
               // Remove empty 0-score placeholder round created by this reveal if nobody has scored yet
@@ -6489,7 +6514,9 @@
           document.getElementById('inlinePinEditRow').classList.add('hidden');
           return;
         }
-        const now = Date.now();
+        if (retainedStateTimer) { clearTimeout(retainedStateTimer); retainedStateTimer = null; }
+        if (pinReconnectTimer) { clearTimeout(pinReconnectTimer); pinReconnectTimer = null; }
+        const now = Math.max(Date.now(), (Number(s.pinChangedAt) || 0) + 1);
         const oldTopicKey = roomTopicKey(s.roomCode, oldPin);
         const pinEv = { type: 'PIN_CHANGED', roomCode: s.roomCode, oldPin, newPin, ts: now };
         // 1) Notify online peers immediately on OLD topic /event
@@ -6512,18 +6539,22 @@
         s.updatedAt = now;
         saveLocal();
         saveMySeatId(s.roomCode, newPin, mySeatId);
+        syncUrlBar(s.roomCode, newPin);
         document.getElementById('roomModalPinText').textContent = newPin ? `密码 ${newPin}` : '无密码';
         document.getElementById('inlinePinEditRow').classList.add('hidden');
         renderSummary();
         showToast(newPin ? `密码已更新为 ${newPin}` : '已取消密码', 'success');
 
         // Give QoS 1 redirect packets 450ms to flush before switching brokers, then publish retained state immediately on connect
-        setTimeout(() => {
-          connectRealtimeRoom(s.roomCode, newPin, true);
+        pinReconnectTimer = setTimeout(() => {
+          pinReconnectTimer = null;
+          connectRealtimeRoom(s.roomCode, state.currentSession.roomPin, true);
         }, 450);
       });
 
       document.getElementById('createNewRoomBtn').addEventListener('click', () => {
+        if (retainedStateTimer) { clearTimeout(retainedStateTimer); retainedStateTimer = null; }
+        if (pinReconnectTimer) { clearTimeout(pinReconnectTimer); pinReconnectTimer = null; }
         const newCode = randDigits(4);
         const newPin = randDigits(4);
         state.currentSession = defaultSession(newCode, newPin);
@@ -6645,8 +6676,8 @@
         if (addPBtn) addPBtn.addEventListener('click', () => {
           const s = state.currentSession;
           if (s.players.length >= 8) { showToast('已达房间上限（最多 8 人）', 'error'); return; }
-          const used = new Set(s.players.map(p => p.name));
-          const pick = extraRoster.find(x => !used.has(x.name)) || { name: '牌友' + (s.players.length + 1), color: COLORS[s.players.length % COLORS.length] };
+          const used = new Set(s.players.map(p => normPlayerName(p.name)));
+          const pick = extraRoster.find(x => !used.has(normPlayerName(x.name))) || { name: '牌友' + (s.players.length + 1), color: COLORS[s.players.length % COLORS.length] };
           s.players.push({ id: 'demo_p_' + Date.now() + '_' + s.players.length, name: pick.name, avatarIdx: getFirstUnusedAvatarIdx(s), color: pick.color, joinedAt: Date.now(), updatedAt: Date.now() });
           s.updatedAt = Date.now();
           saveLocal();
@@ -6678,32 +6709,51 @@
           const perCnt = Math.min(5, Math.floor(deck.length / active.length));
           const hands = {};
           active.forEach(p => { hands[p.id] = deck.splice(0, perCnt); });
-          const winnerRanks = new Set((hands[winner.id] || []).map(c => c.rank));
+          const others = active.filter(p => p.id !== winner.id);
+          const otherOwnRevMap = {};
+          const allOthersRevRanks = new Set();
+          others.forEach(p => {
+            const cards = hands[p.id] || [];
+            const revN = Math.min(cards.length, 1 + Math.floor(Math.random() * Math.max(1, cards.length - 1)));
+            const ownSet = new Set();
+            cards.slice(0, revN).forEach(c => { ownSet.add(c.rank); allOthersRevRanks.add(c.rank); });
+            otherOwnRevMap[p.id] = ownSet;
+          });
+          const winnerOwnRanks = new Set();
+          const winnerRev = [], winnerCol = [];
+          (hands[winner.id] || []).forEach(c => {
+            const it = { suit: c.suit, rank: c.rank, color: c.color, penalty: false };
+            if (allOthersRevRanks.has(c.rank)) {
+              winnerCol.push(it);
+            } else {
+              winnerRev.push(it);
+              winnerOwnRanks.add(c.rank);
+            }
+          });
           const rawMap = {};
           const pNames = {};
           active.forEach(p => { rawMap[p.id] = 0; pNames[p.id] = p.name; });
           const snapList = [];
           let totalPay = 0;
-          const ordered = [winner, ...active.filter(p => p.id !== winner.id)];
+          const ordered = [winner, ...others];
           ordered.forEach(p => {
-            const cards = hands[p.id] || [];
-            const revealed = [], collided = [], unrevealed = [];
             if (p.id === winner.id) {
-              cards.forEach(c => revealed.push({ suit: c.suit, rank: c.rank, color: c.color, penalty: false }));
+              snapList.push({ pid: p.id, name: p.name, isFullRevealer: true, revealed: winnerRev, collided: winnerCol, unrevealed: [] });
             } else {
-              const revN = 1 + Math.floor(Math.random() * Math.max(1, cards.length - 1));
-              const ownRev = new Set(cards.slice(0, revN).map(c => c.rank));
+              const cards = hands[p.id] || [];
+              const revealed = [], collided = [], unrevealed = [];
+              const ownRev = otherOwnRevMap[p.id] || new Set();
               cards.forEach(c => {
                 const it = { suit: c.suit, rank: c.rank, color: c.color, penalty: false };
                 if (ownRev.has(c.rank)) revealed.push(it);
-                else if (winnerRanks.has(c.rank)) collided.push(it);
+                else if (winnerOwnRanks.has(c.rank)) collided.push(it);
                 else unrevealed.push(it);
               });
               const pay = unrevealed.length > 0 ? unrevealed.length * unit : (mixMode === 'half' ? Math.round(unit / 2) : unit);
               rawMap[p.id] = -pay;
               totalPay += pay;
+              snapList.push({ pid: p.id, name: p.name, isFullRevealer: false, revealed, collided, unrevealed });
             }
-            snapList.push({ pid: p.id, name: p.name, isFullRevealer: p.id === winner.id, revealed, collided, unrevealed });
           });
           rawMap[winner.id] = totalPay;
           const outcome = calculateRoundOutcome(s, rawMap);
@@ -6760,7 +6810,7 @@
         });
 
         if (rstBtn) rstBtn.addEventListener('click', () => {
-          localStorage.removeItem('jfx_demo_daoge_v10');
+          localStorage.removeItem('jfx_demo_daoge_v11');
           location.href = location.pathname + '?reset=1&t=' + Date.now();
         });
       })();
