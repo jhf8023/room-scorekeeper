@@ -3198,13 +3198,14 @@
         const suitCls = rankCls;
 
         const isJoker = !!card.isJoker || card.id === 'JOKER_BIG' || card.id === 'JOKER_SMALL' || card.rank === '大王' || card.rank === '小王' || card.rank === '大' || card.rank === '小';
-        const displayRank = isJoker ? (isRed ? '大' : '小') : card.rank;
-        const bigRankCls = displayRank === '10' ? 'text-[26px] tracking-tighter' : (isJoker ? 'text-[28px]' : 'text-[31px]');
-        const pip = isJoker ? '♛' : card.suit;
+        const displayRank = isJoker ? '♛' : card.rank;
+        const bigRankCls = displayRank === '10' ? 'text-[26px] tracking-tighter' : (isJoker ? 'text-[32px]' : 'text-[31px]');
+        const cornerPip = isJoker ? (isRed ? '大' : '小') : card.suit;
+        const cornerFontCls = isJoker ? 'text-[11px] font-black' : '';
         const cornersHtml = `
-          <span class="jfx-corner-suit top-1.5 left-1.5 ${suitCls}" aria-hidden="true">${pip}</span>
-          <span class="jfx-corner-suit bottom-2 right-1.5 rotate-180 ${suitCls}" aria-hidden="true">${pip}</span>
-          <span class="jfx-card-watermark ${suitCls}" aria-hidden="true">${pip}</span>
+          <span class="jfx-corner-suit ${cornerFontCls} top-1.5 left-1.5 ${suitCls}" aria-hidden="true">${cornerPip}</span>
+          <span class="jfx-corner-suit ${cornerFontCls} bottom-2 right-1.5 rotate-180 ${suitCls}" aria-hidden="true">${cornerPip}</span>
+          ${isJoker ? '' : `<span class="jfx-card-watermark ${suitCls}" aria-hidden="true">${card.suit}</span>`}
         `;
         const bottomTag = isCollided
           ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 z-10 px-1 rounded bg-amber-500 text-white text-[10px] leading-tight font-bold whitespace-nowrap shadow-sm">撞号</span>'
@@ -3439,7 +3440,7 @@
           const name = p ? p.name : '成员';
           const color = p ? p.color : '#64748b';
           const isMe = pid === mySeatId;
-          const myUnrevealedCnt = cards.filter(c => !c.revealed).length;
+          const myUnrevealedCnt = cards.filter(c => !c.revealed && !c.lockedByFullReveal).length;
 
           const hasFullRevealer = !!cg.fullRevealBy;
           const isFullRevealer = cg.fullRevealBy === pid;
@@ -5607,9 +5608,11 @@
                 if (prev) {
                   c.revealed = !!prev.revealed;
                   c.revealedAt = prev.revealed ? (prev.revealedAt || now) : null;
+                  c.lockedByFullReveal = !!prev.lockedByFullReveal;
                 } else {
                   c.revealed = false;
                   c.revealedAt = null;
+                  c.lockedByFullReveal = false;
                 }
                 c.stateAt = now;
                 c.ver = (Number(c.ver) || 0) + 1;
@@ -5671,15 +5674,31 @@
               const now = Date.now();
               curCg.fullRevealSnapshot = {
                 revealerId: mySeatId,
-                prevStates: curCg.hands[mySeatId].map(c => ({ id: c.id, revealed: !!c.revealed, revealedAt: c.revealedAt || null }))
+                prevStates: curCg.hands[mySeatId].map(c => ({ id: c.id, revealed: !!c.revealed, revealedAt: c.revealedAt || null, lockedByFullReveal: !!c.lockedByFullReveal }))
               };
+              const othersRanksBeforeClear = getOthersRevealedRanks(curCg, mySeatId);
+              const myOwnRevealedRanksBeforeClear = new Set(
+                curCg.hands[mySeatId].filter(c => c.revealed && !c.lockedByFullReveal).map(c => c.rank)
+              );
               const myRanks = new Set();
               curCg.hands[mySeatId].forEach(c => {
-                c.revealed = true;
-                if (!c.revealedAt) c.revealedAt = now;
+                const isOwnCleared = (c.revealed && !c.lockedByFullReveal) || myOwnRevealedRanksBeforeClear.has(c.rank);
+                if (isOwnCleared) {
+                  c.revealed = true;
+                  c.lockedByFullReveal = false;
+                  if (!c.revealedAt) c.revealedAt = now;
+                  myRanks.add(c.rank);
+                } else if (c.lockedByFullReveal || othersRanksBeforeClear.has(c.rank)) {
+                  c.revealed = false;
+                  c.lockedByFullReveal = true;
+                } else {
+                  c.revealed = true;
+                  c.lockedByFullReveal = false;
+                  if (!c.revealedAt) c.revealedAt = now;
+                  myRanks.add(c.rank);
+                }
                 c.stateAt = now;
                 c.ver = (Number(c.ver) || 0) + 1;
-                myRanks.add(c.rank);
               });
               curCg.fullRevealBy = mySeatId;
               curCg.fullRevealAt = now;

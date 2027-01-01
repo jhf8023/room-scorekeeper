@@ -9,7 +9,7 @@
       for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
       return (h >>> 0).toString(36);
     }
-    const DEMO_VER = 'jfx_demo_daoge_v8';
+    const DEMO_VER = 'jfx_demo_daoge_v9';
     const forceReset = location.search.indexOf('reset=1') !== -1;
     const code = '9966', pin = '8888';
     const tk = code + '_' + simpleHash(code + ':' + pin);
@@ -67,31 +67,56 @@
       const winnerId = winnersOrder[rIdx];
       const hands = { p1: deck.splice(0, 5), p2: deck.splice(0, 5), p3: deck.splice(0, 5) };
 
-      // Winner reveals all 5 cards; others reveal 1..4 cards, plus collided cards matching winner's ranks
-      const winnerRanks = new Set(hands[winnerId].map(c => c.rank));
+      // Pre-pick each non-winner's own revealed ranks so winner also separates own-cleared vs collided cards
+      const otherIds = players.map(p => p.id).filter(id => id !== winnerId);
+      const otherOwnRevMap = {};
+      const allOthersRevRanks = new Set();
+      for (const pid of otherIds) {
+        const cards = hands[pid];
+        const revCount = 1 + Math.floor(rand() * 3); // 1..3
+        const ownSet = new Set();
+        cards.forEach((c, idx) => {
+          if (idx < revCount) { ownSet.add(c.rank); allOthersRevRanks.add(c.rank); }
+        });
+        otherOwnRevMap[pid] = ownSet;
+      }
+      // Winner splits into own-cleared vs collided (matching any opponent's revealed rank)
+      const winnerOwnRanks = new Set();
+      const winnerRev = [], winnerCol = [];
+      for (const c of hands[winnerId]) {
+        const item = { suit: c.suit, rank: c.rank, color: c.color, penalty: false };
+        if (allOthersRevRanks.has(c.rank)) {
+          winnerCol.push(item);
+        } else {
+          winnerRev.push(item);
+          winnerOwnRanks.add(c.rank);
+        }
+      }
       const snapList = [];
       const rawMap = { p1: 0, p2: 0, p3: 0 };
       let totalPay = 0;
 
       // Put winner first in snapshot
-      const orderedIds = [winnerId, ...players.map(p => p.id).filter(id => id !== winnerId)];
+      const orderedIds = [winnerId, ...otherIds];
       for (const pid of orderedIds) {
-        const cards = hands[pid];
-        const revealed = [], collided = [], unrevealed = [];
         if (pid === winnerId) {
-          for (const c of cards) revealed.push({ suit: c.suit, rank: c.rank, color: c.color, penalty: false });
-        } else {
-          // Reveal 2-3 own cards, check collisions against winnerRanks
-          const revCount = 1 + Math.floor(rand() * 3); // 1..3
-          const ownRevRanks = new Set();
-          cards.forEach((c, idx) => {
-            if (idx < revCount) ownRevRanks.add(c.rank);
+          snapList.push({
+            pid,
+            name: pNames[pid],
+            isFullRevealer: true,
+            revealed: winnerRev,
+            collided: winnerCol,
+            unrevealed: []
           });
+        } else {
+          const cards = hands[pid];
+          const revealed = [], collided = [], unrevealed = [];
+          const ownRevRanks = otherOwnRevMap[pid];
           for (const c of cards) {
             const item = { suit: c.suit, rank: c.rank, color: c.color, penalty: false };
             if (ownRevRanks.has(c.rank)) {
               revealed.push(item);
-            } else if (winnerRanks.has(c.rank)) {
+            } else if (winnerOwnRanks.has(c.rank)) {
               collided.push(item);
             } else {
               unrevealed.push(item);
@@ -101,15 +126,15 @@
           const pay = unrevealed.length > 0 ? unrevealed.length * unit : Math.round(unit / 2);
           rawMap[pid] = -pay;
           totalPay += pay;
+          snapList.push({
+            pid,
+            name: pNames[pid],
+            isFullRevealer: false,
+            revealed,
+            collided,
+            unrevealed
+          });
         }
-        snapList.push({
-          pid,
-          name: pNames[pid],
-          isFullRevealer: pid === winnerId,
-          revealed,
-          collided,
-          unrevealed
-        });
       }
       rawMap[winnerId] = totalPay;
       const fee = Math.round(totalPay * feeRate);
@@ -140,8 +165,12 @@
 
     // Active Round 16 live dealt cards so user can play immediately
     const liveDeck = makeDeck();
+    const pullCard = id => {
+      const i = liveDeck.findIndex(c => c.id === id);
+      return i !== -1 ? liveDeck.splice(i, 1)[0] : liveDeck.shift();
+    };
     const liveHands = {
-      p1: liveDeck.splice(0, 5),
+      p1: [pullCard('JOKER_BIG'), pullCard('JOKER_SMALL'), ...liveDeck.splice(0, 3)],
       p2: liveDeck.splice(0, 5),
       p3: liveDeck.splice(0, 5)
     };
@@ -3435,13 +3464,14 @@
         const suitCls = rankCls;
 
         const isJoker = !!card.isJoker || card.id === 'JOKER_BIG' || card.id === 'JOKER_SMALL' || card.rank === '大王' || card.rank === '小王' || card.rank === '大' || card.rank === '小';
-        const displayRank = isJoker ? (isRed ? '大' : '小') : card.rank;
-        const bigRankCls = displayRank === '10' ? 'text-[26px] tracking-tighter' : (isJoker ? 'text-[28px]' : 'text-[31px]');
-        const pip = isJoker ? '♛' : card.suit;
+        const displayRank = isJoker ? '♛' : card.rank;
+        const bigRankCls = displayRank === '10' ? 'text-[26px] tracking-tighter' : (isJoker ? 'text-[32px]' : 'text-[31px]');
+        const cornerPip = isJoker ? (isRed ? '大' : '小') : card.suit;
+        const cornerFontCls = isJoker ? 'text-[11px] font-black' : '';
         const cornersHtml = `
-          <span class="jfx-corner-suit top-1.5 left-1.5 ${suitCls}" aria-hidden="true">${pip}</span>
-          <span class="jfx-corner-suit bottom-2 right-1.5 rotate-180 ${suitCls}" aria-hidden="true">${pip}</span>
-          <span class="jfx-card-watermark ${suitCls}" aria-hidden="true">${pip}</span>
+          <span class="jfx-corner-suit ${cornerFontCls} top-1.5 left-1.5 ${suitCls}" aria-hidden="true">${cornerPip}</span>
+          <span class="jfx-corner-suit ${cornerFontCls} bottom-2 right-1.5 rotate-180 ${suitCls}" aria-hidden="true">${cornerPip}</span>
+          ${isJoker ? '' : `<span class="jfx-card-watermark ${suitCls}" aria-hidden="true">${card.suit}</span>`}
         `;
         const bottomTag = isCollided
           ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 z-10 px-1 rounded bg-amber-500 text-white text-[10px] leading-tight font-bold whitespace-nowrap shadow-sm">撞号</span>'
@@ -3676,7 +3706,7 @@
           const name = p ? p.name : '成员';
           const color = p ? p.color : '#64748b';
           const isMe = pid === mySeatId;
-          const myUnrevealedCnt = cards.filter(c => !c.revealed).length;
+          const myUnrevealedCnt = cards.filter(c => !c.revealed && !c.lockedByFullReveal).length;
 
           const hasFullRevealer = !!cg.fullRevealBy;
           const isFullRevealer = cg.fullRevealBy === pid;
@@ -5844,9 +5874,11 @@
                 if (prev) {
                   c.revealed = !!prev.revealed;
                   c.revealedAt = prev.revealed ? (prev.revealedAt || now) : null;
+                  c.lockedByFullReveal = !!prev.lockedByFullReveal;
                 } else {
                   c.revealed = false;
                   c.revealedAt = null;
+                  c.lockedByFullReveal = false;
                 }
                 c.stateAt = now;
                 c.ver = (Number(c.ver) || 0) + 1;
@@ -5908,15 +5940,31 @@
               const now = Date.now();
               curCg.fullRevealSnapshot = {
                 revealerId: mySeatId,
-                prevStates: curCg.hands[mySeatId].map(c => ({ id: c.id, revealed: !!c.revealed, revealedAt: c.revealedAt || null }))
+                prevStates: curCg.hands[mySeatId].map(c => ({ id: c.id, revealed: !!c.revealed, revealedAt: c.revealedAt || null, lockedByFullReveal: !!c.lockedByFullReveal }))
               };
+              const othersRanksBeforeClear = getOthersRevealedRanks(curCg, mySeatId);
+              const myOwnRevealedRanksBeforeClear = new Set(
+                curCg.hands[mySeatId].filter(c => c.revealed && !c.lockedByFullReveal).map(c => c.rank)
+              );
               const myRanks = new Set();
               curCg.hands[mySeatId].forEach(c => {
-                c.revealed = true;
-                if (!c.revealedAt) c.revealedAt = now;
+                const isOwnCleared = (c.revealed && !c.lockedByFullReveal) || myOwnRevealedRanksBeforeClear.has(c.rank);
+                if (isOwnCleared) {
+                  c.revealed = true;
+                  c.lockedByFullReveal = false;
+                  if (!c.revealedAt) c.revealedAt = now;
+                  myRanks.add(c.rank);
+                } else if (c.lockedByFullReveal || othersRanksBeforeClear.has(c.rank)) {
+                  c.revealed = false;
+                  c.lockedByFullReveal = true;
+                } else {
+                  c.revealed = true;
+                  c.lockedByFullReveal = false;
+                  if (!c.revealedAt) c.revealedAt = now;
+                  myRanks.add(c.rank);
+                }
                 c.stateAt = now;
                 c.ver = (Number(c.ver) || 0) + 1;
-                myRanks.add(c.rank);
               });
               curCg.fullRevealBy = mySeatId;
               curCg.fullRevealAt = now;
@@ -6667,7 +6715,7 @@
         });
 
         if (rstBtn) rstBtn.addEventListener('click', () => {
-          localStorage.removeItem('jfx_demo_daoge_v8');
+          localStorage.removeItem('jfx_demo_daoge_v9');
           location.href = location.pathname + '?reset=1&t=' + Date.now();
         });
       })();
