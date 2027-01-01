@@ -2187,9 +2187,14 @@
           const negCur = Object.keys(curEntries).filter(pid => (Number(curEntries[pid]?.raw) || 0) < 0);
           const sameSingleWinner = posPrev.length === 1 && posCur.length === 1 && posPrev[0] === posCur[0];
           const disjointPayers = negPrev.length > 0 && negCur.length > 0 && !negCur.some(pid => negPrev.includes(pid));
+          const exactSameCardId = !!(prev.cardRoundId && r.cardRoundId && prev.cardRoundId === r.cardRoundId);
           const sameCardRound = !(prev.cardSnapshot && r.cardSnapshot && prev.cardSnapshot.roundNo && r.cardSnapshot.roundNo && prev.cardSnapshot.roundNo !== r.cardSnapshot.roundNo);
           const sameNote = (prev.note || '') === (r.note || '');
-          if (dt <= EDIT_WINDOW_MS && sameSingleWinner && disjointPayers && sameCardRound && sameNote) {
+          const canMergeSameCardId = exactSameCardId && (
+            posPrev.length === 0 || posCur.length === 0 ||
+            (sameSingleWinner && !negCur.some(pid => negPrev.includes(pid)))
+          );
+          if (canMergeSameCardId || (dt <= EDIT_WINDOW_MS && sameSingleWinner && disjointPayers && sameCardRound && sameNote)) {
             const mergedRaw = {};
             const allPids = new Set([...Object.keys(prevEntries), ...Object.keys(curEntries)]);
             allPids.forEach(pid => {
@@ -2209,7 +2214,10 @@
               totalFee: calc.totalFee,
               owners: mergedOwners,
               mergedIds,
-              cardSnapshot: r.cardSnapshot || prev.cardSnapshot || null,
+              cardRoundId: prev.cardRoundId || r.cardRoundId || null,
+              cardSnapshot: ((r.cardSnapshot && Array.isArray(r.cardSnapshot.list) ? r.cardSnapshot.list.length : 0) >= (prev.cardSnapshot && Array.isArray(prev.cardSnapshot.list) ? prev.cardSnapshot.list.length : 0))
+                ? (r.cardSnapshot || prev.cardSnapshot || null)
+                : (prev.cardSnapshot || r.cardSnapshot || null),
               editedAt: Math.max(prev.editedAt || 0, r.editedAt || 0, new Date(r.timestamp).getTime())
             };
           } else {
@@ -2238,6 +2246,25 @@
           if (broadcastDelete) publishRoomEvent({ type: 'DELETE_ROUND', roundId: delId, ts: ts || Date.now() });
         });
         return matched.length;
+      }
+
+      function syncCurrentCardSnapshotIntoRounds(sObj) {
+        if (!sObj || !sObj.cardGame || !sObj.cardGame.fullRevealBy) return false;
+        const cg = sObj.cardGame;
+        const idx = (sObj.rounds || []).findIndex(r => r && (
+          (r.cardRoundId && r.cardRoundId === cg.id) ||
+          (!r.cardRoundId && r.cardSnapshot && Number(r.cardSnapshot.roundNo) === Number(cg.roundNo || 1))
+        ));
+        if (idx === -1) return false;
+        const nextSnap = buildCurrentRevealedCardSnapshot();
+        if (!nextSnap) return false;
+        const prevSnap = sObj.rounds[idx].cardSnapshot;
+        if (JSON.stringify(prevSnap) !== JSON.stringify(nextSnap)) {
+          sObj.rounds[idx].cardSnapshot = nextSnap;
+          sObj.rounds[idx].cardRoundId = sObj.rounds[idx].cardRoundId || cg.id;
+          return true;
+        }
+        return false;
       }
 
       function applyRemoteSession(remote, fromBc = false) {
@@ -2480,9 +2507,10 @@
             const vm = document.getElementById('cardVerifyModal');
             if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
           }
+          const snapSynced = !wasRevealUndone && syncCurrentCardSnapshotIntoRounds(s);
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal(false);
-          if (wasRevealUndone) renderAll();
+          if (wasRevealUndone || snapSynced) renderAll();
           else renderCardGamePanel();
         } else if (ev.type === 'CARD_CLEAR') {
           const cAt = Number(ev.clearedAt || ev.ts) || Date.now();
@@ -6693,6 +6721,10 @@
                 sCur.rounds.push(pendingRound);
                 sCur.lastActivityAt = now;
                 publishRoomEvent({ type: 'ADD_ROUND', round: pendingRound, ts: now });
+              } else if (existingCardRound && initSnap) {
+                existingCardRound.cardSnapshot = initSnap;
+                existingCardRound.editedAt = now;
+                publishRoomEvent({ type: 'EDIT_ROUND', round: existingCardRound, ts: now });
               }
               renderAll();
               showToast('已确认清卡，等待其他人核对', 'success');
@@ -6843,11 +6875,36 @@
               }
             }
             if (!didAutoScore) {
-              const latest = getLatestRound();
-              if (latest && latest.cardSnapshot && latest.cardSnapshot.roundNo === (cg.roundNo || 1)) {
-                latest.cardSnapshot = buildCurrentRevealedCardSnapshot();
-                latest.editedAt = nowTs;
-                publishRoomEvent({ type: 'EDIT_ROUND', round: latest, ts: latest.editedAt });
+              const sCur = state.currentSession;
+              const snapNow = buildCurrentRevealedCardSnapshot();
+              const targetR = (sCur.rounds || []).find(r => r && (
+                (r.cardRoundId && r.cardRoundId === cg.id) ||
+                (!r.cardRoundId && r.cardSnapshot && Number(r.cardSnapshot.roundNo) === Number(cg.roundNo || 1))
+              ));
+              if (targetR && snapNow) {
+                targetR.cardRoundId = targetR.cardRoundId || cg.id;
+                targetR.cardSnapshot = snapNow;
+                targetR.editedAt = nowTs;
+                publishRoomEvent({ type: 'EDIT_ROUND', round: targetR, ts: nowTs });
+              } else if (!targetR && snapNow) {
+                const names = {};
+                sCur.players.forEach(p => { names[p.id] = p.name; });
+                const newCardRound = {
+                  id: uid('rnd'),
+                  timestamp: new Date().toISOString(),
+                  note: '',
+                  entries: {},
+                  playerNames: names,
+                  totalFee: 0,
+                  createdBy: cg.fullRevealBy || mySeatId,
+                  owners: [cg.fullRevealBy || mySeatId],
+                  cardRoundId: cg.id,
+                  cardSnapshot: snapNow
+                };
+                markSessionStarted(sCur, nowTs);
+                sCur.rounds.push(newCardRound);
+                sCur.lastActivityAt = nowTs;
+                publishRoomEvent({ type: 'ADD_ROUND', round: newCardRound, ts: nowTs });
               }
             }
           }
