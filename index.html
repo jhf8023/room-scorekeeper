@@ -1492,16 +1492,25 @@
       }
 
       const urlParams = getUrlParams();
-      const isDefaultBlankVisit = !urlParams.room;
       let initialCode = urlParams.room;
       let initialPin = urlParams.pin;
-      if (isDefaultBlankVisit) {
-        initialCode = randDigits(4);
-        initialPin = randDigits(4);
+      if (!initialCode) {
         try {
-          localStorage.setItem(STORAGE_PREFIX + 'last_code', initialCode);
-          localStorage.setItem(STORAGE_PREFIX + 'last_pin', initialPin);
-        } catch (e) {}
+          const savedCode = localStorage.getItem(STORAGE_PREFIX + 'last_code');
+          const savedPin = localStorage.getItem(STORAGE_PREFIX + 'last_pin');
+          if (savedCode) {
+            initialCode = savedCode;
+            initialPin = savedPin !== null ? savedPin : '';
+          } else {
+            initialCode = randDigits(4);
+            initialPin = randDigits(4);
+            localStorage.setItem(STORAGE_PREFIX + 'last_code', initialCode);
+            localStorage.setItem(STORAGE_PREFIX + 'last_pin', initialPin);
+          }
+        } catch (e) {
+          initialCode = randDigits(4);
+          initialPin = randDigits(4);
+        }
       } else if (!initialPin) {
         try {
           if (localStorage.getItem(STORAGE_PREFIX + 'last_code') === initialCode) {
@@ -1524,11 +1533,11 @@
       }
 
       let state = {
-        currentSession: isDefaultBlankVisit ? defaultSession(initialCode, initialPin) : loadRoomLocal(initialCode, initialPin),
+        currentSession: loadRoomLocal(initialCode, initialPin),
         archives: loadArchivesLocal()
       };
 
-      let mySeatId = isDefaultBlankVisit ? null : loadMySeatId(state.currentSession.roomCode, state.currentSession.roomPin);
+      let mySeatId = loadMySeatId(state.currentSession.roomCode, state.currentSession.roomPin);
       let activeTab = 'room';
       let statsScope = 'current';
       let luckTab = 'index'; // 'index' | 'pair' | 'collided' | 'mixwin'
