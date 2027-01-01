@@ -9,7 +9,7 @@
       for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
       return (h >>> 0).toString(36);
     }
-    const DEMO_VER = 'jfx_demo_daoge_v11';
+    const DEMO_VER = 'jfx_demo_daoge_v12';
     const forceReset = location.search.indexOf('reset=1') !== -1;
     const code = '9966', pin = '8888';
     const tk = code + '_' + simpleHash(code + ':' + pin);
@@ -917,11 +917,11 @@
 
         <div id="roomActionRow" class="flex items-center gap-2">
           <div id="dealActionBarWrap" class="jfx-deal-bar w-full flex rounded-2xl overflow-hidden">
-            <button id="redrawCardsBtn" type="button" title="所有在座成员重新抽卡" class="hidden jfx-deal-redraw min-h-[60px] w-[84px] px-2 text-white shrink-0 inline-flex flex-col items-center justify-center gap-1">
+            <button id="redrawCardsBtn" type="button" title="本局作废并重新抽卡" class="hidden jfx-deal-redraw min-h-[60px] w-[84px] px-2 text-white shrink-0 inline-flex flex-col items-center justify-center gap-1">
               <span class="inline-flex items-center justify-center h-4">
                 <svg class="w-4 h-4 text-indigo-200 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
               </span>
-              <span class="text-[11px] font-semibold text-indigo-100/90 leading-none whitespace-nowrap">重新抽卡</span>
+              <span class="text-[11px] font-semibold text-indigo-100/90 leading-none whitespace-nowrap">本局作废</span>
             </button>
             <button id="openDealModalBtn" type="button" class="jfx-deal-main flex-1 min-h-[60px] px-3 text-white inline-flex items-center justify-center gap-3">
               <span class="jfx-suit-bg left-2.5 -top-1 text-2xl text-white/10 -rotate-12" aria-hidden="true">♠</span>
@@ -934,7 +934,7 @@
                 <span class="jfx-mini-pcard c-right"><span class="text-[9px] text-rose-600">Q</span><span class="text-[10px] text-rose-600 -mt-0.5">♦</span></span>
               </span>
               <span class="relative z-10 inline-flex flex-col items-stretch leading-none">
-                <span class="text-base font-black tracking-[0.06em] drop-shadow-sm whitespace-nowrap">开始抽卡</span>
+                <span id="dealMainBtnLabel" class="text-base font-black tracking-[0.06em] drop-shadow-sm whitespace-nowrap">开始抽卡</span>
                 <span class="mt-1.5 w-full flex items-center justify-between text-sm font-bold leading-none opacity-90" aria-hidden="true">
                   <span class="text-indigo-200">♠</span>
                   <span class="text-rose-300">♥</span>
@@ -1899,7 +1899,7 @@
               const sc = document.createElement('script');
               sc.src = src;
               sc.async = true;
-              const tm = setTimeout(() => { sc.onload = sc.onerror = null; resolve(false); }, 6500);
+              const tm = setTimeout(() => { sc.onload = sc.onerror = null; resolve(false); }, 3000);
               sc.onload = () => { clearTimeout(tm); resolve(checkFn()); };
               sc.onerror = () => { clearTimeout(tm); resolve(false); };
               document.head.appendChild(sc);
@@ -2312,6 +2312,28 @@
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal();
           renderAll();
+        } else if (ev.type === 'CARD_PATCH' && ev.cgId && ev.pid && Array.isArray(ev.cards)) {
+          if (s.cardGame && s.cardGame.id === ev.cgId && s.cardGame.hands && Array.isArray(s.cardGame.hands[ev.pid])) {
+            const hand = s.cardGame.hands[ev.pid];
+            ev.cards.forEach(pc => {
+              const target = hand.find(c => c.id === pc.id);
+              if (!target) return;
+              const pVer = Number(pc.ver) || 0;
+              const tVer = Number(target.ver) || 0;
+              if (pVer > tVer || (pVer === tVer && (Number(pc.stateAt) || 0) >= (Number(target.stateAt) || 0))) {
+                target.revealed = !!pc.revealed;
+                target.revealedAt = pc.revealed ? (pc.revealedAt || ev.ts || Date.now()) : null;
+                target.stateAt = Number(pc.stateAt) || ev.ts || Date.now();
+                target.ver = pVer;
+              }
+            });
+            s.cardGame.updatedAt = Math.max(Number(s.cardGame.updatedAt) || 0, Number(ev.updatedAt || ev.ts) || Date.now());
+            s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+            saveLocal(false);
+            renderCardGamePanel();
+          } else {
+            forceSyncRoom(false);
+          }
         } else if (ev.type === 'CARD_UPDATE' && ev.cardGame) {
           const cgTs = ev.cardGame.updatedAt || ev.cardGame.startedAt || 0;
           if ((Number(s.cardGameClearedAt) || 0) > 0 && cgTs <= Number(s.cardGameClearedAt)) return;
@@ -2525,9 +2547,9 @@
             const client = window.mqtt.connect(brokerUrl, {
               clientId: `${CLIENT_ID}_${idx}_` + Math.random().toString(36).slice(2, 5),
               clean: true,
-              connectTimeout: 8500,
-              reconnectPeriod: 3500,
-              keepalive: 25
+              connectTimeout: 5000,
+              reconnectPeriod: 1500,
+              keepalive: 15
             });
             entry.client = client;
 
@@ -2535,7 +2557,7 @@
               if (myGen !== connectionGen) return;
               entry.status = 'online';
               refreshSyncState();
-              client.subscribe([topicState, topicEvent], { qos: 1 }, () => {
+              client.subscribe({ [topicState]: { qos: 1 }, [topicEvent]: { qos: 0 } }, () => {
                 if (myGen !== connectionGen) return;
                 const reqTs = Date.now();
                 if (publishOnConnect) {
@@ -2543,7 +2565,7 @@
                   publishSnapshotToConn(entry, true);
                 }
                 try {
-                  client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: reqTs } }), { qos: 1, retain: false });
+                  client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: reqTs } }), { qos: 0, retain: false });
                 } catch (e) {}
                 // Wait 1200ms before publishing retained snapshot so stale reconnecting devices never overwrite newer broker state
                 setTimeout(() => {
@@ -2579,7 +2601,7 @@
                         if (myGen !== connectionGen) return;
                         if (lastRemoteSnapshotTs >= reqTs) return; // Someone else already replied
                         publishSnapshotToConn(entry, true);
-                      }, 150 + Math.floor(Math.random() * 500));
+                      }, 40 + Math.floor(Math.random() * 160));
                     }
                   } else {
                     applyRemoteEvent(msg.event);
@@ -2667,10 +2689,11 @@
         saveLocal();
         const tk = customTopicKey || roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
         const evStr = JSON.stringify({ sender: CLIENT_ID, event: eventObj });
+        const evQos = (customTopicKey || eventObj.type === 'PIN_CHANGED' || eventObj.type === 'ARCHIVE') ? 1 : 0;
         mqttConns.forEach(entry => {
           if (!entry.client || !entry.client.connected) return;
           try {
-            entry.client.publish(`${TOPIC_PREFIX}${tk}/event`, evStr, { qos: 1, retain: false });
+            entry.client.publish(`${TOPIC_PREFIX}${tk}/event`, evStr, { qos: evQos, retain: false });
           } catch (e) {}
         });
         if (!customTopicKey) {
@@ -2691,7 +2714,7 @@
           };
           if (retainedStateTimer) clearTimeout(retainedStateTimer);
           if (includeArch || eventObj.type === 'DEAL_CONFIG') flushState();
-          else retainedStateTimer = setTimeout(flushState, 350);
+          else retainedStateTimer = setTimeout(flushState, 600);
         }
       }
 
@@ -3196,6 +3219,14 @@
         const hasActiveDeal = !!(s.cardGame && s.cardGame.hands && Object.keys(s.cardGame.hands).length > 0);
         if (redrawBtn) redrawBtn.classList.toggle('hidden', !isDealOn || !hasActiveDeal);
         if (dealBadge) dealBadge.textContent = activeDeal.mode === 'custom' ? '自定义' : `${activeDeal.uniform}张`;
+        updateDealMainBtnLabel(s);
+      }
+
+      function updateDealMainBtnLabel(s) {
+        const lbl = document.getElementById('dealMainBtnLabel');
+        if (!lbl || !s) return;
+        const isAfterFirst = (s.rounds || []).length > 0 || !!(s.cardGame && (s.cardGame.fullRevealBy || (Number(s.cardGame.roundNo) || 1) > 1));
+        lbl.textContent = isAfterFirst ? '再来一局' : '开始抽卡';
       }
 
       function maybeShowLastReportPopup() {
@@ -3737,6 +3768,7 @@
         const redrawBtnEl = document.getElementById('redrawCardsBtn');
         const hasCards = !!(getActiveDealConfig().enabled !== false && cg && cg.hands && Object.keys(cg.hands).length > 0);
         if (redrawBtnEl) redrawBtnEl.classList.toggle('hidden', !hasCards);
+        updateDealMainBtnLabel(s);
         if (!hasCards) {
           panel.classList.add('hidden');
           if (lastCardPanelHtml !== '') { panel.innerHTML = ''; lastCardPanelHtml = ''; }
@@ -3833,7 +3865,7 @@
         if (getActivePlayers(s).length < 1) { showToast('当前没有参与中的成员', 'error'); return; }
         const cg = s.cardGame;
         if (cg && cg.hands && Object.keys(cg.hands).length > 0 && !cg.fullRevealBy) {
-          showToast('本轮还未结束，可点左侧「重抽」重新抽卡', 'error');
+          showToast('本轮还未结束，可点左侧「本局作废」重新抽卡', 'error');
           return;
         }
         // Once someone has revealed, allow dealing next round (next round locks reveal until previous round is confirmed)
@@ -3847,9 +3879,9 @@
         if (getActivePlayers(s).length < 1) { showToast('当前没有参与中的成员', 'error'); return; }
         const cg = s.cardGame;
         if (!cg || !cg.hands || Object.keys(cg.hands).length === 0) return;
-        askConfirm('重新抽卡？', '所有在座参与成员将重新抽卡，当前卡片将被替换。', () => {
+        askConfirm('本局作废？', '当前牌局将作废，并为所有在座成员重新抽卡。', () => {
           executeDealCards(true);
-        }, '确认重抽');
+        }, '确认作废重抽');
       }
 
       function openDealConfigModal() {
@@ -4023,7 +4055,7 @@
         const vm = document.getElementById('cardVerifyModal');
         if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
         renderAll();
-        if (isRedraw) showToast('已为所有在座成员重新抽卡', 'success');
+        if (isRedraw) showToast('本局已作废，已重新抽卡', 'success');
       }
 
       function confirmSelfPenaltyCard() {
@@ -4501,8 +4533,8 @@
         checkAutoArchive();
         const awayMs = lastHiddenAt ? (Date.now() - lastHiddenAt) : 0;
         lastHiddenAt = 0;
-        if (awayMs > 8000) {
-          // Force fresh MQTT connections after >8s background to avoid half-dead mobile WebSockets
+        const hasLiveConn = mqttConns.some(e => e.client && e.client.connected);
+        if (!hasLiveConn || awayMs > 60000) {
           const s = state.currentSession;
           connectRealtimeRoom(s.roomCode, s.roomPin);
         } else {
@@ -5888,16 +5920,23 @@
         const cntEl = panel && panel.querySelector(`[data-player-card-cnt="${CSS.escape(mySeatId)}"]`);
         if (cntEl) {
           const allMine = cg.hands[mySeatId];
-          const revCnt = allMine.filter(c => c.revealed).length;
+          const revCnt = allMine.filter(c => c.revealed || c.lockedByFullReveal).length;
           cntEl.textContent = `${revCnt}/${allMine.length}`;
         }
         const clearBtn = panel && panel.querySelector('[data-reveal-all-mine]');
         if (clearBtn) clearBtn.classList.toggle('hidden', !canPlayerConfirmClear(cg, mySeatId));
         if (inVerifyModal) updateVerifyAutoPayPreview(cg);
         lastCardPanelHtml = panel ? panel.innerHTML : '';
-        // 2. Async storage + MQTT publish off the click critical path
+        // 2. Async storage + lightweight CARD_PATCH publish (~180B) off the click critical path
+        const patchCards = touchedCards.map(c => ({
+          id: c.id,
+          revealed: !!c.revealed,
+          revealedAt: c.revealedAt || null,
+          stateAt: c.stateAt || now,
+          ver: Number(c.ver) || 0
+        }));
         setTimeout(() => {
-          publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: now });
+          publishRoomEvent({ type: 'CARD_PATCH', cgId: cg.id, pid: mySeatId, cards: patchCards, updatedAt: now, ts: now });
         }, 0);
       }
 
@@ -6810,7 +6849,7 @@
         });
 
         if (rstBtn) rstBtn.addEventListener('click', () => {
-          localStorage.removeItem('jfx_demo_daoge_v11');
+          localStorage.removeItem('jfx_demo_daoge_v12');
           location.href = location.pathname + '?reset=1&t=' + Date.now();
         });
       })();
