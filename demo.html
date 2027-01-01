@@ -9,7 +9,7 @@
       for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
       return (h >>> 0).toString(36);
     }
-    const DEMO_VER = 'jfx_demo_daoge_v9';
+    const DEMO_VER = 'jfx_demo_daoge_v10';
     const forceReset = location.search.indexOf('reset=1') !== -1;
     const code = '9966', pin = '8888';
     const tk = code + '_' + simpleHash(code + ':' + pin);
@@ -176,8 +176,12 @@
     };
     liveHands.p1[0].revealed = true;
     liveHands.p1[1].revealed = true;
+    liveHands.p1[2].penalty = true;
     liveHands.p2[0].revealed = true;
     liveHands.p3[0].revealed = true;
+    // Make p1's 4th card match p2's revealed rank so 撞号 & 补 tags are immediately visible on demo load
+    const matchIdx = liveDeck.findIndex(c => c.rank === liveHands.p2[0].rank);
+    if (matchIdx !== -1) liveHands.p1[3] = liveDeck.splice(matchIdx, 1)[0];
 
     const d = new Date();
     const titleStr = (d.getMonth() + 1) + '月' + d.getDate() + '日 巅峰赛';
@@ -2250,13 +2254,7 @@
         if (markEventSeen(evKey)) return;
 
         if (ev.type === 'PIN_CHANGED' && ev.roomCode === s.roomCode && typeof ev.newPin === 'string') {
-          if ((s.roomPin || '') === ev.newPin) return;
-          s.roomPin = ev.newPin;
-          s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
-          saveLocal(false);
-          saveMySeatId(s.roomCode, ev.newPin, mySeatId);
-          connectRealtimeRoom(s.roomCode, ev.newPin);
-          renderSummary();
+          followPinChange(ev.roomCode, ev.newPin, ev.ts);
           return;
         }
 
@@ -2460,7 +2458,30 @@
         mqttConns = [];
       }
 
-      function connectRealtimeRoom(roomCode, roomPin) {
+      function followPinChange(roomCode, newPin, ts) {
+        const s = state.currentSession;
+        if (!s || roomCode !== s.roomCode || typeof newPin !== 'string') return;
+        const changeTs = Number(ts) || Date.now();
+        if (changeTs <= (Number(s.pinChangedAt) || 0)) return;
+        if ((s.roomPin || '') === newPin) {
+          s.pinChangedAt = Math.max(Number(s.pinChangedAt) || 0, changeTs);
+          return;
+        }
+        s.roomPin = newPin;
+        s.pinChangedAt = changeTs;
+        s.updatedAt = Math.max(s.updatedAt || 0, changeTs);
+        saveLocal(false);
+        saveMySeatId(s.roomCode, newPin, mySeatId);
+        const pinTextEl = document.getElementById('roomModalPinText');
+        if (pinTextEl) pinTextEl.textContent = newPin ? `密码 ${newPin}` : '无密码';
+        const pinInp = document.getElementById('roomPinEditInput');
+        if (pinInp) pinInp.value = newPin;
+        connectRealtimeRoom(s.roomCode, newPin, false);
+        renderSummary();
+        showToast(newPin ? '房间密码已更新，已自动同步' : '房间已取消密码，已自动同步');
+      }
+
+      function connectRealtimeRoom(roomCode, roomPin, publishOnConnect = false) {
         const myGen = ++connectionGen;
         closeAllMqttConns();
         syncUrlBar(roomCode, roomPin);
@@ -2470,7 +2491,7 @@
           ensureMqttLoaded().then((loaded) => {
             if (myGen !== connectionGen) return;
             if (loaded && state.currentSession.roomCode === roomCode && (state.currentSession.roomPin || '') === (roomPin || '')) {
-              connectRealtimeRoom(roomCode, roomPin);
+              connectRealtimeRoom(roomCode, roomPin, publishOnConnect);
             } else if (!loaded) {
               syncState = 'offline';
               updateSyncIndicator();
@@ -2502,6 +2523,10 @@
               client.subscribe([topicState, topicEvent], { qos: 1 }, () => {
                 if (myGen !== connectionGen) return;
                 const reqTs = Date.now();
+                if (publishOnConnect) {
+                  // Authoritative publish immediately after PIN migration so the new channel has retained state right away
+                  publishSnapshotToConn(entry, true);
+                }
                 try {
                   client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: reqTs } }), { qos: 1, retain: false });
                 } catch (e) {}
@@ -2521,7 +2546,12 @@
               try {
                 const msg = JSON.parse(payload.toString());
                 if (!msg || msg.sender === CLIENT_ID) return;
-                if (topic === topicState && msg.session) {
+                if (topic === topicState && msg.pinRedirect) {
+                  followPinChange(msg.pinRedirect.roomCode, msg.pinRedirect.newPin, msg.pinRedirect.ts);
+                } else if (topic === topicState && msg.session) {
+                  if ((Number(msg.session.pinChangedAt) || 0) > (Number(state.currentSession.pinChangedAt) || 0)) {
+                    state.currentSession.pinChangedAt = Number(msg.session.pinChangedAt) || 0;
+                  }
                   applyRemoteSession(msg.session);
                 } else if (topic === topicEvent && msg.event) {
                   if (msg.event.type === 'SYNC_REQ') {
@@ -3429,7 +3459,7 @@
         const isRed = card.color === 'red';
         const showFace = isMine || card.revealed || isConfirmedPublic;
         const penaltyBadge = card.penalty
-          ? '<span class="absolute -top-1 -right-1 z-10 px-1 rounded bg-orange-500 text-white text-[10px] leading-tight font-extrabold shadow-sm">补</span>'
+          ? '<span class="absolute top-0.5 right-0.5 z-20 px-1 py-[1px] rounded bg-orange-500 text-white text-[10px] leading-none font-extrabold shadow-sm">补</span>'
           : '';
         // Collided card: someone else already revealed the same rank (or locked by full-reveal)
         const isCollided = (isMine || isConfirmedPublic) && (!!card.lockedByFullReveal || (!card.revealed && otherMatchedRank));
@@ -3474,9 +3504,9 @@
           ${isJoker ? '' : `<span class="jfx-card-watermark ${suitCls}" aria-hidden="true">${card.suit}</span>`}
         `;
         const bottomTag = isCollided
-          ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 z-10 px-1 rounded bg-amber-500 text-white text-[10px] leading-tight font-bold whitespace-nowrap shadow-sm">撞号</span>'
+          ? '<span class="absolute bottom-1 left-1/2 -translate-x-1/2 z-20 px-1.5 py-[2px] rounded-full bg-amber-500 text-white text-[10px] leading-none font-extrabold whitespace-nowrap shadow-sm">撞号</span>'
           : (isConfirmedUnrevealed
-              ? '<span class="absolute -bottom-1 left-1/2 -translate-x-1/2 z-10 px-1 rounded bg-slate-500 text-white text-[10px] leading-tight font-bold whitespace-nowrap shadow-sm">未开</span>'
+              ? '<span class="absolute bottom-1 left-1/2 -translate-x-1/2 z-20 px-1.5 py-[2px] rounded-full bg-slate-600/95 text-white text-[10px] leading-none font-extrabold whitespace-nowrap shadow-sm">未开</span>'
               : '');
 
         return `
@@ -6459,12 +6489,27 @@
           document.getElementById('inlinePinEditRow').classList.add('hidden');
           return;
         }
+        const now = Date.now();
         const oldTopicKey = roomTopicKey(s.roomCode, oldPin);
-        // Notify online peers on OLD topic so they follow seamlessly
-        publishRoomEvent({ type: 'PIN_CHANGED', roomCode: s.roomCode, newPin, ts: Date.now() }, oldTopicKey);
+        const pinEv = { type: 'PIN_CHANGED', roomCode: s.roomCode, oldPin, newPin, ts: now };
+        // 1) Notify online peers immediately on OLD topic /event
+        publishRoomEvent(pinEv, oldTopicKey);
+        // 2) Write a RETAINED redirect marker on OLD topic /state so sleeping/reconnecting peers also migrate seamlessly
+        const redirectStr = JSON.stringify({ sender: CLIENT_ID, pinRedirect: { roomCode: s.roomCode, oldPin, newPin, ts: now } });
+        mqttConns.forEach(entry => {
+          if (!entry.client || !entry.client.connected) return;
+          try {
+            entry.client.publish(`${TOPIC_PREFIX}${oldTopicKey}/state`, redirectStr, { qos: 1, retain: true });
+          } catch (e) {}
+        });
+        // 3) Sync other tabs on the same device via BroadcastChannel
+        if (bc) {
+          try { bc.postMessage({ type: 'EVENT', sender: CLIENT_ID, topicKey: oldTopicKey, event: pinEv }); } catch (e) {}
+        }
 
         s.roomPin = newPin;
-        s.updatedAt = Date.now();
+        s.pinChangedAt = now;
+        s.updatedAt = now;
         saveLocal();
         saveMySeatId(s.roomCode, newPin, mySeatId);
         document.getElementById('roomModalPinText').textContent = newPin ? `密码 ${newPin}` : '无密码';
@@ -6472,10 +6517,10 @@
         renderSummary();
         showToast(newPin ? `密码已更新为 ${newPin}` : '已取消密码', 'success');
 
+        // Give QoS 1 redirect packets 450ms to flush before switching brokers, then publish retained state immediately on connect
         setTimeout(() => {
-          connectRealtimeRoom(s.roomCode, newPin);
-          setTimeout(() => publishRoomSnapshot(true), 600);
-        }, 220);
+          connectRealtimeRoom(s.roomCode, newPin, true);
+        }, 450);
       });
 
       document.getElementById('createNewRoomBtn').addEventListener('click', () => {
@@ -6715,7 +6760,7 @@
         });
 
         if (rstBtn) rstBtn.addEventListener('click', () => {
-          localStorage.removeItem('jfx_demo_daoge_v9');
+          localStorage.removeItem('jfx_demo_daoge_v10');
           location.href = location.pathname + '?reset=1&t=' + Date.now();
         });
       })();
