@@ -9,7 +9,7 @@
       for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
       return (h >>> 0).toString(36);
     }
-    const DEMO_VER = 'jfx_demo_daoge_v15';
+    const DEMO_VER = 'jfx_demo_daoge_v16';
     const forceReset = location.search.indexOf('reset=1') !== -1;
     const code = '9966', pin = '8888';
     const tk = code + '_' + simpleHash(code + ':' + pin);
@@ -1454,7 +1454,7 @@
   <div id="cardVerifyModal" class="fixed inset-0 z-50 hidden bg-slate-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
     <div class="bg-white dark:bg-slate-900 rounded-t-2xl sm:rounded-2xl w-full max-w-md max-h-[88vh] flex flex-col shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
       <div class="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-        <h3 id="cardVerifyTitle" class="font-bold text-slate-900 dark:text-white text-base">✦ 核对开卡</h3>
+        <h3 id="cardVerifyTitle" class="font-bold text-slate-900 dark:text-white text-base">✦ 核对卡片</h3>
         <button data-close-modal="cardVerifyModal" aria-label="关闭" class="w-11 h-11 -mr-1.5 inline-flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-xl">
           <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
         </button>
@@ -1463,7 +1463,7 @@
         <div id="cardVerifyDesc" class="rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-800/60 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-300 leading-relaxed"></div>
         <div id="cardVerifyGrid" class="grid grid-cols-5 gap-2"></div>
         <div id="cardVerifyAutoPayPreview" class="hidden rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200/80 dark:border-indigo-800/60 px-3 py-2 text-xs font-bold text-indigo-700 dark:text-indigo-300 text-center tabular-nums"></div>
-        <div class="text-[11px] text-slate-400 dark:text-slate-500 text-center">点击切换亮/未亮，撞号不可切换</div>
+        <div class="text-[11px] text-slate-400 dark:text-slate-500 text-center">点击切换清/未清，撞号不可切换</div>
       </div>
       <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 shrink-0">
         <button id="confirmCardVerifyBtn" class="w-full min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-colors">确认开卡</button>
@@ -1473,10 +1473,11 @@
 
   <!-- MODAL: Confirm -->
   <div id="confirmModal" class="fixed inset-0 z-50 hidden bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-xs w-full shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
-      <div class="p-4 space-y-1.5">
+    <div id="confirmDialog" class="bg-white dark:bg-slate-900 rounded-2xl max-w-xs w-full shadow-2xl overflow-hidden fade-in border border-transparent dark:border-slate-800">
+      <div class="p-4 space-y-2">
         <h3 id="confirmTitle" class="font-bold text-slate-900 dark:text-white text-base">确认操作</h3>
         <p id="confirmMsg" class="text-xs text-slate-600 dark:text-slate-400 leading-relaxed"></p>
+        <div id="confirmExtra" class="hidden pt-1"></div>
       </div>
       <div class="px-4 py-3 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 flex justify-end gap-2">
         <button data-close-modal="confirmModal" class="min-h-[44px] px-4 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-800">取消</button>
@@ -3671,6 +3672,23 @@
         return true;
       }
 
+      function autoSelectPairCards(cards, now) {
+        if (!Array.isArray(cards) || !cards.length) return false;
+        const ownRevRanks = new Set(cards.filter(c => c.revealed && !c.lockedByFullReveal).map(c => c.rank));
+        if (!ownRevRanks.size) return false;
+        let changed = false;
+        cards.forEach(c => {
+          if (!c.revealed && !c.lockedByFullReveal && ownRevRanks.has(c.rank)) {
+            c.revealed = true;
+            c.revealedAt = now;
+            c.stateAt = now;
+            c.ver = (Number(c.ver) || 0) + 1;
+            changed = true;
+          }
+        });
+        return changed;
+      }
+
       function openCardVerifyModal() {
         const s = state.currentSession;
         const cg = s.cardGame;
@@ -3678,10 +3696,11 @@
         const myCards = (cg.hands && cg.hands[mySeatId]) ? cg.hands[mySeatId] : [];
         if (!myCards.length) return;
         verifyingPrevRound = false;
+        autoSelectPairCards(myCards, Date.now());
         const titleEl = document.getElementById('cardVerifyTitle');
-        if (titleEl) titleEl.textContent = '✦ 核对开卡';
+        if (titleEl) titleEl.textContent = '✦ 核对卡片';
         const fuller = s.players.find(p => p.id === cg.fullRevealBy);
-        document.getElementById('cardVerifyDesc').textContent = `「${fuller ? fuller.name : '成员'}」已开卡，请核对你的卡片并确认。`;
+        document.getElementById('cardVerifyDesc').textContent = `「${fuller ? fuller.name : '成员'}」已清卡，请核对你的卡片并确认。`;
         const othersRanks = getOthersRevealedRanks(cg, mySeatId);
         document.getElementById('cardVerifyGrid').innerHTML = myCards.map(c => renderMiniCardHtml(c, true, othersRanks.has(c.rank), true)).join('');
         const previewEl = document.getElementById('cardVerifyAutoPayPreview');
@@ -3705,11 +3724,12 @@
         const myPrevCards = pg && pg.hands && pg.hands[mySeatId] ? pg.hands[mySeatId] : null;
         if (myPrevCards && myPrevCards.length) {
           verifyingPrevRound = true;
+          autoSelectPairCards(myPrevCards, Date.now());
           const titleEl = document.getElementById('cardVerifyTitle');
-          if (titleEl) titleEl.textContent = `✦ 确认第${pg.roundNo || ''}轮开卡`;
+          if (titleEl) titleEl.textContent = `✦ 核对第${pg.roundNo || ''}轮卡片`;
           const fuller = pg.fullRevealBy ? s.players.find(p => p.id === pg.fullRevealBy) : null;
           document.getElementById('cardVerifyDesc').textContent = fuller
-            ? `上一局「${fuller.name}」已开卡，请核对你的卡片并确认。`
+            ? `上一局「${fuller.name}」已清卡，请核对你的卡片并确认。`
             : `请核对上一轮（第${pg.roundNo || ''}轮）你的卡片并确认。`;
           const othersRanks = getOthersRevealedRanks(pg, mySeatId);
           document.getElementById('cardVerifyGrid').innerHTML = myPrevCards.map(c => renderMiniCardHtml(c, true, othersRanks.has(c.rank), true)).join('');
@@ -4215,7 +4235,7 @@
               ? `<div class="text-sm font-medium text-slate-800 dark:text-slate-100 leading-snug tabular-nums">
                   ${payerText || '-'} <span class="text-slate-300 dark:text-slate-600 mx-0.5">→</span> ${scorerText || '-'}
                 </div>`
-              : '<div class="text-xs font-semibold text-slate-400 dark:text-slate-500">已开卡，等待确认与记分…</div>'}
+              : '<div class="text-xs font-semibold text-slate-400 dark:text-slate-500">已清卡，等待确认与记分…</div>'}
             ${cardSnapHtml}
           </div>
         `;
@@ -4563,10 +4583,23 @@
       // ================= MODALS =================
       function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
       function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
-      function askConfirm(title, msg, cb, okText = '确定') {
+      function askConfirm(title, msg, cb, okText = '确定', extraHtml = '') {
         document.getElementById('confirmTitle').textContent = title;
         document.getElementById('confirmMsg').textContent = msg;
         document.getElementById('confirmOkBtn').textContent = okText || '确定';
+        const dlg = document.getElementById('confirmDialog');
+        const extra = document.getElementById('confirmExtra');
+        if (extra) {
+          if (extraHtml) {
+            extra.innerHTML = extraHtml;
+            extra.classList.remove('hidden');
+            if (dlg) { dlg.classList.remove('max-w-xs'); dlg.classList.add('max-w-md'); }
+          } else {
+            extra.innerHTML = '';
+            extra.classList.add('hidden');
+            if (dlg) { dlg.classList.remove('max-w-md'); dlg.classList.add('max-w-xs'); }
+          }
+        }
         confirmCb = cb;
         openModal('confirmModal');
       }
@@ -6038,9 +6071,20 @@
           }
           if (cg.fullRevealBy) { showToast('本轮已有人确认清卡'); return; }
           if (!canPlayerConfirmClear(cg, mySeatId)) { showToast('还有未开或未撞号的卡片', 'error'); return; }
+          const myPreviewCards = (cg.hands && cg.hands[mySeatId]) ? cg.hands[mySeatId] : [];
+          const othersRanksPreview = getOthersRevealedRanks(cg, mySeatId);
+          const ownRevRanksPreview = new Set(myPreviewCards.filter(c => c.revealed && !c.lockedByFullReveal).map(c => c.rank));
+          const previewHtml = myPreviewCards.length
+            ? `<div class="grid grid-cols-5 sm:grid-cols-6 gap-1.5 pointer-events-none">${myPreviewCards.map(c => {
+                const isOwn = (c.revealed && !c.lockedByFullReveal) || ownRevRanksPreview.has(c.rank);
+                const isCol = !isOwn && (!!c.lockedByFullReveal || othersRanksPreview.has(c.rank));
+                const simCard = { ...c, revealed: isOwn, lockedByFullReveal: isCol };
+                return renderMiniCardHtml(simCard, true, isCol, false, true);
+              }).join('')}</div>`
+            : '';
           askConfirm(
             '确认清卡',
-            '确认本轮所有卡片已清空并开始核对吗？',
+            '请确认本轮所有卡片已清完',
             () => {
               const curCg = state.currentSession.cardGame;
               if (!curCg || curCg.fullRevealBy || !curCg.hands || !curCg.hands[mySeatId]) return;
@@ -6118,7 +6162,8 @@
               renderAll();
               showToast('已确认清卡，等待其他人核对', 'success');
             },
-            '确认清卡'
+            '确认清卡',
+            previewHtml
           );
           return;
         }
@@ -6890,7 +6935,7 @@
         });
 
         if (rstBtn) rstBtn.addEventListener('click', () => {
-          localStorage.removeItem('jfx_demo_daoge_v15');
+          localStorage.removeItem('jfx_demo_daoge_v16');
           location.href = location.pathname + '?reset=1&t=' + Date.now();
         });
       })();
