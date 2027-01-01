@@ -1812,7 +1812,11 @@
           const rTs = remoteCg.startedAt || remoteCg.updatedAt || 0;
           return rTs >= lTs ? remoteCg : localCg;
         }
-        const base = (remoteCg.updatedAt || 0) >= (localCg.updatedAt || 0) ? remoteCg : localCg;
+        const lUndoSeq = Number(localCg.undoRevealSeq) || 0;
+        const rUndoSeq = Number(remoteCg.undoRevealSeq) || 0;
+        const base = rUndoSeq !== lUndoSeq
+          ? (rUndoSeq > lUndoSeq ? remoteCg : localCg)
+          : ((remoteCg.updatedAt || 0) >= (localCg.updatedAt || 0) ? remoteCg : localCg);
         const other = base === remoteCg ? localCg : remoteCg;
         const mergedHands = {};
         const allPids = new Set([...Object.keys(localCg.hands || {}), ...Object.keys(remoteCg.hands || {})]);
@@ -1936,6 +1940,27 @@
         return out;
       }
 
+      function purgeRoundsForCardGame(sObj, cgId, roundNo, ts, broadcastDelete = false) {
+        if (!sObj || !cgId) return 0;
+        const matched = [];
+        (sObj.rounds || []).forEach(r => {
+          if (!r) return;
+          const byId = r.cardRoundId && r.cardRoundId === cgId;
+          const bySnap = !r.cardRoundId && roundNo && r.cardSnapshot && Number(r.cardSnapshot.roundNo) === Number(roundNo);
+          if (byId || bySnap) matched.push(r.id);
+        });
+        if (!matched.length) return 0;
+        const delSet = new Set(matched);
+        sObj.rounds = (sObj.rounds || []).filter(r => !delSet.has(r.id));
+        sObj.lastActivityAt = sObj.rounds.length ? new Date(sObj.rounds[sObj.rounds.length - 1].timestamp).getTime() : null;
+        if (!sObj.deletedRoundIds) sObj.deletedRoundIds = [];
+        matched.forEach(delId => {
+          if (!sObj.deletedRoundIds.includes(delId)) sObj.deletedRoundIds.push(delId);
+          if (broadcastDelete) publishRoomEvent({ type: 'DELETE_ROUND', roundId: delId, ts: ts || Date.now() });
+        });
+        return matched.length;
+      }
+
       function applyRemoteSession(remote, fromBc = false) {
         if (!remote || remote.roomCode !== state.currentSession.roomCode) return;
         lastRemoteSnapshotTs = Date.now();
@@ -2003,9 +2028,25 @@
           remote.dealConfig || remote.dealScoreConfig || null
         );
         const clearedAt = Math.max(Number(local.cardGameClearedAt) || 0, Number(remote.cardGameClearedAt) || 0);
+        const prevLocalUndoSeq = (local.cardGame && remote.cardGame && local.cardGame.id === remote.cardGame.id) ? (Number(local.cardGame.undoRevealSeq) || 0) : 0;
         let mergedCardGame = mergeCardGame(local.cardGame, remote.cardGame);
         if (mergedCardGame && clearedAt > 0 && (mergedCardGame.updatedAt || mergedCardGame.startedAt || 0) <= clearedAt) {
           mergedCardGame = null;
+        }
+        const remoteUndidReveal = !!(mergedCardGame && !mergedCardGame.fullRevealBy && (Number(mergedCardGame.undoRevealSeq) || 0) > prevLocalUndoSeq);
+        if (remoteUndidReveal) {
+          const dropIds = new Set(
+            mergedRounds.filter(r => r && (r.cardRoundId === mergedCardGame.id || (!r.cardRoundId && r.cardSnapshot && Number(r.cardSnapshot.roundNo) === Number(mergedCardGame.roundNo)))).map(r => r.id)
+          );
+          if (dropIds.size > 0) {
+            dropIds.forEach(id => delRoundSet.add(id));
+            for (let i = mergedRounds.length - 1; i >= 0; i--) {
+              if (dropIds.has(mergedRounds[i].id)) mergedRounds.splice(i, 1);
+            }
+          }
+          cardVerifyPoppedCgId = null;
+          const vmUndo = document.getElementById('cardVerifyModal');
+          if (vmUndo && !vmUndo.classList.contains('hidden')) closeModal('cardVerifyModal');
         }
         state.currentSession = {
           ...local,
@@ -2150,10 +2191,20 @@
         } else if (ev.type === 'CARD_UPDATE' && ev.cardGame) {
           const cgTs = ev.cardGame.updatedAt || ev.cardGame.startedAt || 0;
           if ((Number(s.cardGameClearedAt) || 0) > 0 && cgTs <= Number(s.cardGameClearedAt)) return;
+          const prevUndoSeq = (s.cardGame && s.cardGame.id === ev.cardGame.id) ? (Number(s.cardGame.undoRevealSeq) || 0) : 0;
           s.cardGame = mergeCardGame(s.cardGame, ev.cardGame);
+          const nextUndoSeq = (s.cardGame && s.cardGame.id === ev.cardGame.id) ? (Number(s.cardGame.undoRevealSeq) || 0) : 0;
+          const wasRevealUndone = nextUndoSeq > prevUndoSeq && !s.cardGame.fullRevealBy;
+          if (wasRevealUndone) {
+            purgeRoundsForCardGame(s, s.cardGame.id, s.cardGame.roundNo, ev.ts || Date.now(), false);
+            cardVerifyPoppedCgId = null;
+            const vm = document.getElementById('cardVerifyModal');
+            if (vm && !vm.classList.contains('hidden')) closeModal('cardVerifyModal');
+          }
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal(false);
-          renderCardGamePanel();
+          if (wasRevealUndone) renderAll();
+          else renderCardGamePanel();
         } else if (ev.type === 'CARD_CLEAR') {
           const cAt = Number(ev.clearedAt || ev.ts) || Date.now();
           const curCgTs = (s.cardGame && (s.cardGame.updatedAt || s.cardGame.startedAt)) || 0;
@@ -3501,7 +3552,7 @@
         };
       }
 
-      function recordAutoTransferScore(payerId, receiverId, amount) {
+      function recordAutoTransferScore(payerId, receiverId, amount, targetCg = null) {
         const s = state.currentSession;
         const val = cleanNum(amount);
         if (!payerId || !receiverId || payerId === receiverId || val <= 0) return false;
@@ -3510,7 +3561,7 @@
         s.players.forEach(p => { raw[p.id] = 0; names[p.id] = p.name; });
         raw[payerId] = -val;
         raw[receiverId] = val;
-        const curCg = s.cardGame;
+        const curCg = targetCg || s.cardGame;
         const curCardSnap = buildCurrentRevealedCardSnapshot();
         let targetIdx = curCg ? (s.rounds || []).findIndex(r => r && r.cardRoundId === curCg.id) : -1;
         if (targetIdx === -1 && s.rounds && s.rounds.length > 0) {
@@ -3819,11 +3870,17 @@
         if (isSpectatorRestricted() || !mySeatId) { showToast('请先入座'); return; }
         if (getActivePlayers(s).length < 1) { showToast('当前没有参与中的成员', 'error'); return; }
         const cg = s.cardGame;
-        if (cg && cg.hands && Object.keys(cg.hands).length > 0 && !cg.fullRevealBy) {
-          showToast('本轮还未结束，可点左侧「本局作废」重新抽卡', 'error');
-          return;
+        if (cg && cg.hands && Object.keys(cg.hands).length > 0) {
+          if (!cg.fullRevealBy) {
+            showToast('本轮还未结束，可点左侧「本局作废」重新抽卡', 'error');
+            return;
+          }
+          const pendingConfirm = getUnconfirmedPlayers(cg);
+          if (pendingConfirm.length > 0) {
+            showToast(`还有人未确认卡片（${pendingConfirm.map(x => x.name).join('、')}），请等全员确认后再开新一局`, 'error');
+            return;
+          }
         }
-        // Once someone has revealed, allow dealing next round (next round locks reveal until previous round is confirmed)
         executeDealCards(false);
       }
 
@@ -6241,30 +6298,14 @@
               curCg.confirmedOrder = [];
               curCg.autoScoredBy = {};
               curCg.fullRevealSnapshot = null;
+              curCg.undoRevealSeq = (Number(curCg.undoRevealSeq) || 0) + 1;
               if (Array.isArray(curCg.history)) {
                 curCg.history = curCg.history.filter(h => h && h.id !== curCg.id);
               }
               curCg.updatedAt = now;
               // Remove ALL rounds generated by this card reveal (both 0-score placeholder & already-confirmed score entries)
               const sCur = state.currentSession;
-              const matchedRoundIds = [];
-              (sCur.rounds || []).forEach(r => {
-                if (!r) return;
-                const matchById = r.cardRoundId && r.cardRoundId === curCg.id;
-                const matchBySnap = !r.cardRoundId && r.cardSnapshot && r.cardSnapshot.roundNo && curCg.roundNo
-                  && r.cardSnapshot.roundNo === curCg.roundNo && r.cardSnapshot.fullRevealBy === mySeatId;
-                if (matchById || matchBySnap) matchedRoundIds.push(r.id);
-              });
-              if (matchedRoundIds.length > 0) {
-                const delSet = new Set(matchedRoundIds);
-                sCur.rounds = (sCur.rounds || []).filter(r => !delSet.has(r.id));
-                sCur.lastActivityAt = sCur.rounds.length ? new Date(sCur.rounds[sCur.rounds.length - 1].timestamp).getTime() : null;
-                if (!sCur.deletedRoundIds) sCur.deletedRoundIds = [];
-                matchedRoundIds.forEach(delId => {
-                  if (!sCur.deletedRoundIds.includes(delId)) sCur.deletedRoundIds.push(delId);
-                  publishRoomEvent({ type: 'DELETE_ROUND', roundId: delId, ts: now });
-                });
-              }
+              purgeRoundsForCardGame(sCur, curCg.id, curCg.roundNo, now, true);
               publishRoomEvent({ type: 'CARD_UPDATE', cardGame: curCg, ts: now });
               renderAll();
               showToast('已撤回清卡并清除本轮记录');
@@ -6428,12 +6469,12 @@
               if (pay && pay.amount > 0) {
                 if (!pg.autoScoredBy) pg.autoScoredBy = {};
                 pg.autoScoredBy[mySeatId] = true;
-                if (recordAutoTransferScore(mySeatId, pay.winnerId, pay.amount)) {
+                if (recordAutoTransferScore(mySeatId, pay.winnerId, pay.amount, pg)) {
                   autoPayToast = `已自动记给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
                 }
               } else if (!getActiveDealScoreConfig().autoScore && pg.fullRevealBy !== mySeatId) {
                 const manualAmt = clampScore(parseFloat(document.getElementById('cardVerifyManualScoreInput')?.value) || 0);
-                if (manualAmt > 0 && recordAutoTransferScore(mySeatId, pg.fullRevealBy, manualAmt)) {
+                if (manualAmt > 0 && recordAutoTransferScore(mySeatId, pg.fullRevealBy, manualAmt, pg)) {
                   const wObj = state.currentSession.players.find(p => p.id === pg.fullRevealBy);
                   autoPayToast = `已记录：记给「${wObj ? wObj.name : '清卡人'}」${fmtNum(manualAmt)}`;
                 }
@@ -6773,19 +6814,40 @@
               else if (p.id === posId) v = Math.max(0, cleanNum(v - myPaid));
               newRaw[p.id] = v;
             });
+            const nowUndo = Date.now();
+            const cgCur = s.cardGame;
+            const isActiveCardRound = !!(cgCur && cgCur.fullRevealBy && r.cardRoundId && r.cardRoundId === cgCur.id);
+            if (isActiveCardRound) {
+              if (cgCur.confirmedCheckBy) delete cgCur.confirmedCheckBy[mySeatId];
+              if (cgCur.autoScoredBy) delete cgCur.autoScoredBy[mySeatId];
+              if (Array.isArray(cgCur.confirmedOrder)) cgCur.confirmedOrder = cgCur.confirmedOrder.filter(id => id !== mySeatId);
+              cgCur.updatedAt = nowUndo;
+            }
             const remainingTotal = Object.values(newRaw).reduce((a, b) => a + (b > 0 ? b : 0), 0);
-            if (remainingTotal <= 0) {
+            if (remainingTotal <= 0 && !isActiveCardRound) {
               if (!s.deletedRoundIds) s.deletedRoundIds = [];
               s.deletedRoundIds.push(rid);
               s.rounds = s.rounds.filter(x => x.id !== rid);
               s.lastActivityAt = s.rounds.length ? new Date(s.rounds[s.rounds.length - 1].timestamp).getTime() : null;
-              publishRoomEvent({ type: 'DELETE_ROUND', roundId: rid, ts: Date.now() });
+              publishRoomEvent({ type: 'DELETE_ROUND', roundId: rid, ts: nowUndo });
             } else {
               const out = calculateRoundOutcome(s, newRaw, rid);
               const nextOwners = (r.owners || []).filter(id => id !== mySeatId);
-              const updated = { ...r, entries: out.entries, totalFee: out.totalFee, owners: nextOwners, editedAt: Date.now() };
+              const nextSnap = isActiveCardRound ? buildCurrentRevealedCardSnapshot() : r.cardSnapshot;
+              const updated = {
+                ...r,
+                entries: remainingTotal <= 0 ? {} : out.entries,
+                totalFee: remainingTotal <= 0 ? 0 : out.totalFee,
+                owners: nextOwners,
+                cardSnapshot: nextSnap || null,
+                editedAt: nowUndo
+              };
               s.rounds[idx] = updated;
-              publishRoomEvent({ type: 'EDIT_ROUND', round: updated, ts: Date.now() });
+              publishRoomEvent({ type: 'EDIT_ROUND', round: updated, ts: nowUndo });
+            }
+            if (isActiveCardRound) {
+              cardVerifyPoppedCgId = null;
+              publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cgCur, ts: nowUndo });
             }
             renderAll();
             showToast('已撤回你的记分', 'success');
