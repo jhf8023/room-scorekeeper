@@ -1227,7 +1227,8 @@
       const TOPIC_PREFIX = 'jfx_sync_v7/';
       const BROKERS = [
         'wss://broker.emqx.io:8084/mqtt',
-        'wss://broker.hivemq.com:8884/mqtt'
+        'wss://broker.hivemq.com:8884/mqtt',
+        'wss://mqtt.eclipseprojects.io/mqtt'
       ];
       const EDIT_WINDOW_MS = 1 * 60 * 1000; // 1 minute edit/undo/merge window
       const AUTO_ARCHIVE_MS = 1 * 60 * 60 * 1000; // 1 hour inactivity auto-archive & new game
@@ -1670,10 +1671,37 @@
         })();
       }
 
+      function loadScriptRace(urls, checkFn) {
+        if (checkFn()) return Promise.resolve(true);
+        return new Promise((resolve) => {
+          let settled = false;
+          let remaining = urls.length;
+          const finish = (ok) => {
+            if (settled) return;
+            settled = true;
+            resolve(ok);
+          };
+          const masterTm = setTimeout(() => finish(checkFn()), 5000);
+          urls.forEach(src => {
+            const sc = document.createElement('script');
+            sc.src = src;
+            sc.async = true;
+            sc.onload = () => {
+              if (checkFn()) { clearTimeout(masterTm); finish(true); }
+              else if (--remaining <= 0) { clearTimeout(masterTm); finish(checkFn()); }
+            };
+            sc.onerror = () => {
+              if (--remaining <= 0) { clearTimeout(masterTm); finish(checkFn()); }
+            };
+            document.head.appendChild(sc);
+          });
+        });
+      }
+
       function ensureMqttLoaded() {
         if (typeof window.mqtt !== 'undefined') return Promise.resolve(true);
         if (mqttLoadPromise) return mqttLoadPromise;
-        mqttLoadPromise = loadScriptSequential(MQTT_CDNS, () => typeof window.mqtt !== 'undefined')
+        mqttLoadPromise = loadScriptRace(MQTT_CDNS, () => typeof window.mqtt !== 'undefined')
           .finally(() => { mqttLoadPromise = null; });
         return mqttLoadPromise;
       }
@@ -1969,7 +1997,11 @@
         );
 
         const useRemoteMeta = (remote.updatedAt || 0) >= (local.updatedAt || 0);
-        const prevSig = `${local.updatedAt || 0}|${(local.players || []).length}|${(local.rounds || []).length}|${local.cardGame ? (local.cardGame.id + '_' + (local.cardGame.updatedAt || 0)) : ''}|${local.cardGameClearedAt || 0}|${JSON.stringify(local.dealConfig || local.dealScoreConfig || null)}`;
+        const sessionSig = obj => {
+          const pSig = (obj.players || []).map(p => `${p.id}:${p.name}:${Number.isInteger(p.avatarIdx) ? p.avatarIdx : ''}:${p.resting ? 1 : 0}:${p.profileVer || 0}`).join(',');
+          return `${obj.updatedAt || 0}|${pSig}|${(obj.rounds || []).length}|${obj.title || ''}|${obj.seatsLocked ? 1 : 0}|${JSON.stringify(obj.feeConfig || null)}|${obj.cardGame ? (obj.cardGame.id + '_' + (obj.cardGame.updatedAt || 0)) : ''}|${obj.cardGameClearedAt || 0}|${JSON.stringify(obj.dealConfig || obj.dealScoreConfig || null)}`;
+        };
+        const prevSig = sessionSig(local);
         const nextDealCfg = mergeDealConfig(
           local.dealConfig || local.dealScoreConfig || null,
           remote.dealConfig || remote.dealScoreConfig || null
@@ -2002,7 +2034,8 @@
         };
         syncLocalDealVarsFromRoom();
         const nextS = state.currentSession;
-        const nextSig = `${nextS.updatedAt || 0}|${(nextS.players || []).length}|${(nextS.rounds || []).length}|${nextS.cardGame ? (nextS.cardGame.id + '_' + (nextS.cardGame.updatedAt || 0)) : ''}|${nextS.cardGameClearedAt || 0}|${JSON.stringify(nextS.dealConfig || nextS.dealScoreConfig || null)}`;
+        (nextS.players || []).forEach(p => propagatePlayerNameAcrossRoom(p));
+        const nextSig = sessionSig(nextS);
 
         syncLocalDealVarsFromRoom();
         syncRemoteLastArchive(remote);
@@ -2012,6 +2045,8 @@
           if (!dealEnabled) closeModal('dealModal');
           else renderDealModalBody();
         }
+        const smOpen = document.getElementById('seatModal');
+        if (smOpen && !smOpen.classList.contains('hidden')) renderSeatAvatarPicker();
         if (checkAutoArchive()) return;
         if (nextSig !== prevSig) {
           renderAll();
@@ -2353,7 +2388,7 @@
               if (myGen !== connectionGen) return;
               entry.status = 'online';
               refreshSyncState();
-              client.subscribe({ [topicState]: { qos: 1 }, [topicEvent]: { qos: 0 } }, () => {
+              client.subscribe([topicState, topicEvent], { qos: 1 }, () => {
                 if (myGen !== connectionGen) return;
                 const reqTs = Date.now();
                 if (publishOnConnect) {
@@ -3106,7 +3141,7 @@
             if (!!a.resting !== !!b.resting) return a.resting ? 1 : -1;
             return 0;
           });
-          const usedAvatarInRender = new Set();
+          const effAvatarMap = getEffectiveAvatarMap(s);
           wrap.innerHTML = `<div class="${gridCls}">
             ${orderedPlayers.map((p, idx) => {
               const st = statsById[p.id] || { netTotal: 0, feeTotal: 0 };
@@ -3135,17 +3170,7 @@
                 ? '<span class="absolute top-1 right-1 z-10 px-1.5 py-[2px] rounded-full bg-slate-200/90 dark:bg-indigo-950/80 text-slate-600 dark:text-indigo-200 text-[10px] leading-none font-bold">休息中</span>'
                 : (isMe ? '<span class="absolute top-1 right-1 z-10 px-1.5 py-[2px] rounded-full bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-amber-400 dark:to-amber-500 text-white dark:text-indigo-950 text-[10px] leading-none font-extrabold shadow-sm">我</span>' : (isWaiting ? '<span class="absolute top-1 right-1 z-10 px-1.5 py-[2px] rounded-full bg-indigo-100/90 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-200 text-[10px] leading-none font-semibold">待进入</span>' : ''));
               const animDelay = (idx * 0.75).toFixed(2) + 's';
-              // Strict uniqueness: never allow two seats on screen to share the same character
-              let portraitIdx = (Number.isInteger(p.avatarIdx) && p.avatarIdx >= 0 && p.avatarIdx < SEAT_PORTRAITS.length && !usedAvatarInRender.has(p.avatarIdx))
-                ? p.avatarIdx
-                : -1;
-              if (portraitIdx === -1) {
-                for (let k = 0; k < SEAT_PORTRAITS.length; k++) {
-                  if (!usedAvatarInRender.has(k)) { portraitIdx = k; break; }
-                }
-                if (portraitIdx === -1) portraitIdx = idx % SEAT_PORTRAITS.length;
-              }
-              usedAvatarInRender.add(portraitIdx);
+              const portraitIdx = effAvatarMap.has(p.id) ? effAvatarMap.get(p.id) : (idx % SEAT_PORTRAITS.length);
               const portraitSrc = SEAT_PORTRAITS[portraitIdx];
               return `
                 <button type="button" data-card-player="${p.id}" class="min-w-0 jfx-seat-card ${meCls} rounded-2xl overflow-hidden flex flex-col items-stretch text-center transition-all active:scale-[0.97] ${flashCls} ${isResting ? 'opacity-65' : (isWaiting ? 'opacity-75' : '')}">
@@ -4589,6 +4614,14 @@
         const s = state.currentSession;
         connectRealtimeRoom(s.roomCode, s.roomPin);
       });
+      setInterval(() => {
+        if (document.visibilityState !== 'visible') return;
+        const hasLive = mqttConns.some(c => c.client && c.client.connected);
+        if (!hasLive && syncState !== 'connecting') {
+          const s = state.currentSession;
+          connectRealtimeRoom(s.roomCode, s.roomPin);
+        }
+      }, 15000);
 
       // ================= MODALS =================
       function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
