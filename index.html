@@ -6,6 +6,9 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>记分侠</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="dns-prefetch" href="https://broker.emqx.io">
   <script>
     // Apply theme before paint to prevent FOUC
     (function() {
@@ -1232,6 +1235,18 @@
 
       const COLORS = ['#4f46e5', '#0f766e', '#b45309', '#be123c', '#1d4ed8', '#7c3aed', '#047857', '#c2410c'];
       const CLIENT_ID = 'u_' + Math.random().toString(36).slice(2, 10);
+      const DEVICE_UID = (() => {
+        try {
+          let id = localStorage.getItem('jfx_device_uid');
+          if (!id) {
+            id = 'usr_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+            localStorage.setItem('jfx_device_uid', id);
+          }
+          return id;
+        } catch (e) {
+          return 'usr_' + Math.random().toString(36).slice(2, 12);
+        }
+      })();
 
       const LOCK_SVG = '<svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
 
@@ -1627,6 +1642,7 @@
 
       const MQTT_CDNS = [
         'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js',
+        'https://registry.npmmirror.com/mqtt/5.10.1/files/dist/mqtt.min.js',
         'https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.10.1/mqtt.min.js',
         'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js'
       ];
@@ -1740,8 +1756,13 @@
           if (!ex) {
             map.set(p.id, p);
           } else {
-            const useRemote = (p.updatedAt || 0) >= (ex.updatedAt || 0);
-            map.set(p.id, useRemote ? p : ex);
+            const rVer = Number(p.profileVer) || 0;
+            const lVer = Number(ex.profileVer) || 0;
+            const useRemote = rVer !== lVer ? (rVer > lVer) : ((p.updatedAt || 0) >= (ex.updatedAt || 0));
+            const win = useRemote ? p : ex;
+            const lose = useRemote ? ex : p;
+            const mergedPrev = Array.from(new Set([...(lose.prevNames || []), ...(win.prevNames || [])].filter(n => n && n !== win.name)));
+            map.set(p.id, { ...win, userId: win.userId || lose.userId || null, prevNames: mergedPrev });
           }
         });
         return Array.from(map.values()).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
@@ -2015,15 +2036,13 @@
 
         if (ev.type === 'SEAT_JOIN' && ev.player) {
           s.players = mergePlayers(s.players, [ev.player], s.deletedPlayerIds);
-          // Sync renamed player's display name into local rounds
-          (s.rounds || []).forEach(r => {
-            if (r.playerNames && r.playerNames[ev.player.id]) {
-              r.playerNames[ev.player.id] = ev.player.name;
-            }
-          });
+          const mergedP = s.players.find(x => x.id === ev.player.id) || ev.player;
+          propagatePlayerNameAcrossRoom(mergedP);
           s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
           saveLocal(false);
           renderAll();
+          const sm = document.getElementById('seatModal');
+          if (sm && !sm.classList.contains('hidden')) renderSeatAvatarPicker();
         } else if (ev.type === 'ADD_ROUND' && ev.round) {
           const delSet = new Set(s.deletedRoundIds || []);
           const alreadyAbsorbed = s.rounds.some(r => r.id === ev.round.id || (Array.isArray(r.mergedIds) && r.mergedIds.includes(ev.round.id)));
@@ -2324,9 +2343,9 @@
             const client = window.mqtt.connect(brokerUrl, {
               clientId: `${CLIENT_ID}_${idx}_` + Math.random().toString(36).slice(2, 5),
               clean: true,
-              connectTimeout: 5000,
-              reconnectPeriod: 1500,
-              keepalive: 15
+              connectTimeout: 4500,
+              reconnectPeriod: 1000,
+              keepalive: 10
             });
             entry.client = client;
 
@@ -2355,8 +2374,10 @@
               });
             });
 
+            client.on('packetreceive', () => { lastMqttRecvAt = Date.now(); });
             client.on('message', (topic, payload) => {
               if (myGen !== connectionGen) return;
+              lastMqttRecvAt = Date.now();
               try {
                 const msg = JSON.parse(payload.toString());
                 if (!msg || msg.sender === CLIENT_ID) return;
@@ -2466,7 +2487,7 @@
         saveLocal();
         const tk = customTopicKey || roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
         const evStr = JSON.stringify({ sender: CLIENT_ID, event: eventObj });
-        const evQos = (customTopicKey || eventObj.type === 'PIN_CHANGED' || eventObj.type === 'ARCHIVE' || eventObj.type === 'DEAL_CONFIG' || eventObj.type === 'ROOM_META') ? 1 : 0;
+        const evQos = (customTopicKey || eventObj.type === 'PIN_CHANGED' || eventObj.type === 'ARCHIVE' || eventObj.type === 'DEAL_CONFIG' || eventObj.type === 'ROOM_META' || eventObj.type === 'SEAT_JOIN') ? 1 : 0;
         mqttConns.forEach(entry => {
           if (!entry.client || !entry.client.connected) return;
           try {
@@ -2490,7 +2511,7 @@
             });
           };
           if (retainedStateTimer) clearTimeout(retainedStateTimer);
-          if (includeArch || eventObj.type === 'DEAL_CONFIG' || eventObj.type === 'ROOM_META') flushState();
+          if (includeArch || eventObj.type === 'DEAL_CONFIG' || eventObj.type === 'ROOM_META' || eventObj.type === 'SEAT_JOIN') flushState();
           else retainedStateTimer = setTimeout(flushState, 600);
         }
       }
@@ -2802,17 +2823,31 @@
       function computeSessionStats(session) {
         const map = {};
         const idToKey = {};
+        const uidToKey = {};
         const nameToKey = {};
         (session.players || []).forEach(p => {
           const nk = normPlayerName(p.name);
-          const key = (nk && nameToKey[nk]) || p.id;
+          const pUid = p.userId || null;
+          let key = (pUid && uidToKey[pUid]) || idToKey[p.id] || (nk && nameToKey[nk]) || null;
+          if (!key && Array.isArray(p.prevNames)) {
+            for (const pn of p.prevNames) {
+              const pnk = normPlayerName(pn);
+              if (pnk && nameToKey[pnk]) { key = nameToKey[pnk]; break; }
+            }
+          }
+          if (!key) key = pUid || p.id;
           if (!map[key]) {
-            map[key] = { id: p.id, mergedIds: [p.id], name: p.name, color: p.color, rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
-            if (nk) nameToKey[nk] = key;
-          } else if (!map[key].mergedIds.includes(p.id)) {
-            map[key].mergedIds.push(p.id);
+            map[key] = { id: p.id, userId: pUid, mergedIds: [p.id], prevNames: [...(p.prevNames || [])], name: p.name, color: p.color, rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
+          } else {
+            if (!map[key].mergedIds.includes(p.id)) map[key].mergedIds.push(p.id);
+            map[key].name = p.name;
+            if (pUid && !map[key].userId) map[key].userId = pUid;
+            if (Array.isArray(p.prevNames)) map[key].prevNames = Array.from(new Set([...map[key].prevNames, ...p.prevNames]));
           }
           idToKey[p.id] = key;
+          if (pUid) uidToKey[pUid] = key;
+          if (nk) nameToKey[nk] = key;
+          (p.prevNames || []).forEach(pn => { const pnk = normPlayerName(pn); if (pnk) nameToKey[pnk] = key; });
         });
         (session.rounds || []).forEach(r => {
           Object.keys(r.entries || {}).forEach(pid => {
@@ -2843,23 +2878,36 @@
 
       function computeAllTimeStats() {
         const roomArchives = getRoomArchives();
-        const sessions = [...roomArchives, state.currentSession].filter(s => s.rounds && s.rounds.length > 0);
-        // Aggregate by playerId or normalized nickname so rejoining/switching devices doesn't split history
+        const sessions = [...roomArchives, state.currentSession]
+          .filter(s => s && s.rounds && s.rounds.length > 0)
+          .sort((a, b) => (Number(a.startedAt || a.endedAt || 0) - Number(b.startedAt || b.endedAt || 0)));
         const byKey = {};
+        const uidToKey = {};
         const idToKey = {};
         const nameToKey = {};
         sessions.forEach(sess => {
           computeSessionStats(sess).forEach((st, idx) => {
             const nk = normPlayerName(st.name);
+            const stUid = st.userId || null;
             const allIds = Array.isArray(st.mergedIds) && st.mergedIds.length ? st.mergedIds : [st.id];
-            let key = null;
-            for (const pid of allIds) {
-              if (idToKey[pid]) { key = idToKey[pid]; break; }
+            let key = (stUid && uidToKey[stUid]) || null;
+            if (!key) {
+              for (const pid of allIds) {
+                if (idToKey[pid]) { key = idToKey[pid]; break; }
+              }
             }
             if (!key && nk && nameToKey[nk]) key = nameToKey[nk];
-            if (!key) key = st.id || (nk ? `name_${nk}` : `idx_${idx}`);
+            if (!key && Array.isArray(st.prevNames)) {
+              for (const pn of st.prevNames) {
+                const pnk = normPlayerName(pn);
+                if (pnk && nameToKey[pnk]) { key = nameToKey[pnk]; break; }
+              }
+            }
+            if (!key) key = stUid || st.id || (nk ? `name_${nk}` : `idx_${idx}`);
+            if (stUid) uidToKey[stUid] = key;
             allIds.forEach(pid => { if (pid) idToKey[pid] = key; });
             if (nk) nameToKey[nk] = key;
+            (st.prevNames || []).forEach(pn => { const pnk = normPlayerName(pn); if (pnk) nameToKey[pnk] = key; });
             if (!byKey[key]) {
               byKey[key] = { id: key, name: st.name, color: st.color || COLORS[idx % COLORS.length], rawTotal: 0, feeTotal: 0, netTotal: 0, plusCnt: 0, minusCnt: 0 };
             } else {
@@ -4056,17 +4104,47 @@
 
       function computeLuckStats(sessions) {
         const byKey = new Map();
-        const ensure = (pid, name, color) => {
-          const k = name || pid || '成员';
-          if (!byKey.has(k)) {
-            byKey.set(k, { name: k, color: color || '#6366f1', pairCount: 0, pairCards: 0, pairSaved: 0, collidedCards: 0, mixWinCount: 0, mixWinScore: 0, totalCards: 0, games: 0 });
-          }
-          return byKey.get(k);
-        };
-        const playerColorMap = new Map();
-        (sessions || []).forEach(sess => {
-          (sess.players || []).forEach(p => { if (p && p.name) playerColorMap.set(p.name, p.color); });
+        const pidToCanonical = new Map();
+        const nameToCanonical = new Map();
+        const canonicalInfo = new Map();
+        const sortedSessions = [...(sessions || [])]
+          .filter(Boolean)
+          .sort((a, b) => (Number(a.startedAt || a.endedAt || 0) - Number(b.startedAt || b.endedAt || 0)));
+        const allPlayerSources = [...sortedSessions.map(x => x.players || []), (state.currentSession && state.currentSession.players) || []];
+        allPlayerSources.forEach(pList => {
+          pList.forEach(p => {
+            if (!p || !p.id) return;
+            const nk = normPlayerName(p.name);
+            let canon = (p.userId && canonicalInfo.has(p.userId)) ? p.userId : (pidToCanonical.get(p.id) || (nk && nameToCanonical.get(nk)) || null);
+            if (!canon && Array.isArray(p.prevNames)) {
+              for (const pn of p.prevNames) {
+                const pnk = normPlayerName(pn);
+                if (pnk && nameToCanonical.has(pnk)) { canon = nameToCanonical.get(pnk); break; }
+              }
+            }
+            if (!canon) canon = p.userId || p.id;
+            pidToCanonical.set(p.id, canon);
+            if (nk) nameToCanonical.set(nk, canon);
+            (p.prevNames || []).forEach(pn => { const pnk = normPlayerName(pn); if (pnk) nameToCanonical.set(pnk, canon); });
+            canonicalInfo.set(canon, { name: p.name || '成员', color: p.color || '#6366f1' });
+          });
         });
+        const playerColorMap = new Map();
+        canonicalInfo.forEach(info => { if (info.name) playerColorMap.set(info.name, info.color); });
+        const ensure = (pid, name, color) => {
+          const nk = normPlayerName(name);
+          const canon = (pid && pidToCanonical.get(pid)) || (nk && nameToCanonical.get(nk)) || pid || name || '成员';
+          const info = canonicalInfo.get(canon);
+          const dispName = (info && info.name) || name || pid || '成员';
+          const dispColor = (info && info.color) || color || '#6366f1';
+          if (!byKey.has(canon)) {
+            byKey.set(canon, { name: dispName, color: dispColor, pairCount: 0, pairCards: 0, pairSaved: 0, collidedCards: 0, mixWinCount: 0, mixWinScore: 0, totalCards: 0, games: 0 });
+          } else {
+            byKey.get(canon).name = dispName;
+            if (dispColor) byKey.get(canon).color = dispColor;
+          }
+          return byKey.get(canon);
+        };
 
         (sessions || []).forEach((sess, sIdx) => {
           const seenRoundNos = new Set();
@@ -4470,16 +4548,29 @@
       }
 
       let lastHiddenAt = 0;
+      let lastMqttRecvAt = 0;
+      let resumeWatchdogTimer = null;
+      const IS_SAFARI = /^((?!chrome|android).)*safari/i.test(navigator.userAgent || '');
       function handlePageResume() {
         checkAutoArchive();
         const awayMs = lastHiddenAt ? (Date.now() - lastHiddenAt) : 0;
         lastHiddenAt = 0;
+        if (resumeWatchdogTimer) { clearTimeout(resumeWatchdogTimer); resumeWatchdogTimer = null; }
         const hasLiveConn = mqttConns.some(e => e.client && e.client.connected);
-        if (!hasLiveConn || awayMs > 60000) {
-          const s = state.currentSession;
-          connectRealtimeRoom(s.roomCode, s.roomPin);
+        const sNow = state.currentSession;
+        if (!hasLiveConn || awayMs > 45000 || (IS_SAFARI && awayMs > 6000)) {
+          connectRealtimeRoom(sNow.roomCode, sNow.roomPin);
         } else {
+          const resumeTs = Date.now();
           forceSyncRoom(false);
+          if (awayMs > 2500) {
+            resumeWatchdogTimer = setTimeout(() => {
+              resumeWatchdogTimer = null;
+              if (lastMqttRecvAt < resumeTs && document.visibilityState === 'visible') {
+                connectRealtimeRoom(state.currentSession.roomCode, state.currentSession.roomPin);
+              }
+            }, 1200);
+          }
         }
         startAutoArchiveTimer();
         syncCountdownTimer();
@@ -4525,26 +4616,88 @@
 
       let selectedSeatAvatarIdx = 0;
 
+      function getEffectiveAvatarMap(s) {
+        const map = new Map();
+        const used = new Set();
+        const list = (s && Array.isArray(s.players)) ? s.players : [];
+        list.forEach(p => {
+          if (p && p.id && Number.isInteger(p.avatarIdx) && p.avatarIdx >= 0 && p.avatarIdx < SEAT_PORTRAITS.length && !used.has(p.avatarIdx)) {
+            map.set(p.id, p.avatarIdx);
+            used.add(p.avatarIdx);
+          }
+        });
+        list.forEach((p, idx) => {
+          if (!p || !p.id || map.has(p.id)) return;
+          let picked = -1;
+          for (let k = 0; k < SEAT_PORTRAITS.length; k++) {
+            if (!used.has(k)) { picked = k; break; }
+          }
+          if (picked === -1) picked = idx % SEAT_PORTRAITS.length;
+          map.set(p.id, picked);
+          used.add(picked);
+        });
+        return map;
+      }
+
+      function getTakenAvatarSet(s, excludePid = null) {
+        const eff = getEffectiveAvatarMap(s);
+        const taken = new Set();
+        eff.forEach((avIdx, pid) => {
+          if (pid !== excludePid) taken.add(avIdx);
+        });
+        return taken;
+      }
+
       function getFirstUnusedAvatarIdx(s, excludePid = null) {
-        const used = new Set((s.players || []).filter(p => p.id !== excludePid && Number.isInteger(p.avatarIdx)).map(p => p.avatarIdx));
+        const used = getTakenAvatarSet(s, excludePid);
         for (let i = 0; i < SEAT_PORTRAITS.length; i++) {
           if (!used.has(i)) return i;
         }
         return (s.players || []).length % SEAT_PORTRAITS.length;
       }
 
+      function propagatePlayerNameAcrossRoom(playerObj) {
+        if (!playerObj || !playerObj.id || !playerObj.name) return;
+        const s = state.currentSession;
+        const pid = playerObj.id;
+        const uid = playerObj.userId || null;
+        const newName = playerObj.name;
+        const patchRounds = (roundsArr, playersArr) => {
+          const matchedPids = new Set([pid]);
+          if (uid && Array.isArray(playersArr)) {
+            playersArr.forEach(p => { if (p && p.id && p.userId === uid) { matchedPids.add(p.id); p.name = newName; } });
+          }
+          (roundsArr || []).forEach(r => {
+            if (r && r.playerNames) {
+              matchedPids.forEach(mpid => {
+                if (r.playerNames[mpid] !== undefined) r.playerNames[mpid] = newName;
+              });
+            }
+            if (r && r.cardSnapshot && Array.isArray(r.cardSnapshot.list)) {
+              r.cardSnapshot.list.forEach(item => {
+                if (item && matchedPids.has(item.pid)) item.name = newName;
+              });
+            }
+          });
+        };
+        patchRounds(s.rounds, s.players);
+        (state.archives || []).forEach(a => {
+          if (a && a.roomCode === s.roomCode) patchRounds(a.rounds, a.players);
+        });
+      }
+
       function renderSeatAvatarPicker() {
         const box = document.getElementById('seatAvatarPicker');
         if (!box) return;
         const s = state.currentSession;
-        const takenByOthers = new Set((s.players || []).filter(p => p.id !== mySeatId && Number.isInteger(p.avatarIdx)).map(p => p.avatarIdx));
+        const takenByOthers = getTakenAvatarSet(s, mySeatId);
         box.innerHTML = SEAT_PORTRAITS.map((src, i) => {
-          const act = i === selectedSeatAvatarIdx;
+          const act = i === selectedSeatAvatarIdx && !takenByOthers.has(i);
           const used = takenByOthers.has(i);
           return `
-            <button type="button" data-pick-avatar="${i}" ${used ? 'data-avatar-taken="1"' : ''} class="relative w-14 h-14 rounded-full overflow-hidden bg-indigo-50/90 transition-all ${used ? 'opacity-35 grayscale-[50%] cursor-not-allowed border border-slate-300/50 dark:border-slate-700' : (act ? 'ring-2 ring-indigo-600 dark:ring-amber-400 scale-[1.05] shadow-md active:scale-95' : 'border border-slate-200/70 dark:border-slate-700 opacity-90 hover:opacity-100 active:scale-95')}">
+            <button type="button" data-pick-avatar="${i}" ${used ? 'data-avatar-taken="1" disabled aria-disabled="true"' : ''} class="relative w-14 h-14 rounded-full overflow-hidden bg-indigo-50/90 transition-all ${used ? 'opacity-35 grayscale-[60%] cursor-not-allowed border border-slate-300/50 dark:border-slate-700' : (act ? 'ring-2 ring-indigo-600 dark:ring-amber-400 scale-[1.05] shadow-md active:scale-95' : 'border border-slate-200/70 dark:border-slate-700 opacity-90 hover:opacity-100 active:scale-95')}">
               <img src="${src}" alt="角色${i + 1}" class="w-full h-full object-cover object-top">
-              ${used ? '<span class="absolute inset-x-0 bottom-0 py-0.5 bg-slate-950/80 text-white text-[10px] leading-none font-bold text-center">已占</span>' : ''}
+              ${used ? '<span class="absolute inset-x-0 bottom-0 py-0.5 bg-slate-950/85 text-white text-[10px] leading-none font-bold text-center">已占用</span>' : ''}
             </button>
           `;
         }).join('');
@@ -4575,8 +4728,9 @@
         }
         document.getElementById('seatNameInput').value = defaultName;
         const avatarSec = document.getElementById('seatAvatarSection');
-        if (myP && Number.isInteger(myP.avatarIdx)) {
-          selectedSeatAvatarIdx = myP.avatarIdx;
+        if (myP) {
+          const effMap = getEffectiveAvatarMap(s);
+          selectedSeatAvatarIdx = effMap.has(myP.id) ? effMap.get(myP.id) : (Number.isInteger(myP.avatarIdx) ? myP.avatarIdx : getFirstUnusedAvatarIdx(s, mySeatId));
           if (avatarSec) avatarSec.classList.remove('hidden');
           renderSeatAvatarPicker();
         } else {
@@ -4600,20 +4754,32 @@
 
         const myP = s.players.find(p => p.id === mySeatId);
         if (myP) {
-          const takenNow = new Set((s.players || []).filter(p => p.id !== mySeatId && Number.isInteger(p.avatarIdx)).map(p => p.avatarIdx));
+          const takenNow = getTakenAvatarSet(s, mySeatId);
           if (takenNow.has(selectedSeatAvatarIdx)) {
-            selectedSeatAvatarIdx = getFirstUnusedAvatarIdx(s, mySeatId);
+            showToast('该头像已被其他成员占用，请选择其他头像', 'error');
+            renderSeatAvatarPicker();
+            return;
           }
           try {
             localStorage.setItem('jfx_last_nickname', name);
             localStorage.setItem('jfx_last_avatar_idx', String(selectedSeatAvatarIdx));
           } catch (e) {}
+          const oldName = (myP.name || '').trim();
+          if (oldName && oldName !== name) {
+            myP.prevNames = Array.from(new Set([...(myP.prevNames || []), oldName]));
+          }
+          myP.userId = myP.userId || DEVICE_UID;
           myP.name = name;
           myP.avatarIdx = selectedSeatAvatarIdx;
+          myP.profileVer = (Number(myP.profileVer) || 0) + 1;
           myP.updatedAt = Date.now();
-          s.rounds.forEach(r => { if (r.playerNames && r.playerNames[myP.id]) r.playerNames[myP.id] = name; });
-          publishRoomEvent({ type: 'SEAT_JOIN', player: myP, ts: Date.now() });
-          showToast(`已更新座位「${name}」`, 'success');
+          propagatePlayerNameAcrossRoom(myP);
+          const seatEv = { type: 'SEAT_JOIN', player: myP, ts: myP.updatedAt };
+          publishRoomEvent(seatEv);
+          if (bc) {
+            try { bc.postMessage({ type: 'EVENT', sender: CLIENT_ID, topicKey: roomTopicKey(s.roomCode, s.roomPin), event: seatEv }); } catch (e) {}
+          }
+          showToast(`已更新座位「${name}」并同步全房`, 'success');
         } else {
           if (s.seatsLocked) {
             showToast('座位已锁定，新成员仅可围观', 'error');
@@ -4628,18 +4794,26 @@
             localStorage.setItem('jfx_last_nickname', name);
             localStorage.setItem('jfx_last_avatar_idx', String(assignedAvatarIdx));
           } catch (e) {}
+          const nowTs = Date.now();
           const np = {
             id: uid('seat'),
+            userId: DEVICE_UID,
             name,
+            prevNames: [],
             avatarIdx: assignedAvatarIdx,
             color: COLORS[s.players.length % COLORS.length],
-            joinedAt: Date.now(),
-            updatedAt: Date.now()
+            profileVer: 1,
+            joinedAt: nowTs,
+            updatedAt: nowTs
           };
           s.players.push(np);
           mySeatId = np.id;
           saveMySeatId(s.roomCode, s.roomPin, mySeatId);
-          publishRoomEvent({ type: 'SEAT_JOIN', player: np, ts: Date.now() });
+          const seatEv = { type: 'SEAT_JOIN', player: np, ts: nowTs };
+          publishRoomEvent(seatEv);
+          if (bc) {
+            try { bc.postMessage({ type: 'EVENT', sender: CLIENT_ID, topicKey: roomTopicKey(s.roomCode, s.roomPin), event: seatEv }); } catch (e) {}
+          }
           showToast(`已自动分配座位「${name}」`, 'success');
         }
         closeModal('seatModal');
