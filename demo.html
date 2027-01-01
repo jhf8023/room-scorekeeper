@@ -267,7 +267,8 @@
   <title>记分侠</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
-  <link rel="dns-prefetch" href="https://broker.emqx.io">
+  <link rel="dns-prefetch" href="https://broker.hivemq.com">
+  <link rel="dns-prefetch" href="https://test.mosquitto.org">
   <script>
     // Apply theme before paint to prevent FOUC
     (function() {
@@ -334,7 +335,7 @@
       overscroll-behavior-y: contain;
       -webkit-overflow-scrolling: touch;
     }
-    /* Native zero-latency poker card styles (matching bespoke deal bar) */
+    /* Native zero-latency card styles (matching bespoke deal bar) */
     .jfx-card-back {
       background: linear-gradient(145deg, #1e1b4b 0%, #3730a3 55%, #4f46e5 100%);
       border: 1px solid rgba(165, 180, 252, 0.38);
@@ -434,7 +435,7 @@
       border: 1.5px solid #fbbf24;
       box-shadow: 0 5px 14px -2px rgba(251, 191, 36, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.95);
     }
-    /* Keep original classic poker ink colors on all cleared cards (own & others unified!) */
+    /* Keep classic card ink colors on all cleared cards (own & others unified!) */
     .jfx-card-rev .jfx-rank-black,
     html.dark .jfx-card-rev .jfx-rank-black,
     .jfx-card-other-rev .jfx-rank-black,
@@ -521,7 +522,7 @@
     html.dark .jfx-chrome-dock {
       box-shadow: 0 -6px 20px -4px rgba(0, 0, 0, 0.50);
     }
-    /* Refined Poker-Chip Seat Cards */
+    /* Refined Badge Seat Cards */
     .jfx-seat-card {
       position: relative;
       overflow: hidden;
@@ -644,7 +645,7 @@
     }
     .h-scroll::-webkit-scrollbar { display: none; }
     .h-scroll { -ms-overflow-style: none; scrollbar-width: none; }
-    /* Custom Poker-Themed Deal Action Bar */
+    /* Custom Card-Themed Deal Action Bar */
     .jfx-deal-bar {
       position: relative;
       background: linear-gradient(135deg, #1e1b4b 0%, #3730a3 52%, #4f46e5 100%);
@@ -674,7 +675,7 @@
       transform: scale(0.985);
       filter: brightness(0.95);
     }
-    .jfx-poker-fan {
+    .jfx-card-fan {
       position: relative;
       width: 44px;
       height: 34px;
@@ -824,7 +825,7 @@
       <div class="flex items-center gap-1.5 flex-wrap">
         <button type="button" id="demoAddPlayerBtn" class="min-h-[30px] px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold active:scale-95 transition-all">+加人</button>
         <button type="button" id="demoRemovePlayerBtn" class="min-h-[30px] px-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold active:scale-95 transition-all">-减人</button>
-        <button type="button" id="demoDealNowBtn" class="min-h-[30px] px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold active:scale-95 transition-all">重发牌</button>
+        <button type="button" id="demoDealNowBtn" class="min-h-[30px] px-2.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold active:scale-95 transition-all">重抽卡片</button>
         <button type="button" id="demoAddRoundBtn" class="min-h-[30px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold active:scale-95 transition-all">+加一轮</button>
         <button type="button" id="demoResetBtn" class="min-h-[30px] px-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/60 text-xs font-bold active:scale-95 transition-all">重置</button>
       </div>
@@ -914,7 +915,7 @@
               <span class="jfx-suit-bg left-12 -bottom-1.5 text-xl text-rose-300/15 rotate-12" aria-hidden="true">♦</span>
               <span class="jfx-suit-bg right-10 -top-1 text-xl text-rose-300/15 rotate-12" aria-hidden="true">♥</span>
               <span class="jfx-suit-bg right-2.5 -bottom-1.5 text-2xl text-white/10 -rotate-12" aria-hidden="true">♣</span>
-              <span class="jfx-poker-fan" aria-hidden="true">
+              <span class="jfx-card-fan" aria-hidden="true">
                 <span class="jfx-mini-pcard c-left"><span class="text-[9px]">A</span><span class="text-[10px] -mt-0.5">♠</span></span>
                 <span class="jfx-mini-pcard c-mid"><span class="text-[9px]">K</span><span class="text-[10px] -mt-0.5">♥</span></span>
                 <span class="jfx-mini-pcard c-right"><span class="text-[9px] text-rose-600">Q</span><span class="text-[10px] text-rose-600 -mt-0.5">♦</span></span>
@@ -1200,7 +1201,7 @@
         </div>
 
         <div class="space-y-2">
-          <div class="text-sm font-bold text-slate-800 dark:text-slate-200">封顶上限 <span class="text-xs font-normal text-slate-400">（留空不封顶）</span></div>
+          <div class="text-sm font-bold text-slate-800 dark:text-slate-200">公费上限 <span class="text-xs font-normal text-slate-400">（留空不限）</span></div>
           <div class="grid grid-cols-2 gap-2">
             <input id="sessionCapInput" type="number" inputmode="decimal" min="0" max="999999" step="1" placeholder="本场上限"
               class="w-full h-10 px-3 text-sm font-semibold tabular-nums rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500">
@@ -1496,9 +1497,9 @@
       const MY_SEAT_PREFIX = 'jfx_v7_seat_';
       const TOPIC_PREFIX = 'jfx_sync_v7/';
       const BROKERS = [
-        'wss://broker.emqx.io:8084/mqtt',
         'wss://broker.hivemq.com:8884/mqtt',
-        'wss://mqtt.eclipseprojects.io/mqtt'
+        'wss://test.mosquitto.org:8081/mqtt',
+        'wss://broker.emqx.io:8084/mqtt'
       ];
       const EDIT_WINDOW_MS = 1 * 60 * 1000; // 1 minute edit/undo/merge window
       const AUTO_ARCHIVE_MS = 1 * 60 * 60 * 1000; // 1 hour inactivity auto-archive & new game
@@ -1896,6 +1897,9 @@
       let chartLoadPromise = null;
       let syncReplyTimer = null;
       let lastRemoteSnapshotTs = 0;
+      let localDirty = false;
+      let reconnectDebounceTimer = null;
+      let pendingRetainedFlushFn = null;
 
       // FIFO dedup cache (keep latest 150)
       const seenEventQueue = [];
@@ -2269,7 +2273,8 @@
         const useRemoteMeta = (remote.updatedAt || 0) >= (local.updatedAt || 0);
         const sessionSig = obj => {
           const pSig = (obj.players || []).map(p => `${p.id}:${p.name}:${Number.isInteger(p.avatarIdx) ? p.avatarIdx : ''}:${p.resting ? 1 : 0}:${p.profileVer || 0}`).join(',');
-          return `${obj.updatedAt || 0}|${pSig}|${(obj.rounds || []).length}|${obj.title || ''}|${obj.seatsLocked ? 1 : 0}|${JSON.stringify(obj.feeConfig || null)}|${obj.cardGame ? (obj.cardGame.id + '_' + (obj.cardGame.updatedAt || 0)) : ''}|${obj.cardGameClearedAt || 0}|${JSON.stringify(obj.dealConfig || obj.dealScoreConfig || null)}`;
+          const rSig = (obj.rounds || []).map(r => `${r.id}:${r.editedAt || 0}:${r.totalFee || 0}:${Object.keys(r.entries || {}).length}`).join(',');
+          return `${obj.updatedAt || 0}|${pSig}|${rSig}|${obj.title || ''}|${obj.seatsLocked ? 1 : 0}|${JSON.stringify(obj.feeConfig || null)}|${obj.cardGame ? (obj.cardGame.id + '_' + (obj.cardGame.updatedAt || 0)) : ''}|${obj.cardGameClearedAt || 0}|${JSON.stringify(obj.dealConfig || obj.dealScoreConfig || null)}`;
         };
         const prevSig = sessionSig(local);
         const nextDealCfg = mergeDealConfig(
@@ -2362,13 +2367,23 @@
             renderAll();
           }
         } else if (ev.type === 'EDIT_ROUND' && ev.round) {
-          const idx = s.rounds.findIndex(r => r.id === ev.round.id);
-          if (idx !== -1 && (ev.round.editedAt || 0) > (s.rounds[idx].editedAt || 0)) {
-            s.rounds[idx] = ev.round;
-            s.rounds = consolidateRounds(s.rounds, s);
-            s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
-            saveLocal(false);
-            renderAll();
+          const delSet = new Set(s.deletedRoundIds || []);
+          if (!delSet.has(ev.round.id)) {
+            const idx = s.rounds.findIndex(r => r.id === ev.round.id);
+            if (idx === -1) {
+              s.rounds.push(ev.round);
+              s.rounds = consolidateRounds(s.rounds, s);
+              s.lastActivityAt = s.rounds.length ? new Date(s.rounds[s.rounds.length - 1].timestamp).getTime() : null;
+              s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+              saveLocal(false);
+              renderAll();
+            } else if ((ev.round.editedAt || 0) >= (s.rounds[idx].editedAt || 0)) {
+              s.rounds[idx] = ev.round;
+              s.rounds = consolidateRounds(s.rounds, s);
+              s.updatedAt = Math.max(s.updatedAt || 0, ev.ts || Date.now());
+              saveLocal(false);
+              renderAll();
+            }
           }
         } else if (ev.type === 'DELETE_ROUND' && ev.roundId) {
           if (!s.deletedRoundIds) s.deletedRoundIds = [];
@@ -2647,10 +2662,11 @@
           try {
             const client = window.mqtt.connect(brokerUrl, {
               clientId: `${CLIENT_ID}_${idx}_` + Math.random().toString(36).slice(2, 5),
+              protocolVersion: 4,
               clean: true,
-              connectTimeout: 4500,
-              reconnectPeriod: 1000,
-              keepalive: 10
+              connectTimeout: 5000,
+              reconnectPeriod: 1500,
+              keepalive: 15
             });
             entry.client = client;
 
@@ -2658,24 +2674,31 @@
               if (myGen !== connectionGen) return;
               entry.status = 'online';
               refreshSyncState();
-              client.subscribe([topicState, topicEvent], { qos: 1 }, () => {
+              client.subscribe([topicState, topicEvent], { qos: 1 }, (subErr) => {
                 if (myGen !== connectionGen) return;
+                if (subErr) {
+                  setTimeout(() => {
+                    if (myGen === connectionGen && client.connected) client.subscribe([topicState, topicEvent], { qos: 1 });
+                  }, 1000);
+                  return;
+                }
                 const reqTs = Date.now();
                 if (publishOnConnect) {
-                  // Authoritative publish immediately after PIN migration so the new channel has retained state right away
                   publishSnapshotToConn(entry, true);
+                  localDirty = false;
                 }
                 try {
-                  client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: reqTs } }), { qos: 0, retain: false });
+                  client.publish(topicEvent, JSON.stringify({ sender: CLIENT_ID, event: { type: 'SYNC_REQ', ts: reqTs } }), { qos: 1, retain: false });
                 } catch (e) {}
-                // Wait 1200ms before publishing retained snapshot so stale reconnecting devices never overwrite newer broker state
+                // Wait 1000ms to receive any retained snapshot first; if local has unsynced edits (localDirty) or broker had no snapshot, push merged state
                 setTimeout(() => {
                   if (myGen !== connectionGen) return;
-                  if (lastRemoteSnapshotTs >= reqTs) return;
+                  if (!localDirty && lastRemoteSnapshotTs >= reqTs) return;
                   if (state.currentSession.players.length > 0 || state.currentSession.rounds.length > 0 || state.currentSession.updatedAt > 0) {
                     publishSnapshotToConn(entry, true);
+                    localDirty = false;
                   }
-                }, 1200);
+                }, 1000);
               });
             });
 
@@ -2787,22 +2810,47 @@
 
       let retainedStateTimer = null;
       let pinReconnectTimer = null;
+      function flushPendingRetainedState() {
+        if (retainedStateTimer) {
+          clearTimeout(retainedStateTimer);
+          retainedStateTimer = null;
+        }
+        if (pendingRetainedFlushFn) {
+          const fn = pendingRetainedFlushFn;
+          pendingRetainedFlushFn = null;
+          fn();
+        }
+      }
+
       function publishRoomEvent(eventObj, customTopicKey = null) {
         state.currentSession.updatedAt = Date.now();
         saveLocal();
         const tk = customTopicKey || roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
         const evStr = JSON.stringify({ sender: CLIENT_ID, event: eventObj });
-        const evQos = (customTopicKey || eventObj.type === 'PIN_CHANGED' || eventObj.type === 'ARCHIVE' || eventObj.type === 'DEAL_CONFIG' || eventObj.type === 'ROOM_META' || eventObj.type === 'SEAT_JOIN') ? 1 : 0;
+        const evQos = eventObj.type === 'CARD_PATCH' ? 0 : 1;
+        let sentCount = 0;
         mqttConns.forEach(entry => {
           if (!entry.client || !entry.client.connected) return;
           try {
             entry.client.publish(`${TOPIC_PREFIX}${tk}/event`, evStr, { qos: evQos, retain: false });
+            sentCount++;
           } catch (e) {}
         });
         if (!customTopicKey) {
+          localDirty = true;
+          if (sentCount === 0 && !reconnectDebounceTimer) {
+            reconnectDebounceTimer = setTimeout(() => {
+              reconnectDebounceTimer = null;
+              const sNow = state.currentSession;
+              if (!mqttConns.some(c => c.client && c.client.connected)) {
+                connectRealtimeRoom(sNow.roomCode, sNow.roomPin);
+              }
+            }, 600);
+          }
           const includeArch = eventObj.type === 'ARCHIVE';
           const flushState = () => {
             retainedStateTimer = null;
+            pendingRetainedFlushFn = null;
             const curTk = roomTopicKey(state.currentSession.roomCode, state.currentSession.roomPin);
             const stPayload = { ...state.currentSession };
             if (includeArch) {
@@ -2810,14 +2858,20 @@
               if (roomArchs.length > 0) stPayload.lastArchive = roomArchs[0];
             }
             const stStr = JSON.stringify({ sender: CLIENT_ID, session: stPayload });
+            let stateSent = 0;
             mqttConns.forEach(entry => {
               if (!entry.client || !entry.client.connected) return;
-              try { entry.client.publish(`${TOPIC_PREFIX}${curTk}/state`, stStr, { qos: 1, retain: true }); } catch (e) {}
+              try {
+                entry.client.publish(`${TOPIC_PREFIX}${curTk}/state`, stStr, { qos: 1, retain: true });
+                stateSent++;
+              } catch (e) {}
             });
+            if (stateSent > 0) localDirty = false;
           };
           if (retainedStateTimer) clearTimeout(retainedStateTimer);
+          pendingRetainedFlushFn = flushState;
           if (includeArch || eventObj.type === 'DEAL_CONFIG' || eventObj.type === 'ROOM_META' || eventObj.type === 'SEAT_JOIN') flushState();
-          else retainedStateTimer = setTimeout(flushState, 600);
+          else retainedStateTimer = setTimeout(flushState, 250);
         }
       }
 
@@ -3634,7 +3688,7 @@
         // Collided card: someone else already revealed the same rank (or locked by full-reveal)
         const isCollided = (isMine || isConfirmedPublic) && (!!card.lockedByFullReveal || (!card.revealed && otherMatchedRank));
 
-        // Unrevealed card of OTHER players before they confirm: bespoke poker card back
+        // Unrevealed card of OTHER players before they confirm: bespoke card back
         if (!showFace) {
           return `
             <div class="jfx-card-back relative h-[80px] rounded-xl flex items-center justify-center select-none">
@@ -4549,7 +4603,7 @@
               </div>
               <div class="text-right shrink-0 tabular-nums">
                 <div class="text-lg font-black text-indigo-600 dark:text-indigo-400 leading-none">${mainVal}</div>
-                <div class="text-[11px] font-semibold text-slate-400 mt-1">${luckTab === 'index' ? `手气 ${st.freeRate}%` : luckTab === 'pair' ? '同号张数' : luckTab === 'collided' ? '撞号张数' : '蹭清次数'}</div>
+                <div class="text-[11px] font-semibold text-slate-400 mt-1">${luckTab === 'index' ? `免清率 ${st.freeRate}%` : luckTab === 'pair' ? '同号张数' : luckTab === 'collided' ? '撞号张数' : '蹭清次数'}</div>
               </div>
             </div>
           `;
@@ -4874,11 +4928,13 @@
         if (document.visibilityState === 'visible') {
           handlePageResume();
         } else {
+          flushPendingRetainedState();
           lastHiddenAt = Date.now();
           stopCountdownTimer();
           stopAutoArchiveTimer();
         }
       });
+      window.addEventListener('pagehide', () => flushPendingRetainedState());
       window.addEventListener('pageshow', e => { if (e.persisted) handlePageResume(); });
       window.addEventListener('online', () => {
         const s = state.currentSession;
@@ -5251,7 +5307,7 @@
         const out = calculateRoundOutcome(s, raw);
         const payerNet = out.entries[me.id].net;
         const recvNet = out.entries[target.id].net;
-        const feeStr = out.totalFee > 0 ? `（公费 ${fmtNum(out.totalFee)}${out.hitCap ? ' · 已封顶' : ''}）` : '（无公费）';
+        const feeStr = out.totalFee > 0 ? `（公费 ${fmtNum(out.totalFee)}${out.hitCap ? ' · 已达上限' : ''}）` : '（无公费）';
         box.innerHTML = `${escapeHtml(me.name)} <strong class="text-rose-600 dark:text-rose-400">${fmtSigned(payerNet)}</strong> · ${escapeHtml(target.name)} <strong class="text-emerald-600 dark:text-emerald-400">${fmtSigned(recvNet)}</strong> <span class="text-amber-600 dark:text-amber-400">${feeStr}</span>`;
       }
 
@@ -5673,7 +5729,7 @@
             <div class="flex items-center justify-between gap-2">
               <div class="min-w-0">
                 <div class="text-xs font-extrabold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(scorer ? scorer.name : '')} 本轮实得</div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">总计 +${fmtNum(total)}${out.totalFee > 0 ? ` · 扣公费 ${fmtNum(out.totalFee)}${out.hitCap ? '（已封顶）' : ''}` : ''}</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">总计 +${fmtNum(total)}${out.totalFee > 0 ? ` · 扣公费 ${fmtNum(out.totalFee)}${out.hitCap ? '（已达上限）' : ''}` : ''}</div>
               </div>
               <span class="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums shrink-0">${fmtSigned(entry.net)}</span>
             </div>
@@ -5689,7 +5745,7 @@
               <span class="font-bold text-slate-700 dark:text-slate-200">总加 <strong class="text-emerald-600 dark:text-emerald-400">+${fmtNum(total)}</strong> · 总扣 <strong class="text-rose-600 dark:text-rose-400">-${fmtNum(negTotal)}</strong></span>
               ${statusHtml}
             </div>
-            ${out.totalFee > 0 ? `<div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-1"><span>本轮预计公费</span><span class="text-amber-600 dark:text-amber-400 font-semibold">${fmtNum(out.totalFee)}${out.hitCap ? '（已封顶）' : ''}</span></div>` : ''}
+            ${out.totalFee > 0 ? `<div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-1"><span>本轮预计公费</span><span class="text-amber-600 dark:text-amber-400 font-semibold">${fmtNum(out.totalFee)}${out.hitCap ? '（已达上限）' : ''}</span></div>` : ''}
           `;
         }
       }
@@ -5884,7 +5940,7 @@
         });
 
         const medals = ['🥇', '🥈', '🥉'];
-        const secondaryHighlightLabel = luckKing ? '🍀 本场手气王' : (peakRound ? '🔥 单轮最高' : '参与人数');
+        const secondaryHighlightLabel = luckKing ? '🍀 本场幸运星' : (peakRound ? '🔥 单轮最高' : '参与人数');
         const secondaryHighlightVal = luckKing
           ? `${escapeHtml(luckKing.name)} · ${fmtNum(luckKing.luckIndex)} (${luckKing.freeRate}%)`
           : (peakRound ? `${escapeHtml(peakRound.name)} ${fmtSigned(peakRound.net)}` : `${stats.length} 人`);
@@ -6695,7 +6751,7 @@
                 publishRoomEvent({ type: 'EDIT_ROUND', round: editR, ts: nowTs });
                 const wObj = sCur.players.find(p => p.id === targetWinId);
                 autoPayToast = pay
-                  ? `已按新牌面更新：记给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`
+                  ? `已按新卡片更新：记给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`
                   : `已更新本轮记分：记给「${wObj ? wObj.name : '清卡人'}」${fmtNum(targetAmt)}`;
               } else {
                 editR.cardSnapshot = buildCurrentRevealedCardSnapshot();
@@ -7264,7 +7320,7 @@
           const s = state.currentSession;
           if (s.players.length >= 8) { showToast('已达房间上限（最多 8 人）', 'error'); return; }
           const used = new Set(s.players.map(p => normPlayerName(p.name)));
-          const pick = extraRoster.find(x => !used.has(normPlayerName(x.name))) || { name: '牌友' + (s.players.length + 1), color: COLORS[s.players.length % COLORS.length] };
+          const pick = extraRoster.find(x => !used.has(normPlayerName(x.name))) || { name: '成员' + (s.players.length + 1), color: COLORS[s.players.length % COLORS.length] };
           s.players.push({ id: 'demo_p_' + Date.now() + '_' + s.players.length, name: pick.name, avatarIdx: getFirstUnusedAvatarIdx(s), color: pick.color, joinedAt: Date.now(), updatedAt: Date.now() });
           s.updatedAt = Date.now();
           saveLocal();
@@ -7393,7 +7449,7 @@
           s.updatedAt = now;
           saveLocal();
           renderAll();
-          showToast(`已为 ${active.length} 位在座成员重发第 ${nextNo} 轮手牌`, 'success');
+          showToast(`已为 ${active.length} 位在座成员重抽第 ${nextNo} 轮卡片`, 'success');
         });
 
         if (rstBtn) rstBtn.addEventListener('click', () => {
