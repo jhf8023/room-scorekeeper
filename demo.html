@@ -3723,20 +3723,17 @@
         const cornerPip = isJoker ? (isRed ? '大' : '小') : card.suit;
         const cornerFontCls = isJoker ? 'text-[11px] font-black' : '';
         const isClearedTag = !!card.revealed && !isCollided;
-        const hasBottomTag = isCollided || isConfirmedUnrevealed || isClearedTag;
-        const brCornerPos = hasBottomTag ? 'bottom-[17px] right-1.5' : 'bottom-1.5 right-1.5';
-        const rankShiftCls = hasBottomTag ? '-translate-y-[5px]' : '';
         const cornersHtml = `
           <span class="jfx-corner-suit ${cornerFontCls} top-1.5 left-1.5 ${suitCls}" aria-hidden="true">${cornerPip}</span>
-          <span class="jfx-corner-suit ${cornerFontCls} ${brCornerPos} rotate-180 ${suitCls}" aria-hidden="true">${cornerPip}</span>
+          <span class="jfx-corner-suit ${cornerFontCls} bottom-1.5 right-1 rotate-180 ${suitCls}" aria-hidden="true">${cornerPip}</span>
           ${isJoker ? '' : `<span class="jfx-card-watermark ${suitCls}" aria-hidden="true">${card.suit}</span>`}
         `;
         const bottomTag = isCollided
-          ? '<span class="absolute bottom-[2px] left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1.5px] rounded-full bg-amber-500 text-white text-[9.5px] leading-none font-extrabold whitespace-nowrap shadow-sm">撞号</span>'
+          ? '<span class="absolute bottom-[2px] left-1/2 -translate-x-1/2 z-20 px-1 py-[1px] rounded-full bg-amber-500 text-white text-[9px] leading-none font-extrabold whitespace-nowrap shadow-sm">撞号</span>'
           : (isClearedTag
-              ? '<span class="absolute bottom-[2px] left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1.5px] rounded-full bg-emerald-500 text-white text-[9.5px] leading-none font-extrabold whitespace-nowrap shadow-sm">已清</span>'
+              ? '<span class="absolute bottom-[2px] left-1/2 -translate-x-1/2 z-20 px-1 py-[1px] rounded-full bg-emerald-500 text-white text-[9px] leading-none font-extrabold whitespace-nowrap shadow-sm">已清</span>'
               : (isConfirmedUnrevealed
-                  ? '<span class="absolute bottom-[2px] left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1.5px] rounded-full bg-slate-600/95 text-white text-[9.5px] leading-none font-extrabold whitespace-nowrap shadow-sm">未清</span>'
+                  ? '<span class="absolute bottom-[2px] left-1/2 -translate-x-1/2 z-20 px-1 py-[1px] rounded-full bg-slate-600/95 text-white text-[9px] leading-none font-extrabold whitespace-nowrap shadow-sm">未清</span>'
                   : ''));
 
         return `
@@ -3744,7 +3741,7 @@
             <span class="jfx-card-frame" aria-hidden="true"></span>
             ${cornersHtml}
             ${penaltyBadge}
-            <span class="relative z-10 ${bigRankCls} ${rankShiftCls} font-black leading-none ${rankCls} drop-shadow-[0_1px_0_rgba(255,255,255,0.35)]">${escapeHtml(displayRank)}</span>
+            <span class="relative z-10 ${bigRankCls} font-black leading-none ${rankCls} drop-shadow-[0_1px_0_rgba(255,255,255,0.35)]">${escapeHtml(displayRank)}</span>
             ${bottomTag}
           </${closeTag}>
         `;
@@ -3792,35 +3789,43 @@
         s.players.forEach(p => { raw[p.id] = 0; names[p.id] = p.name; });
         raw[payerId] = -val;
         raw[receiverId] = val;
-        const latest = getLatestRound();
         const curCg = s.cardGame;
         const curCardSnap = buildCurrentRevealedCardSnapshot();
+        let targetIdx = curCg ? (s.rounds || []).findIndex(r => r && r.cardRoundId === curCg.id) : -1;
+        if (targetIdx === -1 && s.rounds && s.rounds.length > 0) {
+          const lastR = s.rounds[s.rounds.length - 1];
+          if ((Date.now() - new Date(lastR.timestamp).getTime()) <= EDIT_WINDOW_MS) {
+            targetIdx = s.rounds.length - 1;
+          }
+        }
+        const targetRound = targetIdx !== -1 ? s.rounds[targetIdx] : null;
         let mergedIntoLatest = false;
-        const isCurrentPendingCardRound = !!(latest && curCg && latest.cardRoundId === curCg.id);
-        if (latest && (isCurrentPendingCardRound || (Date.now() - new Date(latest.timestamp).getTime()) <= EDIT_WINDOW_MS)) {
-          const posIds = Object.keys(latest.entries || {}).filter(pid => (Number(latest.entries[pid].raw) || 0) > 0);
-          const payerPrevRaw = latest.entries && latest.entries[payerId] ? (Number(latest.entries[payerId].raw) || 0) : 0;
-          const canMergePending = isCurrentPendingCardRound && posIds.length === 0;
+        const isCurrentCardRound = !!(targetRound && curCg && targetRound.cardRoundId === curCg.id);
+        if (targetRound) {
+          const posIds = Object.keys(targetRound.entries || {}).filter(pid => (Number(targetRound.entries[pid].raw) || 0) > 0);
+          const payerPrevRaw = targetRound.entries && targetRound.entries[payerId] ? (Number(targetRound.entries[payerId].raw) || 0) : 0;
+          const canMergePending = isCurrentCardRound && posIds.length === 0;
           if ((canMergePending || (posIds.length === 1 && posIds[0] === receiverId)) && payerPrevRaw === 0) {
             const mergedRaw = {};
             s.players.forEach(p => {
-              const prev = latest.entries && latest.entries[p.id] ? (Number(latest.entries[p.id].raw) || 0) : 0;
+              const prev = targetRound.entries && targetRound.entries[p.id] ? (Number(targetRound.entries[p.id].raw) || 0) : 0;
               mergedRaw[p.id] = cleanNum(prev + (raw[p.id] || 0));
             });
-            const out = calculateRoundOutcome(s, mergedRaw, latest.id);
-            const prevOwners = Array.isArray(latest.owners) ? latest.owners : (latest.createdBy ? [latest.createdBy] : []);
+            const out = calculateRoundOutcome(s, mergedRaw, targetRound.id);
+            const prevOwners = Array.isArray(targetRound.owners) ? targetRound.owners : (targetRound.createdBy ? [targetRound.createdBy] : []);
             const nextOwners = prevOwners.includes(payerId) ? prevOwners : [...prevOwners, payerId];
             const updatedRound = {
-              ...latest,
+              ...targetRound,
               timestamp: new Date().toISOString(),
               entries: out.entries,
-              playerNames: { ...(latest.playerNames || {}), ...names },
+              playerNames: { ...(targetRound.playerNames || {}), ...names },
               totalFee: out.totalFee,
               owners: nextOwners,
-              cardSnapshot: curCardSnap || latest.cardSnapshot || null,
+              cardRoundId: targetRound.cardRoundId || (curCg ? curCg.id : null),
+              cardSnapshot: curCardSnap || targetRound.cardSnapshot || null,
               editedAt: Date.now()
             };
-            s.rounds[s.rounds.length - 1] = updatedRound;
+            s.rounds[targetIdx] = updatedRound;
             s.lastActivityAt = Date.now();
             flashPlayers([payerId, receiverId]);
             publishRoomEvent({ type: 'EDIT_ROUND', round: updatedRound, ts: Date.now() });
@@ -3838,6 +3843,7 @@
             totalFee: out.totalFee,
             createdBy: payerId,
             owners: [payerId],
+            cardRoundId: curCg ? curCg.id : null,
             cardSnapshot: curCardSnap
           };
           markSessionStarted(s);
@@ -6476,7 +6482,7 @@
           if (!cg || !mySeatId || cg.fullRevealBy !== mySeatId) return;
           askConfirm(
             '撤回清卡？',
-            '将恢复清卡前的卡片状态，其他人可重新操作。',
+            '将恢复清卡前的卡片状态，并撤回本轮已产生的记分记录，其他人可重新操作。',
             () => {
               const curCg = state.currentSession.cardGame;
               if (!curCg || curCg.fullRevealBy !== mySeatId || !curCg.hands) return;
@@ -6514,20 +6520,33 @@
               curCg.confirmedOrder = [];
               curCg.autoScoredBy = {};
               curCg.fullRevealSnapshot = null;
+              if (Array.isArray(curCg.history)) {
+                curCg.history = curCg.history.filter(h => h && h.id !== curCg.id);
+              }
               curCg.updatedAt = now;
-              // Remove empty 0-score placeholder round created by this reveal if nobody has scored yet
+              // Remove ALL rounds generated by this card reveal (both 0-score placeholder & already-confirmed score entries)
               const sCur = state.currentSession;
-              const emptyIdx = (sCur.rounds || []).findIndex(r => r && r.cardRoundId === curCg.id && Object.values(r.entries || {}).every(e => (Number(e && e.raw) || 0) === 0));
-              if (emptyIdx !== -1) {
-                const delId = sCur.rounds[emptyIdx].id;
-                sCur.rounds.splice(emptyIdx, 1);
+              const matchedRoundIds = [];
+              (sCur.rounds || []).forEach(r => {
+                if (!r) return;
+                const matchById = r.cardRoundId && r.cardRoundId === curCg.id;
+                const matchBySnap = !r.cardRoundId && r.cardSnapshot && r.cardSnapshot.roundNo && curCg.roundNo
+                  && r.cardSnapshot.roundNo === curCg.roundNo && r.cardSnapshot.fullRevealBy === mySeatId;
+                if (matchById || matchBySnap) matchedRoundIds.push(r.id);
+              });
+              if (matchedRoundIds.length > 0) {
+                const delSet = new Set(matchedRoundIds);
+                sCur.rounds = (sCur.rounds || []).filter(r => !delSet.has(r.id));
+                sCur.lastActivityAt = sCur.rounds.length ? new Date(sCur.rounds[sCur.rounds.length - 1].timestamp).getTime() : null;
                 if (!sCur.deletedRoundIds) sCur.deletedRoundIds = [];
-                if (!sCur.deletedRoundIds.includes(delId)) sCur.deletedRoundIds.push(delId);
-                publishRoomEvent({ type: 'DELETE_ROUND', roundId: delId, ts: now });
+                matchedRoundIds.forEach(delId => {
+                  if (!sCur.deletedRoundIds.includes(delId)) sCur.deletedRoundIds.push(delId);
+                  publishRoomEvent({ type: 'DELETE_ROUND', roundId: delId, ts: now });
+                });
               }
               publishRoomEvent({ type: 'CARD_UPDATE', cardGame: curCg, ts: now });
               renderAll();
-              showToast('已撤回清卡');
+              showToast('已撤回清卡并清除本轮记录');
             },
             '确认撤回'
           );
@@ -6710,6 +6729,12 @@
         const editRid = editingVerifyRoundId;
         editingVerifyRoundId = null;
         let openManualEditRound = null;
+        if (!cg || !cg.fullRevealBy) {
+          closeModal('cardVerifyModal');
+          renderAll();
+          showToast('清卡已撤回');
+          return;
+        }
         if (cg && mySeatId) {
           const nowTs = Date.now();
           if (cg.hands && cg.hands[mySeatId]) autoSelectPairCards(cg.hands[mySeatId], nowTs);
