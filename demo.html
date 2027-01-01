@@ -9,7 +9,7 @@
       for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
       return (h >>> 0).toString(36);
     }
-    const DEMO_VER = 'jfx_demo_daoge_v16';
+    const DEMO_VER = 'jfx_demo_daoge_v17';
     const forceReset = location.search.indexOf('reset=1') !== -1;
     const code = '9966', pin = '8888';
     const tk = code + '_' + simpleHash(code + ':' + pin);
@@ -1386,7 +1386,7 @@
           <div class="flex items-center justify-between gap-3">
             <div>
               <div class="text-sm font-bold text-slate-900 dark:text-white">自动计分</div>
-              <div id="dealAutoScoreSub" class="text-[11px] font-medium text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">确认开卡后按未开卡数自动记分</div>
+              <div id="dealAutoScoreSub" class="text-[11px] font-medium text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">确认卡片后按未清卡数自动记分</div>
             </div>
             <button type="button" id="dealAutoScoreToggle" role="switch" aria-checked="false" class="relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full bg-slate-200 dark:bg-slate-700 transition-colors">
               <span id="dealAutoScoreKnob" class="pointer-events-none inline-block h-6 w-6 translate-x-0.5 mt-0.5 rounded-full bg-white shadow-sm transition-transform"></span>
@@ -1415,7 +1415,7 @@
             <div class="flex items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
               <div>
                 <div class="text-xs font-bold text-slate-700 dark:text-slate-300">蹭清计分（剩0张）</div>
-                <div id="dealMixWinHint" class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">无未开卡时记 15 分</div>
+                <div id="dealMixWinHint" class="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5 tabular-nums">无未清卡时记 15 分</div>
               </div>
               <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1 text-xs font-bold shrink-0">
                 <button type="button" data-mix-mode="half" class="deal-mix-btn px-3.5 py-1.5 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition-all">半张</button>
@@ -1466,7 +1466,7 @@
         <div class="text-[11px] text-slate-400 dark:text-slate-500 text-center">点击切换清/未清，撞号不可切换</div>
       </div>
       <div class="px-4 pt-3 modal-safe-footer border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 shrink-0">
-        <button id="confirmCardVerifyBtn" class="w-full min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-colors">确认开卡</button>
+        <button id="confirmCardVerifyBtn" class="w-full min-h-[46px] rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm transition-colors">我已确认</button>
       </div>
     </div>
   </div>
@@ -1784,6 +1784,7 @@
       let statsScope = 'current';
       let luckTab = 'index'; // 'index' | 'pair' | 'collided' | 'mixwin'
       let verifyingPrevRound = false;
+      let editingVerifyRoundId = null;
       let quickPayTargetId = null;
       let editingMyPayRoundId = null;
       let backfillRoundId = null;
@@ -3548,7 +3549,8 @@
         const bigRankCls = displayRank === '10' ? 'text-[26px] tracking-tighter' : (isJoker ? 'text-[32px]' : 'text-[31px]');
         const cornerPip = isJoker ? (isRed ? '大' : '小') : card.suit;
         const cornerFontCls = isJoker ? 'text-[11px] font-black' : '';
-        const hasBottomTag = isCollided || isConfirmedUnrevealed;
+        const isClearedTag = !!card.revealed && !isCollided;
+        const hasBottomTag = isCollided || isConfirmedUnrevealed || isClearedTag;
         const brCornerPos = hasBottomTag ? 'bottom-[17px] right-1.5' : 'bottom-1.5 right-1.5';
         const rankShiftCls = hasBottomTag ? '-translate-y-[5px]' : '';
         const cornersHtml = `
@@ -3558,9 +3560,11 @@
         `;
         const bottomTag = isCollided
           ? '<span class="absolute bottom-[2px] left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1.5px] rounded-full bg-amber-500 text-white text-[9.5px] leading-none font-extrabold whitespace-nowrap shadow-sm">撞号</span>'
-          : (isConfirmedUnrevealed
-              ? '<span class="absolute bottom-[2px] left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1.5px] rounded-full bg-slate-600/95 text-white text-[9.5px] leading-none font-extrabold whitespace-nowrap shadow-sm">未开</span>'
-              : '');
+          : (isClearedTag
+              ? '<span class="absolute bottom-[2px] left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1.5px] rounded-full bg-emerald-500 text-white text-[9.5px] leading-none font-extrabold whitespace-nowrap shadow-sm">已清</span>'
+              : (isConfirmedUnrevealed
+                  ? '<span class="absolute bottom-[2px] left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1.5px] rounded-full bg-slate-600/95 text-white text-[9.5px] leading-none font-extrabold whitespace-nowrap shadow-sm">未清</span>'
+                  : ''));
 
         return `
           <${tag} class="relative h-[80px] rounded-xl ${cardStyle} flex items-center justify-center select-none overflow-hidden">
@@ -3689,13 +3693,14 @@
         return changed;
       }
 
-      function openCardVerifyModal() {
+      function openCardVerifyModal(editRoundId = null) {
         const s = state.currentSession;
         const cg = s.cardGame;
         if (!cg || !cg.fullRevealBy || !mySeatId || mySeatId === cg.fullRevealBy) return;
         const myCards = (cg.hands && cg.hands[mySeatId]) ? cg.hands[mySeatId] : [];
         if (!myCards.length) return;
         verifyingPrevRound = false;
+        editingVerifyRoundId = editRoundId || null;
         autoSelectPairCards(myCards, Date.now());
         const titleEl = document.getElementById('cardVerifyTitle');
         if (titleEl) titleEl.textContent = '✦ 核对卡片';
@@ -3757,7 +3762,7 @@
             publishRoomEvent({ type: 'CARD_UPDATE', cardGame: curCg, ts: curCg.updatedAt });
             renderCardGamePanel();
           },
-          '确认开卡'
+          '我已确认'
         );
       }
 
@@ -3974,7 +3979,7 @@
           knob.className = `pointer-events-none inline-block h-6 w-6 mt-0.5 rounded-full bg-white shadow-sm transition-transform ${dealAutoScore ? 'translate-x-5' : 'translate-x-0.5'}`;
         }
         if (fields) fields.classList.toggle('hidden', !dealAutoScore);
-        if (sub) sub.textContent = dealAutoScore ? `每张 ${fmtNum(u)} 分 · 全清 ${fmtNum(mixVal)} 分` : '确认开卡后按未开卡数自动记分';
+        if (sub) sub.textContent = dealAutoScore ? `每张 ${fmtNum(u)} 分 · 全清 ${fmtNum(mixVal)} 分` : '确认卡片后按未清卡数自动记分';
         const unitInput = document.getElementById('dealScoreUnitInput');
         if (unitInput && document.activeElement !== unitInput) unitInput.value = dealScoreUnit;
         document.querySelectorAll('.deal-unit-preset-btn').forEach(b => {
@@ -3991,7 +3996,7 @@
         });
         const mixHint = document.getElementById('dealMixWinHint');
         if (mixHint) {
-          mixHint.textContent = `无未开卡时记 ${fmtNum(mixVal)} 分`;
+          mixHint.textContent = `无未清卡时记 ${fmtNum(mixVal)} 分`;
         }
       }
 
@@ -5956,23 +5961,16 @@
           }
         }
         cg.updatedAt = now;
-        // 1. Instant 0ms in-place DOM patch using native CSS classes (no Tailwind CDN delay, no innerHTML rebuild)
-        const panel = document.getElementById('cardGamePanel');
-        const verifyGrid = document.getElementById('cardVerifyGrid');
-        touchedCards.forEach(tc => {
-          patchOwnCardElInPlace(panel, tc);
-          if (inVerifyModal) patchOwnCardElInPlace(verifyGrid, tc);
-        });
-        const cntEl = panel && panel.querySelector(`[data-player-card-cnt="${CSS.escape(mySeatId)}"]`);
-        if (cntEl) {
-          const allMine = cg.hands[mySeatId];
-          const revCnt = allMine.filter(c => c.revealed || c.lockedByFullReveal).length;
-          cntEl.textContent = `${revCnt}/${allMine.length}`;
+        // 1. Instant render so 已清 badge & corner alignment update immediately
+        renderCardGamePanel();
+        if (inVerifyModal) {
+          const verifyGrid = document.getElementById('cardVerifyGrid');
+          if (verifyGrid) {
+            const othersR = getOthersRevealedRanks(cg, mySeatId);
+            verifyGrid.innerHTML = cg.hands[mySeatId].map(c => renderMiniCardHtml(c, true, othersR.has(c.rank), true)).join('');
+          }
+          updateVerifyAutoPayPreview(cg);
         }
-        const clearBtn = panel && panel.querySelector('[data-reveal-all-mine]');
-        if (clearBtn) clearBtn.classList.toggle('hidden', !canPlayerConfirmClear(cg, mySeatId));
-        if (inVerifyModal) updateVerifyAutoPayPreview(cg);
-        lastCardPanelHtml = panel ? panel.innerHTML : '';
         // 2. Async storage + lightweight CARD_PATCH publish (~180B) off the click critical path
         const patchCards = touchedCards.map(c => ({
           id: c.id,
@@ -6070,7 +6068,7 @@
             return;
           }
           if (cg.fullRevealBy) { showToast('本轮已有人确认清卡'); return; }
-          if (!canPlayerConfirmClear(cg, mySeatId)) { showToast('还有未开或未撞号的卡片', 'error'); return; }
+          if (!canPlayerConfirmClear(cg, mySeatId)) { showToast('还有未清或未撞号的卡片', 'error'); return; }
           const myPreviewCards = (cg.hands && cg.hands[mySeatId]) ? cg.hands[mySeatId] : [];
           const othersRanksPreview = getOthersRevealedRanks(cg, mySeatId);
           const ownRevRanksPreview = new Set(myPreviewCards.filter(c => c.revealed && !c.lockedByFullReveal).map(c => c.rank));
@@ -6207,6 +6205,7 @@
           if (cg && mySeatId && Array.isArray(cg.prevUnconfirmed)) {
             cg.prevUnconfirmed = cg.prevUnconfirmed.filter(x => x.pid !== mySeatId);
             const pg = cg.prevPendingGame;
+            if (pg && pg.hands && pg.hands[mySeatId]) autoSelectPairCards(pg.hands[mySeatId], Date.now());
             if (pg && pg.fullRevealBy && !(pg.autoScoredBy && pg.autoScoredBy[mySeatId])) {
               const pay = calcMyAutoScorePay(pg);
               if (pay && pay.amount > 0) {
@@ -6236,41 +6235,82 @@
           }
           return;
         }
+        const editRid = editingVerifyRoundId;
+        editingVerifyRoundId = null;
+        let openManualEditRound = null;
         if (cg && mySeatId) {
+          const nowTs = Date.now();
+          if (cg.hands && cg.hands[mySeatId]) autoSelectPairCards(cg.hands[mySeatId], nowTs);
           if (!cg.confirmedCheckBy) cg.confirmedCheckBy = {};
           cg.confirmedCheckBy[mySeatId] = true;
           if (!Array.isArray(cg.confirmedOrder)) cg.confirmedOrder = cg.fullRevealBy ? [cg.fullRevealBy] : [];
           if (!cg.confirmedOrder.includes(mySeatId)) cg.confirmedOrder.push(mySeatId);
           if (!cg.autoScoredBy) cg.autoScoredBy = {};
           let didAutoScore = false;
-          if (!cg.autoScoredBy[mySeatId]) {
-            const pay = calcMyAutoScorePay(cg);
-            if (pay && pay.amount > 0) {
-              cg.autoScoredBy[mySeatId] = true;
-              if (recordAutoTransferScore(mySeatId, pay.winnerId, pay.amount)) {
+
+          if (editRid) {
+            const sCur = state.currentSession;
+            const editR = (sCur.rounds || []).find(x => x.id === editRid);
+            if (editR) {
+              const pay = calcMyAutoScorePay(cg);
+              if (pay && pay.amount > 0) {
+                const prevMyRaw = editR.entries && editR.entries[mySeatId] ? (Number(editR.entries[mySeatId].raw) || 0) : 0;
+                const prevPaid = prevMyRaw < 0 ? Math.abs(prevMyRaw) : 0;
+                const delta = cleanNum(pay.amount - prevPaid);
+                const mergedRaw = {};
+                sCur.players.forEach(p => {
+                  const prev = editR.entries && editR.entries[p.id] ? (Number(editR.entries[p.id].raw) || 0) : 0;
+                  mergedRaw[p.id] = prev;
+                });
+                mergedRaw[mySeatId] = cleanNum(-pay.amount);
+                mergedRaw[pay.winnerId] = cleanNum((mergedRaw[pay.winnerId] || 0) + delta);
+                const out = calculateRoundOutcome(sCur, mergedRaw, editR.id);
+                editR.entries = out.entries;
+                editR.totalFee = out.totalFee;
+                editR.cardSnapshot = buildCurrentRevealedCardSnapshot();
+                editR.editedAt = nowTs;
+                cg.autoScoredBy[mySeatId] = true;
                 didAutoScore = true;
-                autoPayToast = `已自动记给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+                publishRoomEvent({ type: 'EDIT_ROUND', round: editR, ts: nowTs });
+                autoPayToast = `已按新牌面更新：记给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+              } else {
+                editR.cardSnapshot = buildCurrentRevealedCardSnapshot();
+                editR.editedAt = nowTs;
+                publishRoomEvent({ type: 'EDIT_ROUND', round: editR, ts: nowTs });
+                if (!getActiveDealScoreConfig().autoScore) openManualEditRound = editR;
+              }
+            }
+          } else {
+            if (!cg.autoScoredBy[mySeatId]) {
+              const pay = calcMyAutoScorePay(cg);
+              if (pay && pay.amount > 0) {
+                cg.autoScoredBy[mySeatId] = true;
+                if (recordAutoTransferScore(mySeatId, pay.winnerId, pay.amount)) {
+                  didAutoScore = true;
+                  autoPayToast = `已自动记给「${pay.winnerName}」${fmtNum(pay.amount)}（${pay.reason}）`;
+                }
+              }
+            }
+            if (!didAutoScore) {
+              const latest = getLatestRound();
+              if (latest && latest.cardSnapshot && latest.cardSnapshot.roundNo === (cg.roundNo || 1)) {
+                latest.cardSnapshot = buildCurrentRevealedCardSnapshot();
+                latest.editedAt = nowTs;
+                publishRoomEvent({ type: 'EDIT_ROUND', round: latest, ts: latest.editedAt });
               }
             }
           }
-          // If manual scoring already created a round for this card round, refresh its cardSnapshot with newly confirmed player
-          if (!didAutoScore) {
-            const latest = getLatestRound();
-            if (latest && latest.cardSnapshot && latest.cardSnapshot.roundNo === (cg.roundNo || 1)) {
-              latest.cardSnapshot = buildCurrentRevealedCardSnapshot();
-              latest.editedAt = Date.now();
-              publishRoomEvent({ type: 'EDIT_ROUND', round: latest, ts: latest.editedAt });
-            }
-          }
-          cg.updatedAt = Date.now();
-          publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: Date.now() });
+          cg.updatedAt = nowTs;
+          publishRoomEvent({ type: 'CARD_UPDATE', cardGame: cg, ts: nowTs });
         }
         const curWinnerId = cg && cg.fullRevealBy;
-        const shouldManualPayCur = !autoPayToast && getActiveDealConfig().enabled !== false && !getActiveDealScoreConfig().autoScore && curWinnerId && curWinnerId !== mySeatId;
+        const shouldManualPayCur = !editRid && !autoPayToast && getActiveDealConfig().enabled !== false && !getActiveDealScoreConfig().autoScore && curWinnerId && curWinnerId !== mySeatId;
         closeModal('cardVerifyModal');
         renderAll();
         if (autoPayToast) {
           showToast(autoPayToast, 'success');
+        } else if (openManualEditRound && curWinnerId && curWinnerId !== mySeatId) {
+          setTimeout(() => openQuickPay(curWinnerId, openManualEditRound), 100);
         } else if (shouldManualPayCur) {
           const sNow = state.currentSession;
           const rIdx = (sNow.rounds || []).findIndex(x => x.cardSnapshot && x.cardSnapshot.roundNo === (cg.roundNo || 1));
@@ -6453,6 +6493,12 @@
           const r = s.rounds.find(x => x.id === rid);
           const within = r && (Date.now() - new Date(r.timestamp).getTime() <= EDIT_WINDOW_MS);
           if (!r || !within) { showToast('超过 1 分钟已锁定', 'error'); renderAll(); return; }
+          const cgCur = s.cardGame;
+          const isCurrentDealRound = !!(getActiveDealConfig().enabled && cgCur && cgCur.fullRevealBy && cgCur.fullRevealBy !== mySeatId && cgCur.hands && cgCur.hands[mySeatId] && (r.cardRoundId === cgCur.id || (r.cardSnapshot && r.cardSnapshot.roundNo === (cgCur.roundNo || 1))));
+          if (isCurrentDealRound) {
+            openCardVerifyModal(r.id);
+            return;
+          }
           const posId = Object.keys(r.entries || {}).find(pid => (Number(r.entries[pid].raw) || 0) > 0 && pid !== mySeatId)
             || (s.players.find(p => p.id !== mySeatId) || {}).id;
           if (posId) openQuickPay(posId, r);
@@ -6935,7 +6981,7 @@
         });
 
         if (rstBtn) rstBtn.addEventListener('click', () => {
-          localStorage.removeItem('jfx_demo_daoge_v16');
+          localStorage.removeItem('jfx_demo_daoge_v17');
           location.href = location.pathname + '?reset=1&t=' + Date.now();
         });
       })();
